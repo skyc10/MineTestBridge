@@ -158,7 +158,7 @@ python -B tests/client/evidence.py "$S/mtb/runs/two01.parallel" "$S/mtb/runs/two
 | [parallel-chest](../scenarios/client/parallel-chest.json) | 在新区域 [344,96,344] 放单箱，Alice 通过原生容器交互放入一块石头。两人分别从 Z 轴正负两侧开箱。核对双方窗口、同一方块实体和第 0 槽，再关窗并读取实际库存。8 条断言。 |
 | [parallel-race](../scenarios/client/parallel-race.json) | 在新区域 [360,96,344] 重做上述准备。双方先读到同一块石头，再由专服同一刻下发两次 shift-click 指令，等待同步，核对唯一胜者、物品守恒、双端计数与关窗。12 条断言。物品保留在胜者背包。 |
 
-真实双端会有各自的网络与渲染延迟。同一专服刻下发只限定调度时间。原版点击包到达和实际结算可能发生在不同刻。若第二个客户端执行时已经收到槽位变空的同步，仍只对空槽执行一次原版点击，记录 `sourceAlreadyEmpty=true`。这次观察只能证明先后点击的同步结果。要验证两端都尝试取出同一件物品，应确认两次 `sourceAlreadyEmpty` 均为 false。客户端预测计数与结算后读取的计数分开记录。异常结束时会取消未完成指令，尝试关闭仍匹配目标的空光标容器，保留已经产生的库存变化。复测前检查现场并选新区域或恢复干净快照。
+真实双端会有各自的网络与渲染延迟。同一专服刻下发只限定调度时间。原版点击包到达和实际结算可能发生在不同刻。若第二个客户端执行时已经收到槽位变空的同步，仍只对空槽执行一次原版点击，记录 `sourceAlreadyEmpty=true`。这次观察只能证明先后点击的同步结果。要验证两端都尝试取出同一件物品，应确认两次 `sourceAlreadyEmpty` 均为 false。点击回执除 `before` 与下一刻的 `predictedCounts` 外，还通过原版接口记录 `slotCanTake`（`Slot.canTakeStack`）、`clickReturnedStack`（`PlayerControllerMP.windowClick` 是否返回非空栈）及点击当刻的 `immediateCounts`，便于区分“客户端预测已被模组拦截”与“下一刻才收到服务端回包覆盖”。异常结束时会取消未完成指令，尝试关闭仍匹配目标的空光标容器，保留已经产生的库存变化。复测前检查现场并选新区域或恢复干净快照。
 
 双端结果的 `identities` 保存对应角色和 UUID，`stages.<阶段>.dispatchedTick` 与 `completedTick` 保存阶段起止，`stages.<阶段>.<角色>.client` 和 `server` 为双端各自回读。帧样本以同机系统时间 `startedMs`、`endedMs` 计算重叠时长，间隔本身用单调时钟。服务端从 `MinecraftServer.tickTimeArray` 读取请求至响应之间的已完成刻，`server.tickTimes` 含样本数、平均、P95 和最大耗时，单位为毫秒。双人同箱交互的 `server.before` 和 `after` 顺序为 [主玩家,第二玩家,箱子]，仅统计无 NBT 的原版石头。每个副本的玩家原始库存可能不同，按增量核验胜者。
 
@@ -200,7 +200,7 @@ xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp +extension GLX" python3 -B t
 | client.gui | 可选 offset、limit，默认 0 和 32，最多 64 槽。读取 GuiContainer 的窗口号、原版箱子或背包标题、Forge InitGuiEvent 可见的按钮列表上限 24、槽位坐标与物品键。未知窗口明确报告缺失。非容器界面不读取聊天、表单或任意输入。ModularUI 自绘文本和自绘按钮需要独立适配。 |
 | client.view | 夹具动作。at 为脚部整数 XYZ，yaw 为 −360..360，pitch 为 −90..90。需实心承托和两格净空。客户端先同意定位，专服调用 setPlayerLocation，再等待客户端同步回读。这是机位准备，未覆盖玩家行走。 |
 | client.open | at 指向单个原版箱子，空手、非潜行、无遮挡、距离不大于 4.5、无已有窗口。按客户端准星实际命中，检查 Forge 事件并使用 PlayerControllerMP.onPlayerRightClick。专服验证真实窗口及方块实体。 |
-| client.transfer | at、slot（窗口槽号 0..62）、item、count、可选 meta。只接纳完整无 NBT 栈，目标至少有一空槽。通过 PlayerControllerMP.windowClick 发出 shift-click，客户端 predictedCounts 与服务端 before、counts 分列，顺序均为 [玩家,箱子]。 |
+| client.transfer | at、slot（窗口槽号 0..62）、item、count、可选 meta。只接纳完整无 NBT 栈，目标至少有一空槽。通过 PlayerControllerMP.windowClick 发出 shift-click，客户端记录 `slotCanTake`、`clickReturnedStack`、`before`、当刻 `immediateCounts` 与下一刻 `predictedCounts`，与服务端 `before`、`counts` 分列，顺序均为 [玩家,箱子]。 |
 | client.close | at 指向当前箱子，调用客户端 closeScreen 并确认服务端恢复玩家容器。 |
 | client.frames | frames 为 1..1800。采样 RenderTickEvent.END 之间的间隔，含帧率限制。给出中位数、最近秩 P95、最大帧间隔、平均 FPS、总耗时与采样 JVM 已用堆峰值。 |
 | client.parallel | peer 为另一个已声明的网络角色，frames 为 1..1800。确认双端重叠采样并记录专服刻耗时。 |

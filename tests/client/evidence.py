@@ -136,6 +136,14 @@ def verify_dual(step, result):
             if phase == "click":
                 require(client["click"] == "shift_left" and type(client["sourceAlreadyEmpty"]) is bool,
                         "Unexpected client click method")
+                for flag in ("slotCanTake", "clickReturnedStack"):
+                    if flag in client:
+                        require(type(client[flag]) is bool, "Unexpected client click diagnostic flag")
+                if "immediateCounts" in client:
+                    counts = client["immediateCounts"]
+                    require(isinstance(counts, list) and len(counts) == 2
+                            and all(type(v) is int and v >= 0 for v in counts),
+                            "Unexpected client immediate counts")
             elif phase == "inspect":
                 require(client["item"] == "minecraft:stone" and client["counts"] == [before[index], 1],
                         "Shared contents before click do not match")
@@ -262,6 +270,14 @@ def inspect(path):
             result = results[key]
             require(result["server"]["before"] == before and result["client"]["click"] == "shift_left"
                     and result["server"]["windowId"] == slots["windowId"], "Unexpected transfer")
+            for flag in ("slotCanTake", "clickReturnedStack"):
+                if flag in result["client"]:
+                    require(type(result["client"][flag]) is bool, "Unexpected transfer click diagnostic flag")
+            if "immediateCounts" in result["client"]:
+                counts = result["client"]["immediateCounts"]
+                require(isinstance(counts, list) and len(counts) == 2
+                        and all(type(v) is int and v >= 0 for v in counts),
+                        "Unexpected transfer immediate counts")
         require(results["hotbar"]["client"]["slots"][0]["local"] == 8, "Unexpected hotbar mapping")
     if name in ("renderer", "visual"):
         timing = results["timing"]["client"]

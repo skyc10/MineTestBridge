@@ -194,7 +194,9 @@ class EvidenceTests(unittest.TestCase):
                 if phase == "inspect":
                     client.update(item="minecraft:stone", counts=[server["before"][n], 1])
                 if phase == "click":
-                    client.update(click="shift_left", sourceAlreadyEmpty=False)
+                    client.update(click="shift_left", sourceAlreadyEmpty=False,
+                                  slotCanTake=True, clickReturnedStack=True,
+                                  immediateCounts=[server["before"][n] + 1, 0])
                 if phase == "sync":
                     client["counts"] = [server["after"][n], 0]
                 if phase == "close":
@@ -206,6 +208,8 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(evidence.verify_dual(step, result)["winner"], "viewer2")
         for record, key, bad in [(server, "winner", "viewer"), (server, "after", [5, 8, 0]),
                                  (stages["sync"]["viewer"]["client"], "counts", [5, 0]),
+                                 (stages["click"]["viewer"]["client"], "slotCanTake", "true"),
+                                 (stages["click"]["viewer"]["client"], "immediateCounts", [1]),
                                  (stages["inspect"]["viewer2"]["client"], "windowId", 1),
                                  (stages["close"]["viewer"]["server"], "windowId", 6),
                                  (stages["view"]["viewer2"]["server"], "xyz", [360, 96, 346])]:
