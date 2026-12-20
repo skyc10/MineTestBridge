@@ -1,0 +1,158 @@
+"""Official Python MCP client -> stdio MTB -> live isolated dedicated server. No emulator."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import hashlib
+from importlib.metadata import version
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def check(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+async def verify(args):
+    input_scene = json.loads((ROOT/"scenarios/acceptance.json").read_bytes())
+    params = StdioServerParameters(command=args.server_python, args=["-B","-m","mtb_mcp","--root",str(args.root.resolve())],
+                                  env={"PYTHONUTF8":"1", **({} if args.installed else {
+                                      "PYTHONPATH":os.pathsep.join(map(str,[ROOT/"sdk-python",ROOT/"mcp-server"]))})})
+    audit = {"client":"mcp", "sdkVersion":version("mcp"), "calls":[], "screenshots":0, "verdict":"NOT_RUN"}
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read,write) as session:
+            init = await session.initialize()
+            check(init.serverInfo.name == "MineTestBridge","Unexpected server")
+            audit["mcpVersion"] = init.protocolVersion
+            audit["catalog"] = sorted(t.name for t in (await session.list_tools()).tools)
+
+            async def tool(tool_name, *, failure=False, **fields):
+                start = time.monotonic()
+                response = await session.call_tool(tool_name, arguments=fields)
+                data = json.loads(response.content[0].text)
+                check(data == response.structuredContent, "MCP JSON and structured result disagree")
+                audit["calls"].append({"name":tool_name, "elapsedMs":round((time.monotonic()-start)*1000),
+                                       "taskId":data.get("taskId"), "verdict":data.get("verdict"),
+                                       "error":data.get("error")})
+                check(response.isError == failure, (tool_name,str(data)[:500]))
+                return data
+
+            status = await tool("mtb_status")
+            check(status["ready"] and status["writes"] and status["world"] == "MTB_Test", "No live isolated server")
+            audit["environment"] = {k:status[k] for k in ("worldSession","minecraft","forge","java","jarSha256","adapters")}
+            scene = {**input_scene,"worldSession":status["worldSession"],"runId":args.run_id}
+            result = await tool("mtb_run",scenario=scene,waitSeconds=60,strictCapabilities=True)
+            task = result["taskId"]
+            if not result["done"]:
+                result = await tool("mtb_result",taskId=task,waitSeconds=60)
+            check(result["done"] and result["verdict"]=="PASS",str(result.get("firstDifference"))[:500])
+            check(result["assertions"]==10, "Expected 10 independent assertions")
+            check(result["results"]["disk"]["counts"] == [0,1],"Inventory mismatch")
+            audit["scenario"] = {k:result[k] for k in ("taskId","assertions","verdict","sha256","elapsedMs")}
+            audit["scenario"]["callsThroughResult"] = len(audit["calls"])
+            audit["scenario"]["errorXYZ"] = result["results"]["damaged"]["firstDifference"]["xyz"]
+            duplicate = await tool("mtb_run",scenario=scene)
+            check(duplicate["duplicate"] and duplicate["sha256"] == result["sha256"],"Request identity")
+            conflict = await tool("mtb_run",failure=True,scenario={**scene, "steps":scene["steps"][:3]})
+            check(conflict["error"]["code"]=="REQUEST_CONFLICT","Modified request accepted")
+            page = await tool("mtb_result",taskId=task,cursor=0,limit=1)
+            check(page["done"] and page["hasMore"] and page["nextCursor"]==1,"Event cursor")
+            all_events = []
+            cursor = 0
+            while True:
+                page = await tool("mtb_result",taskId=task,cursor=cursor,limit=100)
+                all_events.extend(page["events"])
+                if not page["hasMore"]:
+                    break
+                cursor = page["nextCursor"]
+            check(sum(e.get("step")=="transfer" and e["type"]=="CONFIRMED" for e in all_events)==1,
+                  "Expected exactly one confirmed transfer")
+            report = await tool("mtb_report",taskId=task,name="world-diff.json")
+            check(report["data"]["scans"]["damaged"]["firstDifference"]["xyz"] == [707,80,709],
+                  "Missing precise fault location")
+            saved = await tool("mtb_report",taskId=task,name="scenario.json")
+            check(saved["data"]==scene,"Cannot replay exact scene")
+            note = await tool("mtb_report",taskId=task,name="report.md")
+            check("PASS" in note["data"],"Missing Markdown result")
+            denial = await tool("mtb_image",failure=True,taskId=task,stepId="transfer")
+            check(denial.get("error"),"An inventory operation cannot yield a framebuffer")
+            if args.image_task:
+                await verify_image(session,args.root,args.image_task,args.step,audit)
+            watch = await tool("mtb_snapshot",at=[712,80,712],size=[1,1,1],timeoutSeconds=30)
+            check(watch["verdict"]=="OBSERVED" and watch["results"]["read"]["cells"][0]["block"]=="minecraft:chest",
+                  "Expected a real loaded chest")
+            found = await tool("mtb_discover",namespace="minecraft",kind="items",limit=4,timeoutSeconds=30)
+            check(found["verdict"]=="OBSERVED" and len(found["results"]["read"]["items"])==4, "Live registry")
+            plan = await tool("mtb_explore",namespace="minecraft",at=[712,80,712],limit=3)
+            observe = await tool("mtb_run",scenario=plan["scenario"],waitSeconds=60)
+            check(observe["verdict"]=="OBSERVED" and not observe["assertions"], "Observation judged as a test")
+            cancel = {**scene,"requestId":"cancel","steps":[{"id":"hold","op":"wait.ticks","ticks":400}]}
+            pending = await tool("mtb_run",scenario=cancel)
+            await tool("mtb_cancel",taskId=pending["taskId"])
+            await tool("mtb_cancel",taskId=pending["taskId"])
+            stopped = await tool("mtb_result",taskId=pending["taskId"],waitSeconds=30)
+            check(stopped["state"]=="CANCELLED" and stopped["verdict"]=="BLOCKED","Cancellation ineffective")
+            check({c["name"] for c in audit["calls"]} == set(audit["catalog"]),"Untested advertised MCP tool")
+    audit["verdict"]="PASS"
+    with args.output.open("x", encoding="utf-8") as out:
+        json.dump(audit,out,ensure_ascii=False,indent=2)
+    print(json.dumps(audit["scenario"],ensure_ascii=False),len(audit["catalog"]),"live MCP tools PASS")
+
+
+async def verify_image(session, root, task, step, audit):
+    start = time.monotonic()
+    result = await session.call_tool("mtb_image",arguments={"taskId":task,"stepId":step})
+    check(not result.isError and result.content[0].type == "image", "Native MCP image expected")
+    meta = result.structuredContent
+    check(meta == json.loads(result.content[1].text) and meta["taskId"] == task and meta["stepId"] == step,
+          "MCP image metadata mismatch")
+    raw = base64.b64decode(result.content[0].data,validate=True)
+    check(result.content[0].mimeType == "image/png" and hashlib.sha256(raw).hexdigest()==meta["sha256"]
+          and raw == (root/"runs"/task/"visual"/(step+".png")).read_bytes(), "MCP image bytes mismatch")
+    audit["calls"].append({"name":"mtb_image","elapsedMs":round(1000*(time.monotonic()-start)),"metadata":meta})
+    audit["screenshots"] += 1
+
+
+async def verify_archived(args):
+    """Interop with a stopped instance using only the signed-off report files."""
+    audit = {"client":"mcp", "sdkVersion":version("mcp"), "calls":[], "screenshots":0, "verdict":"NOT_RUN"}
+    params = StdioServerParameters(command=args.server_python, args=["-B","-m","mtb_mcp","--root",str(args.root.resolve())],
+                                   env={"PYTHONUTF8":"1",**({} if args.installed else {
+                                       "PYTHONPATH":os.pathsep.join(map(str,[ROOT/"sdk-python",ROOT/"mcp-server"]))})})
+    async with stdio_client(params) as (read,write):
+        async with ClientSession(read,write) as session:
+            init = await session.initialize()
+            check(init.serverInfo.name=="MineTestBridge", "Unexpected server")
+            audit["mcpVersion"] = init.protocolVersion
+            for step in args.step.split(","):
+                await verify_image(session,args.root,args.image_task,step,audit)
+    audit["verdict"]="PASS"
+    with args.output.open("x", encoding="utf-8") as out:
+        json.dump(audit,out,ensure_ascii=False,indent=2)
+    print(args.image_task,audit["screenshots"],"native MCP images PASS")
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root",type=Path,required=True)
+    parser.add_argument("--run-id",default="mcp-live")
+    parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--server-python",default=sys.executable)
+    parser.add_argument("--installed",action="store_true",help="Use installed wheels instead of source paths")
+    parser.add_argument("--image-task",help="Completed camera task in the same root")
+    parser.add_argument("--step",default="gui",help="Image ID, or comma-separated image IDs for --images-only")
+    parser.add_argument("--images-only",action="store_true")
+    args=parser.parse_args()
+    if args.images_only and not args.image_task:
+        parser.error("--images-only needs --image-task")
+    asyncio.run(asyncio.wait_for((verify_archived if args.images_only else verify)(args),timeout=240))

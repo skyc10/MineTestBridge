@@ -1,0 +1,10 @@
+{
+  "protocol":"1.0", "runId":"viewer", "requestId":"pose", "worldSession":"qa-session-01",
+  "requires":["client.pose","client.gui"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "limits":{"ticks":400,"seconds":30,"maxBlocks":1,"maxChunks":1},
+  "steps":[
+    {"id":"where","op":"client.pose"},
+    {"id":"window","op":"client.gui","limit":4}
+  ]
+}

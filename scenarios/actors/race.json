@@ -1,0 +1,26 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"race", "worldSession":"qa-session-01",
+  "requires":["fixture.box","player.transfer","player.teleport","player.race","assert.equal","inventory.read"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "actors":[{"id":"bob","kind":"server_actor"}],
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"prepare","op":"fixture.box","at":[536,80,520],"item":"minecraft:stone","count":1,"byPlayer":false},
+    {"id":"deposit","op":"player.transfer","from":"alice","to":"prepare.box","item":"minecraft:stone","count":1},
+    {"id":"join","op":"player.teleport","actor":"bob","at":[538,80,520]},
+    {"id":"contestA","op":"player.race","from":"prepare.box","contenders":["alice","bob"],"item":"minecraft:stone"},
+    {"id":"one","op":"assert.equal","field":"contestA.successes","expected":1},
+    {"id":"firstAck","op":"assert.equal","field":"contestA.attempts.0.receipts.0.accepted","expected":true},
+    {"id":"secondNack","op":"assert.equal","field":"contestA.attempts.1.receipts.0.accepted","expected":false},
+    {"id":"staleA","op":"assert.equal","field":"contestA.attempts.1.code","expected":"STALE_SLOT"},
+    {"id":"wonA","op":"assert.equal","field":"contestA.counts","expected":[1,0,0]},
+    {"id":"reset","op":"player.transfer","from":"alice","to":"prepare.box","item":"minecraft:stone","count":1},
+    {"id":"contestB","op":"player.race","from":"prepare.box","contenders":["bob","alice"],"item":"minecraft:stone"},
+    {"id":"two","op":"assert.equal","field":"contestB.successes","expected":1},
+    {"id":"staleB","op":"assert.equal","field":"contestB.attempts.1.code","expected":"STALE_SLOT"},
+    {"id":"wonB","op":"assert.equal","field":"contestB.counts","expected":[1,0,0]},
+    {"id":"balance","op":"inventory.read","targets":["alice","bob","prepare.box"],"item":"minecraft:stone"},
+    {"id":"slots","op":"assert.equal","field":"balance.counts","expected":[0,1,0]},
+    {"id":"conserved","op":"assert.equal","field":"balance.total","expected":1}
+  ]
+}

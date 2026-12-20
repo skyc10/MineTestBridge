@@ -1,0 +1,16 @@
+{
+  "protocol":"1.0", "runId":"viewer", "requestId":"empty-hand", "worldSession":"qa-session-01",
+  "requires":["client.pose","client.emptyHand"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "limits":{"ticks":400,"seconds":30,"maxBlocks":1,"maxChunks":1},
+  "steps":[
+    {"id":"before","op":"client.pose"},
+    {"id":"choose","op":"client.emptyHand"},
+    {"id":"after","op":"client.pose"},
+    {"id":"confirmed","op":"assert.equal","field":"choose.server.confirmed","expected":true},
+    {"id":"empty","op":"assert.equal","field":"after.client.hand.empty","expected":true},
+    {"id":"serverEmpty","op":"assert.equal","field":"after.server.hand.empty","expected":true},
+    {"id":"noStack","op":"assert.equal","field":"after.server.hand.count","expected":0},
+    {"id":"cursor","op":"assert.equal","field":"after.client.hand.cursorOccupied","expected":false}
+  ]
+}

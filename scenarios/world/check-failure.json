@@ -1,0 +1,11 @@
+{
+  "protocol":"1.0", "runId":"world", "requestId":"check-failure", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1600,"seconds":90,"maxBlocks":128,"maxChunks":1},
+  "requires":["world.load","world.get","assert.equal"],
+  "steps":[
+    {"id":"reload","op":"world.load","at":[872,80,872]},
+    {"id":"read","op":"world.get","at":[872,80,872]},
+    {"id":"intact","op":"assert.equal","field":"read.block","expected":"minecraft:air"}
+  ]
+}

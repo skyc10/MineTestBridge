@@ -1,0 +1,293 @@
+"""Audit completed built-in client runs offline. No game connection, no evidence writes."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "sdk-python"))
+from mtb import Bridge, BridgeError, canonical, loads, validate
+
+TEMPLATES = ROOT / "scenarios/client"
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def field(results, path):
+    value = results
+    for part in path.split("."):
+        value = value[int(part)] if isinstance(value, list) else value[part]
+    return value
+
+
+def picture(directory, step):
+    # SDK verifies command/event/response identity and the path, digest, chunks, dimensions and compressed pixels.
+    require(directory.parent.name == "runs", "Keep screenshots in the original runs/<task> layout")
+    return Bridge(directory.parent.parent).image(directory.name, step).metadata
+
+
+def verify_cameras(results, images):
+    keys = ("hudHidden", "thirdPerson", "fov")
+    baseline = {k: results["camera"]["client"][k] for k in keys}
+    require(all(results["after"]["client"][k] == baseline[k] for k in keys), "Camera not restored at task end")
+    window = results["open"]["server"]["windowId"]
+    require(window > 0 and results["close"]["server"]["windowId"] == 0, "Unexpected open/close state")
+    for step, image in images.items():
+        frame = results[step]["client"]
+        require(frame["before"] == baseline and frame["restored"] is True, "Camera leaked between captures")
+        require(frame["gl"] == results["camera"]["client"]["gl"], "Renderer changed")
+        if image["gui"]:
+            require(image["windowId"] == window and image["screenClass"] == "GuiChest", "Wrong container screenshot")
+    for gui, shot in (("window", "before"), ("hotbar", "taken"), ("again", "returned")):
+        screen = results[gui]["client"]
+        require(screen["windowId"] == window and screen["clientTick"] < results[shot]["client"]["clientTick"],
+                "Missing matching GUI readback")
+    require(len({images[step]["sha256"] for step in ("detail", "wide", "rear", "front")}) == 4,
+            "Expected four distinct world frames")
+    require(all(images["taken"]["sha256"] != images[shot]["sha256"] for shot in ("before", "returned")),
+            "Unchanged image while the stack was moved")
+
+
+def verify_hand(results):
+    states = {}
+    for step in ("before", "choose", "after"):
+        row = results[step]
+        hand = row["client"]["hand"]
+        require(hand == row["server"]["hand"], "Client and server hotbar readbacks differ")
+        require(type(hand["selected"]) is int and 0 <= hand["selected"] <= 8 and hand["hasEmptySlot"] is True
+                and all(hand[key] is False for key in ("containerOpen", "cursorOccupied", "sneaking", "usingItem")),
+                "Unexpected interaction state")
+        states[step] = hand
+    require(not results["before"]["client"]["screenOpen"] and not results["after"]["client"]["screenOpen"],
+            "Unexpected screen during selection")
+    previous, current = states["before"], states["after"]
+    action = results["choose"]
+    require(states["choose"] == current and current["empty"] is True and current["count"] == 0
+            and action["server"]["confirmed"] is True, "Missing empty hand confirmation")
+    changed = previous["selected"] != current["selected"]
+    require(action["server"]["previousSlot"] == action["client"]["previousSlot"] == previous["selected"]
+            and changed is action["client"]["changed"] and changed is not previous["empty"],
+            "Unexpected hotbar selection change")
+    require(action["client"]["method"] == ("PlayerControllerMP.updateController" if changed else "already_empty"),
+            "Wrong hotbar synchronization method")
+
+
+def verify_dual(step, result):
+    who = ["viewer", "viewer2"]
+    users = result["identities"]
+    require(result["source"] == "paired_network_clients" and set(users) == set(who)
+            and all(users[user]["kind"] == "real_client" for user in who)
+            and [users[user]["uuid"] for user in who] == ["5c600f7e-4923-3064-94cd-f39f84421167",
+                                                          "5ede89eb-1582-345c-8203-5af477fff4bd"],
+            "Missing independent local client identities")
+    server, stages = result["server"], result["stages"]
+    timing = server["tickTimes"]
+    require(timing["samples"] == server["completedTick"] - server["dispatchedTick"] > 0
+            and 0 < timing["meanMspt"] <= timing["maxMspt"] and 0 < timing["p95Mspt"] <= timing["maxMspt"],
+            "Unexpected dedicated server tick sample")
+    frames = step["op"] == "client.parallel"
+    race = step.get("race", False)
+    order = ["frames"] if frames else ["empty", "view", "open", "inspect"] + (["click", "sync"] if race else []) + ["close"]
+    require(set(stages) == set(order), "Unexpected paired action phases")
+    last = server["dispatchedTick"]
+    for phase in order:
+        row = stages[phase]
+        require(last <= row["dispatchedTick"] < row["completedTick"] <= server["completedTick"],
+                "Unexpected paired action timeline")
+        for user in who:
+            response = row[user]
+            require(response["source"] == "network_client" and response["client"]["clientTick"] > 0
+                    and row["dispatchedTick"] < response["server"]["tick"] <= row["completedTick"],
+                    "Missing paired response")
+        last = row["completedTick"]
+    if frames:
+        records = [stages["frames"][a]["client"] for a in who]
+        common = min(c["endedMs"] for c in records) - max(c["startedMs"] for c in records)
+        require(common == server["overlapMs"] > 0 and server["overlapConfirmed"] is True,
+                "Missing overlapping client samples")
+        for sample in records:
+            require(sample["frames"] == step["frames"] and sample["start"]["gl"] == sample["end"]["gl"]
+                    and 0 < sample["medianMs"] <= sample["p95Ms"] <= sample["maxMs"], "Mixed renderer or frame count")
+        return {"tickTimes": timing, "overlapMs": common,
+                "clients": {a: {"gl": c["start"]["gl"], "p95Ms": c["p95Ms"]} for a, c in zip(who, records)}}
+    before, after = server["before"], server["after"]
+    require(server["xyz"] == step["at"] and server["sameChest"] is True and server["closed"] is True
+            and server["conserved"] is True and server["synchronized"] is True and len(before) == len(after) == 3
+            and before[2] == 1 and sum(before) == sum(after), "Shared chest accounting mismatch")
+    x, y, z = step["at"]
+    for index, user in enumerate(who):
+        require(stages["view"][user]["server"]["xyz"] == [x, y, z + (2 if index == 0 else -2)]
+                and stages["open"][user]["server"]["xyz"] == step["at"]
+                and stages["close"][user]["client"]["closed"] is True
+                and stages["close"][user]["server"]["windowId"] == 0, "Incorrect stance, target or window")
+        window = stages["open"][user]["server"]["windowId"]
+        require(window > 0 and stages["open"][user]["client"]["windowId"] == window,
+                "Unconfirmed shared window")
+        for phase in (["inspect", "click", "sync"] if race else ["inspect"]):
+            entry = stages[phase][user]
+            client = entry["client"]
+            require(entry["server"]["windowId"] == client["windowId"] == window and client["slot"] == 0,
+                    "Unexpected shared chest slot")
+            if phase == "click":
+                require(client["click"] == "shift_left" and type(client["sourceAlreadyEmpty"]) is bool,
+                        "Unexpected client click method")
+            elif phase == "inspect":
+                require(client["item"] == "minecraft:stone" and client["counts"] == [before[index], 1],
+                        "Shared contents before click do not match")
+            else:
+                require(client["counts"] == [after[index], 0], "Client did not resynchronize")
+    if race:
+        delta = [a - b for a, b in zip(after, before)]
+        require(delta in ([1, 0, -1], [0, 1, -1]) and server["winner"] == who[delta.index(1)],
+                "No single authoritative winner")
+    else:
+        require(before == after and "winner" not in server, "Unexpected item movement")
+    return {"tickTimes": timing, "before": before, "after": after, "winner": server.get("winner")}
+
+
+def history(events, scene, summary):
+    require(events[0]["type"] == "RECEIVED" and events[0]["data"]["sha256"] == summary["sha256"],
+            "Unexpected initial event")
+    require(events[-1]["type"] == "FINISHED" and events[-1]["data"]["verdict"] == summary["verdict"]
+            and events[-1]["data"]["firstDifference"] == summary["firstDifference"], "Unexpected final event")
+    actors = {a["id"]: a["kind"] for a in [scene["actor"], *scene.get("actors", [])]}
+    requested = {step["id"]: step for step in scene["steps"]}
+    tick = summary["startedTick"]
+    warnings = set()
+    seen = []
+    for seq, row in enumerate(events, 1):
+        require(row["seq"] == seq and tick <= row["tick"] <= summary["endedTick"], "Event sequence or clock mismatch")
+        require(row["runId"] == scene["runId"] and row["requestId"] == scene["requestId"], "Mixed task events")
+        tick = row["tick"]
+        if row["type"] not in ("INTENT", "CONFIRMED", "ERROR"):
+            continue
+        actor = row["actor"]
+        step = requested[row["step"]]
+        require(row["op"] == step["op"], "Wrong event operation")
+        if row["op"].startswith("client."):
+            require(actor == step.get("actor", scene["actor"]["id"]), "Incorrect client event actor")
+        if actors[actor] != row["actorKind"]:
+            require(not row["op"].startswith("client."), "Incorrect client event actor kind")
+            warnings.add("actorKind mismatch for " + row["step"])
+        if row["type"] == "CONFIRMED":
+            seen.append((row["step"], row["op"]))
+            require(row["data"] == summary["results"][row["step"]], "Event data differs from summary")
+        elif row["type"] == "ERROR":
+            require(row["data"] == summary["firstDifference"], "Unexpected error data")
+    require(seen == [(x["id"], x["op"]) for x in scene["steps"][:summary["completed"]]], "Step history mismatch")
+    return sorted(warnings)
+
+
+def inspect(path):
+    directory = Path(path).resolve(strict=True)
+    env = loads((directory / "environment.json").read_bytes())
+    summary = loads((directory / "summary.json").read_bytes())
+    raw = (directory / "scenario.json").read_bytes()
+    scene = loads(raw)
+    valid = validate(scene)
+    name = scene["requestId"]
+    require(name in {p.stem for p in TEMPLATES.glob("*.json")}, "Expected a bundled client scenario")
+    template = loads((TEMPLATES / (name + ".json")).read_bytes())
+    template.update(runId=scene["runId"], worldSession=scene["worldSession"])
+    require(canonical(template) == raw and valid["sha256"] == summary["sha256"], "Scenario template or digest mismatch")
+    require(valid["taskId"] == summary["taskId"] == directory.name and summary["protocol"] == env["protocol"] == "1.0"
+            and summary["requestId"] == name and summary["runId"] == scene["runId"]
+            and summary["worldSession"] == scene["worldSession"] == env["worldSession"], "Wrong task or world session")
+    require(summary["actor"] == scene["actor"]["id"] and summary["actorKind"] == scene["actor"]["kind"]
+            and summary["mode"] == env["mode"] == "real_ticks" and env["side"] == "dedicated_server"
+            and env["adapters"]["client"] and env["world"] == "MTB_Test", "Unexpected actor or execution environment")
+    events = [loads(line) for line in (directory / "events.jsonl").read_bytes().splitlines()]
+    warnings = history(events, scene, summary)
+    report = {"task": summary["taskId"], "verdict": summary["verdict"], "assertions": summary["assertions"],
+              "warnings": warnings}
+    checks = [step for step in template["steps"] if step["op"] == "assert.equal"]
+    require(summary["state"] == "FINISHED" and summary["assertions"] == len(checks), "Unexpected terminal state")
+    results = summary["results"]
+    if name in ("reject-actor", "reject-gui"):
+        expected = ("wrongIdentity", "PERMISSION_DENIED") if name == "reject-actor" else ("noWindow", "CAPTURE_PRIVATE")
+        require(not results and summary["verdict"] == "BLOCKED" and summary["completed"] == 0
+                and summary["firstDifference"]["code"] == expected[1]
+                and summary["firstDifference"]["step"] == expected[0], "Expected blocked wrong role or GUI")
+        require(not (directory / "visual").exists(), "Refusal must not create visual evidence")
+        return report, env, summary
+    if name == "reject-multiview":
+        require(summary["verdict"] == "BLOCKED" and summary["completed"] == 1
+                and summary["firstDifference"]["code"] == "CAPTURE_PRIVATE"
+                and summary["firstDifference"]["step"] == "privateOnly" and set(results) == {"sample"}
+                and not (directory / "visual").exists(), "Expected dual screenshot refusal")
+        report["paired"] = verify_dual(template["steps"][0], results["sample"])
+        return report, env, summary
+    require(summary["firstDifference"] is None and summary["completed"] == len(template["steps"])
+            and summary["verdict"] == ("PASS" if checks else "OBSERVED"), "Unexpected scenario outcome")
+    for step in checks:
+        check = results[step["id"]]
+        actual = field(results, step["field"])
+        require(check["passed"] is True and check["field"] == step["field"] and
+                canonical(actual) == canonical(check["actual"]) == canonical(step["expected"]) == canonical(check["expected"]),
+                "Independent assertion mismatch: " + step["field"])
+    for step in template["steps"]:
+        if not step["op"].startswith("client."):
+            continue
+        result = results[step["id"]]
+        if step["op"] in ("client.parallel", "client.parallelChest"):
+            report["paired"] = verify_dual(step, result)
+            continue
+        client, server = result["client"], result["server"]
+        require(result["source"] == "network_client" and client["clientTick"] > 0
+                and summary["startedTick"] <= server["tick"] <= summary["endedTick"], "Missing two-sided evidence")
+        if "at" in step:
+            require(server["confirmed"] is True and server["xyz"] == step["at"], "Unconfirmed location")
+        if step["op"] == "client.pose":
+            report["gl"] = client["gl"]
+        if step["op"] == "client.capture":
+            report.setdefault("images", {})[step["id"]] = picture(directory, step["id"])
+    if name in ("chest", "relogin", "capture"):
+        slots = results["window"]["client"]
+        require(slots["windowId"] == results["open"]["server"]["windowId"] and slots["slots"][0]["slot"] == 0
+                and slots["slots"][0]["count"] == 1, "Unexpected chest contents or window")
+    if name == "capture":
+        verify_cameras(results, report["images"])
+    if name == "empty-hand":
+        verify_hand(results)
+        report["handChanged"] = results["choose"]["client"]["changed"]
+    if name == "chest":
+        require(results["setup"]["kind"] == "server_actor" and not results["setup"]["networked"], "Setup role mismatch")
+    if name in ("chest", "capture"):
+        for key, before in [("take", [0, 1]), ("deposit", [1, 0])]:
+            result = results[key]
+            require(result["server"]["before"] == before and result["client"]["click"] == "shift_left"
+                    and result["server"]["windowId"] == slots["windowId"], "Unexpected transfer")
+        require(results["hotbar"]["client"]["slots"][0]["local"] == 8, "Unexpected hotbar mapping")
+    if name in ("renderer", "visual"):
+        timing = results["timing"]["client"]
+        require(timing["start"]["gl"] == timing["end"]["gl"] == report["gl"] and timing["frames"] == 120
+                and 0 < timing["medianMs"] <= timing["p95Ms"] <= timing["maxMs"], "Mixed or missing timing context")
+        report["timing"] = {key: timing[key] for key in ["frames", "medianMs", "p95Ms", "maxMs", "fpsLimit", "vsync"]}
+        if name == "visual":
+            report["pngSha256"] = report["images"]["still"]["sha256"]
+    return report, env, summary
+
+
+def audit(paths):
+    rows = [inspect(path) for path in paths]
+    for report, env, summary in rows:
+        if summary["requestId"] == "relogin":
+            require(any(e["instance"] == env["instance"] and e["worldSession"] != env["worldSession"]
+                        and s["requestId"] == "chest" and s["startedMs"] + s["elapsedMs"] < summary["startedMs"]
+                        for _, e, s in rows), "Supply the earlier chest run from the same instance and a different session")
+            report["earlierChestSession"] = True
+    return [row[0] for row in rows]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runs", type=Path, nargs="+", help="One or more completed built-in client run directories")
+    try:
+        print(json.dumps(audit(parser.parse_args().runs), indent=2))
+    except (OSError, ValueError, TypeError, IndexError, KeyError, BridgeError) as error:
+        sys.exit(f"Client evidence mismatch: {error}")

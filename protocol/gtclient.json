@@ -1,0 +1,17 @@
+{
+  "gtclient.open": {
+    "mode": "interact",
+    "required": {"at":"pos", "reading":"id"},
+    "optional": {}
+  },
+  "gtclient.inspect": {
+    "mode": "observe",
+    "required": {"at":"pos"},
+    "optional": {"capture":"id"}
+  },
+  "gtclient.close": {
+    "mode": "interact",
+    "required": {"at":"pos"},
+    "optional": {}
+  }
+}

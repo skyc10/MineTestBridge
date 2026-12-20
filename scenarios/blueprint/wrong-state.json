@@ -1,0 +1,22 @@
+{
+  "protocol":"1.0", "runId":"blueprint-small", "requestId":"metadata", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":16,"maxChunks":1},
+  "requires":["blueprint.build","blueprint.verify","fault.remove","world.set","assert.equal"],
+  "steps":[
+    {"id":"build","op":"blueprint.build","at":[752,80,752],"plan":{
+      "size":[2,1,1],"palette":[{"block":"minecraft:stained_glass","meta":3}],"runs":[[0,0,0,2,0]]
+    }},
+    {"id":"remove","op":"fault.remove","at":[753,80,752],"block":"minecraft:stained_glass","meta":3},
+    {"id":"change","op":"world.set","at":[753,80,752],"block":"minecraft:stained_glass","meta":4},
+    {"id":"scan","op":"blueprint.verify","at":[752,80,752],"source":"build"},
+    {"id":"exactlyOne","op":"assert.equal","field":"scan.total","expected":1},
+    {"id":"wrongState","op":"assert.equal","field":"scan.wrong","expected":1},
+    {"id":"located","op":"assert.equal","field":"scan.firstDifference.xyz","expected":[753,80,752]},
+    {"id":"found","op":"assert.equal","field":"scan.firstDifference.actual","expected":"minecraft:stained_glass@4"},
+    {"id":"undo","op":"fault.remove","at":[753,80,752],"block":"minecraft:stained_glass","meta":4},
+    {"id":"repair","op":"world.set","at":[753,80,752],"block":"minecraft:stained_glass","meta":3},
+    {"id":"verify","op":"blueprint.verify","at":[752,80,752],"source":"build"},
+    {"id":"final","op":"assert.equal","field":"verify.total","expected":0}
+  ]
+}

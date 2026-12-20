@@ -1,0 +1,173 @@
+# 原生建造与逐格核验
+
+`blueprint.build` 用来准备原生测试夹具，在主世界的隔离空地直接设置白名单内的普通方块。它不消耗玩家背包，不经过 Qz 施工，不验证客户端投影、领地权限或 GT 机器成型。测试 Qz 时只复用本页的捕获、扫描与断言，施工由 Qz 宿主完成。
+
+## 先试公开小样
+
+使用 Python 3.11+。从仓库根或保留相同目录结构的解压包运行。先按安装说明启动新的回环测试服，设置 `MTB_ROOT` 指向这个实例的 `mtb/` 目录。源码运行时可以在当前 PowerShell 窗口临时指定 SDK 路径。
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path sdk-python).Path
+python -B -m mtb status
+python -B -m mtb validate scenarios/blueprint/small.json
+python -B -m mtb run scenarios/blueprint/small.json --fresh --wait 90
+python -B -m mtb run scenarios/blueprint/wrong-state.json --fresh --wait 90
+python -B -m mtb run scenarios/blueprint/shortage.json --fresh --wait 90
+```
+
+| 场景 | 前提与预期 |
+| --- | --- |
+| [small](../scenarios/blueprint/small.json) | 在 736,80,736 起的空地放一颗保留标记。镜像后旋转，实放 5 格、显式空气 1 格。核实 12 个位置与预期相符，切换净空要求后找到唯一障碍 736,80,737，移除标记再核实零差异。 |
+| [wrong-state](../scenarios/blueprint/wrong-state.json) | 在 752,80,752 起放两块相同玻璃，改变第二块颜色。需精确返回 `wrong=1`、坐标 753,80,752 和错误的 metadata。修复后复查。 |
+| [shortage](../scenarios/blueprint/shortage.json) | 设定夹具材料额度 1，实际需 2。期望 `BLOCKED / MATERIAL_SHORTAGE`、坐标 769,80,768，CLI 非零退出。拒绝发生在该动作加载和放置之前。 |
+
+`--fresh` 会创建新运行标识并绑定当前会话。已搭好的区域会拒绝重复写入。重跑时换新空地或恢复隔离副本。不要用新请求重试中途崩溃的施工，先按报告检查实际世界。
+
+## 19 张交接样本
+
+原卡、模型、对照表与实测证据保存在本机私有目录。默认从 `private/MTB-v1/fixtures` 读取，其他位置用 `--fixtures` 传给矩阵脚本。编译器校验摘要清单、原卡字节、模型连续段、材料映射、CSV 和几何统计，然后把独立模型编译到场景。原生路径不解码 PNG。脚本无须安装 Qz。
+
+```powershell
+python -B adapters/blueprint/mtb_blueprint.py private/MTB-v1/fixtures ALL
+python -B adapters/blueprint/run_matrix.py --all
+```
+
+上述两条只做离线检查。矩阵的离线结论为 `NOT_RUN`。准备新的隔离平坦世界，在下列命令前确认试验场足够大，避免其他夹具占用。坐标固定，子集与全套会使用相同位置。
+
+```powershell
+python -B adapters/blueprint/run_matrix.py --run-id native01 --cards T01 T02 --execute
+python -B adapters/blueprint/run_matrix.py --run-id native01 --all --execute
+```
+
+第一条先检查温室与捕蝇草外观。第二条继续同一会话的矩阵时，前两项命中相同请求，只执行剩余样本。脚本一次提交一张完整场景，按序等待，遇到失败停止，保留其余项为 `NOT_RUN`。可指定 `--out` 写到新的私有 JSON 文件，旧报告不会被覆盖。默认首个位置为 960,24,960，五列，每列每排间隔 160 格。可用 `--at X Y Z` 修改首个位置。T01 旋转 90°，T03 和 T04 分别镜像 X 与 Z，最大样本 A09 最后执行。全套合计 370,102 个模型实体，包含联合台与单卡的重复样本。
+
+正常保存、停服并重启同一工作副本以后，保持坐标、卡片与数据版本不变，使用下列命令复核存盘状态。
+
+```powershell
+python -B adapters/blueprint/run_matrix.py --run-id native01 --all --verify --execute
+```
+
+复核会显式加载区块，读取世界并断言，不会再次放块。若只建过 T01 和 T02，把 `--all` 改为 `--cards T01 T02`。再次重启复核要换新的运行标识。每个任务的原始证据在 `MTB_ROOT/runs/<taskId>/`，私有场景含完整模型，不能随工具公开。
+
+## 生成单份场景
+
+```powershell
+$session = (python -B -m mtb status | ConvertFrom-Json).worldSession
+python -B adapters/blueprint/mtb_blueprint.py private/MTB-v1/fixtures T02 --scene obstruct --session $session --at 304 64 304 --anchor 2 0 4 --rotation 90 --out private/T02-west.json
+python -B -m mtb run private/T02-west.json --wait 90
+```
+
+也可以用 Python 生成脚本交给 MCP 的 `mtb_run`。传入的是场景对象，游戏端不接收模型路径或 Python 源码。
+
+```python
+import sys
+sys.path.insert(0, "adapters/blueprint")
+import mtb_blueprint as bp
+from mtb import Bridge
+
+bridge = Bridge()
+plan = bp.fixture("private/MTB-v1/fixtures", "T01")
+request = bp.scene(plan, [384, 64, 384], bridge.status()["worldSession"],
+                   run_id="greenhouse", request_id="rotation90", rotation=90, mode="repair")
+receipt = bridge.run(request, strict_capabilities=True)
+summary = bridge.wait(receipt["taskId"], timeout=90)
+print(summary["verdict"], summary["firstDifference"])
+```
+
+| 生成模式 | 行为 |
+| --- | --- |
+| `native` | 在空场建造，等待两个游戏刻，逐格读取全体积，要求所有保留格为空。 |
+| `verify` | 原地加载与逐格核验，适合跨进程复核已清理标记的样本。 |
+| `preserve` | 放置一颗保留标记，捕获场地，施工后对比保留格，再单独移除标记并复查。 |
+| `repair` | 在 `preserve` 基础上故意拆一块，要求独立扫描返回且仅返回这一个缺块及其坐标，修复后复扫。 |
+| `obstruct` | 证明原卡保留障碍，切换至净空要求后必须定位唯一障碍。单独的清理步骤移除人工标记并再次扫描。 |
+| `missing` | 故意拆一块并要求零差异，预期 `FAIL / ASSERTION_FAILED`，保留缺块现场。 |
+| `shortage` | 把原生夹具材料额度设为零，预期拒绝施工。没有实际玩家扣料。 |
+
+生成器还从输入独立计算体积、整体材料数量、首末实体的世界位置与状态，使用 `world.get` 再次读取两点。这样可以发现 Java 建造器与扫描器共用变换造成的系统性偏差。
+
+准备联合台的功能副本时，使用 `bp.omit_box(plan, [5,1,20], [5,5,5])` 或在 T00 编译时传 `--omit 5 1 20 5 5 5`。派生图保留完整 125 格空间，只摆放其余 6,770 个实体。保留完整原图与原卡，派生计划不冒用原卡 SHA-256。正式机器接入由外部业务插件处理。
+
+## BioTech B3 与 B5 联调输入
+
+使用 [biotech_inputs.py](../adapters/blueprint/biotech_inputs.py) 可以一次导出四向角色表、T00 的功能留空副本及可执行场景。工具按 v1 摘要锁定私有输入，核对 T00 的 12 个部件及各单卡中共 11,204 个位置，再将 T02 原模型与 `roles.csv` 的四向共 500 项坐标逐项比对。只需要 Python 与 SDK。导出不连接游戏，输出目录必须是新目录。
+
+```powershell
+python -B adapters/blueprint/biotech_inputs.py --fixtures private/MTB-v1/fixtures --controller 800 72 800 --facing west --out private/b5-west
+```
+
+`--controller` 指定 K 的世界 XYZ。T02 中 K 的局部坐标为 (2,0,4)，T00 中 T02 的偏移为 (5,1,20)，所以在整台上以 (7,1,24) 作为局部锚点。`--facing` 可选 south、west、north、east，分别对应 0°、90°、180°、270°。上例西向台的最小角为 (788,71,793)，入口为 (788,71,830)，需要空出的区域从 (800,72,798) 到 (804,76,802)，两端均包含。
+
+| 导出文件 | 使用方式 |
+| --- | --- |
+| `manifest.json` | 私有输入摘要、派生文件摘要、所选朝向、目标 K、入口与包围盒。导出时 `execution=NOT_RUN`。 |
+| `roles.json`、`roles.csv` | 每方向 125 个角色。包含符号、角色名、要求为空与否、T02 及 T00 局部坐标、相对 K 的偏移与世界坐标。业务插件可取 `views.west.cells` 等对应方向的数据。 |
+| `B3-<方向>-preflight.json` | 在独立测试区检查该方向的整块 5³ 体积。显式加载后用蓝图空气约束和 `world.clearance` 分别读取，要求无方块、无方块实体且无未加载格。 |
+| `B5-plan.json` | 联合台的派生计划。剔除 53 个占位实体，所有 125 格都标为显式空气。保留 6,770 个其他实体和 74,875 个省略位。 |
+| `B5-build.json` | 先做所选方向的 B3 净空预检，成功后再原生建造，按完整 81,770 格核对现场，再复查整个机器空间。碰到障碍直接报告相应坐标，不清除障碍。 |
+| `B5-verify.json` | 重启后复核已搭好的留空台。需要在安装业务机器之前执行。 |
+
+以下示例用新隔离空场，在任何实际机器安装之前检查四向。应先把 `MTB_ROOT` 设成该实例的队列目录。选择 `--fresh` 可以绑定当前会话并分配新运行号。如果使用 `--session` 和 `--run-id` 导出并依赖请求去重，提交时去掉 `--fresh`。
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path sdk-python).Path
+foreach ($face in 'south','west','north','east') {
+    python -B -m mtb run "private/b5-west/B3-$face-preflight.json" --fresh --wait 90
+    if ($LASTEXITCODE -ne 0) { throw "B3 preflight failed for $face" }
+}
+python -B -m mtb run private/b5-west/B5-build.json --fresh --wait 240
+```
+
+正常保存停服，重新启动同一隔离世界后执行下列命令。
+
+```powershell
+python -B -m mtb run private/b5-west/B5-verify.json --fresh --wait 240
+```
+
+四向数据围绕同一个 K 生成，空间会重叠。要同时搭四台真机，应为每台另选独立空场并重新导出。业务插件使用所选方向的 53 个实体角色与 72 个强制空气位做安装和验收，具体方块、仓口、朝向、所有权和订单预期由对应业务版本确定。脚本没有代放真实机器或执行订单。接入后不再使用要求整腔为空的 `B5-verify`，应按机器版场景检查。
+
+## 通用计划与坐标
+
+一步必须给出 `at`，并在 `plan` 与 `source` 中任选一个。前者是内联的紧凑计划，后者是本任务前序蓝图步骤的标识。复用计划时默认继承旋转、镜像和局部锚点，仍需显式提供世界位置。不同任务之间不能复用内存中的引用。
+
+```json
+{
+  "id": "build", "op": "blueprint.build", "at": [64,80,64],
+  "rotation": 90, "mirror": "none", "anchor": [1,0,0],
+  "plan": {
+    "size": [3,1,2],
+    "palette": [{"block":"minecraft:stone","meta":0},{"block":"minecraft:air","meta":0}],
+    "runs": [[0,0,0,3,0],[0,1,1,1,1]]
+  }
+}
+```
+
+- 尺寸与坐标均按 XYZ。局部原点为西北底角，东、上、南分别为正 X、Y、Z。先按局部 `x` 或 `z` 镜像，默认 `none`，再绕 Y 旋转 0、90、180 或 270 度。90 度时 `(dx,dy,dz) → (-dz,dy,dx)`。无锚点时 `at` 为变换后包围盒最小角，有锚点时 `at` 为该局部格的目标世界坐标。
+- 每段使用 `[y,z,x,n,paletteIndex]`，向正 X 连续 n 格。必须按 Y、Z、X 排序，长度为正，不能重叠、越界或横跨两行。调色板索引从 0 开始，使用稳定注册名和 0–15 的 metadata。可选 `sourceSha256` 为输入卡摘要，由操作者侧编译器校验，游戏侧不会重新读取本地 PNG。
+- 省略位置代表保留现场。显式 `minecraft:air@0` 要求现场为空，原生建造拒绝清除障碍。净空模式另行要求所有省略位置为空。普通方块需实际为空且没有方块实体和碰撞实体才可放置。可选 `supply` 为与调色板等长的非负整数列表，只用于夹具额度检查。
+- 支持本批 19 张样本的全部材料变换，另处理原版石英柱、木材等轴向和部分朝向 metadata。未知变换返回 `UNSUPPORTED`，不要推断其他模组方块的朝向。原生建造不能放置含方块实体的方块。
+- 调色板最多 256 项，连续段最多 131,072 段。场景不超过 8 MiB，单个体积及总位置预算上限均为 4,194,304，区块上限 256。建造按显式位置计费，捕获和核验按整个体积计费，另计普通操作。A09 的原生建造、全场扫描及两个独立读取点共需 3,680,926 格。额外捕获或重复复扫应拆到新任务。
+
+## 独立扫描与 Qz 联用
+
+| 动作 | 作用与默认值 |
+| --- | --- |
+| `blueprint.capture` | 逐格记录当前方块、metadata 与是否存在方块实体。默认 `load=false`，未加载会阻止捕获。状态仅在本次任务中保留。 |
+| `blueprint.build` | 默认 `load=true`。完整预检后分批处理，写入前复查占用，写入后读回该位置。结束时仍需独立核验。 |
+| `blueprint.verify` | 默认 `load=false`，未加载单独计数。没有基线时跳过保留格比较，`baseline` 指向同一来源和变换的捕获步骤，可对比保留格。设置 `clearance=true` 会把保留格当作硬性空气。设置 `unchanged=true` 需提供基线，比较整个体积且不能同时启用净空要求。 |
+
+Qz 投影前先捕获场地为 `before`，投影后对同一范围运行 `blueprint.verify`，设置 `source="before"`、`baseline="before"`、`unchanged=true`。断言 `total=0` 后才继续正式施工。施工结束后再次核验，移除 `unchanged`，比较模型及原有保留格。投影可见性和真实扣料需要独立的客户端与宿主证据。
+
+扫描结果中的 `total` 是所有差异数量。分类包括 `missing`、`wrong`、`extra`、`preservedChanged`、`changed`、`unloaded`。`matched` 为实际比较并匹配的格数，`ignoredPreserve` 为未要求比较的保留格数。`firstDifference` 附世界 `xyz`、变换前 `local`、`expected`、`actual` 与 `kind`。返回全部差异区块的分类计数及各自首个差异，详细坐标最多 64 条。需要继续定位可在未变化的现场以 `offset=nextOffset` 重新扫描，这会重新计费。不同时间的扫描不是同一快照。
+
+`world-diff.json` 按扫描步骤保留整条时间线，顶层 `total` 累加各次扫描的差异。故障已按预期检出且最终修复时，任务可以通过，同时保留注入期间的非零差异。查最终状态请看最后一次扫描，如 `scans.clean.total`。
+
+每个动作的 `timing` 给出耗时与切片工作时间的中位数、P95、最大值，以及采样到的 JVM 已用堆峰值。单次切片目标 3 毫秒，最多处理 8,192 个扫描格或放置 512 块。区块生成及单次游戏调用可能超过目标。切片工作时间不能替代整个服务器 tick、帧时或进程峰值内存。保留格比较覆盖方块身份、metadata 和方块实体存在性。内部 NBT、背包和机器状态需额外观察。多刻扫描期间世界可能继续变化，报告中的 `firstTick` 与 `lastTick` 给出观测窗口。
+
+## 离线复查
+
+```powershell
+python -B -m unittest discover -s tests/blueprint -v
+```
+
+可通过 `MTB_FIXTURES` 指定 v1 样本目录，`MTB_GSON` 指定 Gson 2.2.4 JAR。JDK 17+ 编译 Java 8 API 范围内的纯核心测试。缺少样本或工具时对应测试显示跳过。具备全部输入时，用四个方向和三种镜像设置分别核对 Python 与 Java 的逐格坐标及材料索引摘要，并用独立角色表检查 500 个 T02 朝向坐标。实机验收以各任务的服务端报告为准。

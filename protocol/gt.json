@@ -1,0 +1,23 @@
+{
+  "gt.read": {
+    "mode": "observe",
+    "required": {"at":"pos"},
+    "optional": {"side":"str", "offset":"nat", "limit":"positive"}
+  },
+  "gt.timeline": {
+    "mode": "observe",
+    "required": {"at":"pos", "ticks":"positive"},
+    "optional": {}
+  },
+  "gt.discover": {
+    "mode": "observe",
+    "explore": {"kinds":["machines","maps"], "maxLimit":16, "maxOffset":1000000, "maxNamespace":64},
+    "required": {"kind":"str"},
+    "optional": {"namespace":"str", "name":"str", "map":"str", "offset":"nat", "limit":"positive"}
+  },
+  "gt.fixture": {
+    "mode": "fixture",
+    "required": {"at":"pos", "machine":"str"},
+    "optional": {}
+  }
+}

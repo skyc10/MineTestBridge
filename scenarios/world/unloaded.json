@@ -1,0 +1,16 @@
+{
+  "protocol":"1.0", "runId":"world", "requestId":"unloaded", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1600,"seconds":90,"maxBlocks":128,"maxChunks":1},
+  "requires":["world.load","world.unload","world.scan","assert.equal","world.get","world.set"],
+  "steps":[
+    {"id":"load","op":"world.load","at":[872,80,872]},
+    {"id":"release","op":"world.unload","at":[872,80,872]},
+    {"id":"scan","op":"world.scan","at":[872,80,872],"size":[2,1,2]},
+    {"id":"invalid","op":"assert.equal","field":"scan.complete","expected":false},
+    {"id":"notAir","op":"assert.equal","field":"scan.unloaded","expected":4},
+    {"id":"reason","op":"assert.equal","field":"scan.cells.0.kind","expected":"unloaded"},
+    {"id":"refuse","op":"world.get","at":[872,80,872]},
+    {"id":"never","op":"world.set","at":[872,80,872],"block":"minecraft:dirt","load":true}
+  ]
+}

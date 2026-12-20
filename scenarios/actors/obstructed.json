@@ -1,0 +1,11 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"obstructed", "worldSession":"qa-session-01",
+  "requires":["fixture.box","world.set","player.transfer"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"prepare","op":"fixture.box","at":[616,80,520],"item":"minecraft:stone","count":1,"byPlayer":false},
+    {"id":"wall","op":"world.set","at":[616,81,521],"block":"minecraft:stone"},
+    {"id":"attempt","op":"player.transfer","from":"alice","to":"prepare.box","item":"minecraft:stone","count":1}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"box-reload", "worldSession":"qa-session-01",
+  "requires":["fixture.box","assert.equal","player.transfer","inventory.read","world.unload","world.chunk","world.load"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"prepare","op":"fixture.box","at":[520,80,520],"item":"minecraft:stone","count":1,"byPlayer":true},
+    {"id":"placed","op":"assert.equal","field":"prepare.placedBy","expected":"player"},
+    {"id":"spent","op":"assert.equal","field":"prepare.consumed","expected":1},
+    {"id":"deposit","op":"player.transfer","from":"alice","to":"prepare.box","item":"minecraft:stone","count":1},
+    {"id":"confirmed","op":"assert.equal","field":"deposit.accepted","expected":true},
+    {"id":"closed","op":"assert.equal","field":"deposit.verifiedAfterClose","expected":true},
+    {"id":"ackPickup","op":"assert.equal","field":"deposit.receipts.0.accepted","expected":true},
+    {"id":"ackInsert","op":"assert.equal","field":"deposit.receipts.1.accepted","expected":true},
+    {"id":"first","op":"inventory.read","targets":["alice","prepare.box"],"item":"minecraft:stone"},
+    {"id":"balanced","op":"assert.equal","field":"first.counts","expected":[0,1]},
+    {"id":"release","op":"world.unload","at":[520,80,520]},
+    {"id":"missing","op":"world.chunk","at":[520,80,520]},
+    {"id":"off","op":"assert.equal","field":"missing.loaded","expected":false},
+    {"id":"load","op":"world.load","at":[520,80,520]},
+    {"id":"back","op":"world.chunk","at":[520,80,520]},
+    {"id":"on","op":"assert.equal","field":"back.loaded","expected":true},
+    {"id":"second","op":"inventory.read","targets":["alice","prepare.box"],"item":"minecraft:stone"},
+    {"id":"again","op":"assert.equal","field":"second.counts","expected":[0,1]},
+    {"id":"conserved","op":"assert.equal","field":"second.total","expected":1}
+  ]
+}

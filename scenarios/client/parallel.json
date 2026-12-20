@@ -1,0 +1,13 @@
+{
+  "protocol":"1.0", "runId":"pair", "requestId":"parallel", "worldSession":"qa-session-01",
+  "requires":["client.parallel","client.frames"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "actors":[{"id":"viewer2","kind":"real_client"}],
+  "limits":{"ticks":2400,"seconds":180,"maxBlocks":1,"maxChunks":1},
+  "steps":[
+    {"id":"sample","op":"client.parallel","peer":"viewer2","frames":120},
+    {"id":"first","op":"assert.equal","field":"sample.stages.frames.viewer.client.frames","expected":120},
+    {"id":"second","op":"assert.equal","field":"sample.stages.frames.viewer2.client.frames","expected":120},
+    {"id":"concurrent","op":"assert.equal","field":"sample.server.overlapConfirmed","expected":true}
+  ]
+}

@@ -1,0 +1,398 @@
+"""Operator-only lifecycle for one isolated server and up to two loopback clients."""
+from __future__ import annotations
+
+import argparse
+import copy
+import contextlib
+import json
+import os
+from pathlib import Path
+import platform
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+from instance import BASE, instance, safe, require, settings, sha
+
+sys.path.insert(0, str(BASE / "sdk-python"))
+sys.path.insert(0, str(BASE / "tests/client"))
+import pair
+from mtb import Bridge, BridgeError, loads, validate
+from mtb.protocol import valid_id
+
+
+def report(**info):
+    print(json.dumps(info, ensure_ascii=False), flush=True)
+
+
+def memory(jobs, server, record, done):
+    """Measure only our children. RSS includes shared pages and is not additive."""
+    data = record.setdefault("memory", {"unit":"KiB","samples":0,"maxRss":{}})
+    while not done.is_set():
+        try:
+            pids = {k:p.pid for k,p in list(jobs.items()) if k != "server" and p.poll() is None}
+            jvm = read(server/"supervisor/process.json").get("pid")
+            if jvm:
+                pids["server"] = jvm
+            for name,pid in pids.items():
+                for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+                    if line.startswith("VmRSS:"):
+                        peak = data["maxRss"].get(name,0)
+                        data["maxRss"][name] = max(peak,int(line.split()[1]))
+            for line in Path("/proc/meminfo").read_text().splitlines():
+                if line.startswith("MemAvailable:"):
+                    free = int(line.split()[1])
+                    data["minAvailable"] = min(free,data.get("minAvailable",free))
+                    data["samples"] += 1
+        except (OSError,ValueError,RuntimeError):
+            pass
+        done.wait(1)
+
+
+def read(path):
+    try:
+        return json.loads(path.read_bytes())
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def until(timeout, processes, test, what):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        for name, child in processes.items():
+            status = child.poll()
+            if status is not None:
+                raise RuntimeError(f"{name} exited with code {status} before {what}")
+        value = test()
+        if value:
+            return value
+        time.sleep(.5)
+    raise TimeoutError(what)
+
+
+def ready(server, identity, previous):
+    state = read(server / "mtb/status.json")
+    return state if (state.get("state") == "READY" and state.get("instance") == identity
+                     and state.get("worldSession") != previous
+                     and abs(time.time() * 1000 - state.get("heartbeatMs", 0)) < 10000) else None
+
+
+def load_case(value, run_id):
+    path, *args = value.split(",")
+    require(len(args) <= 2, "Use FILE[,VERDICT[,CODE]]")
+    body = loads(Path(path).read_bytes())
+    body["runId"] = run_id
+    validate(body)
+    return body, args[0] if args else "PASS", args[1] if len(args) > 1 else None
+
+
+def submit(bridge, session, entry):
+    case, expected, code = entry
+    case["worldSession"] = session
+    receipt = bridge.run(case)
+    task = receipt["taskId"]
+    require(not receipt["duplicate"], f"{task} already existed, choose a fresh run ID")
+    try:
+        result = bridge.wait(task, timeout=case["limits"]["seconds"] + 30)
+    except (BridgeError, KeyboardInterrupt):
+        bridge.cancel(task)
+        raise
+    require(result["sha256"] == receipt["sha256"] and result["worldSession"] == session, "Evidence mismatch")
+    row = {k: result[k] for k in ("taskId", "worldSession", "sha256", "state", "verdict", "assertions",
+                                    "elapsedMs", "firstDifference")}
+    row["expected"] = expected
+    row["matched"] = (row["verdict"] == expected and row["state"] == "FINISHED"
+                      and (not code or (row["firstDifference"] or {}).get("code") == code))
+    for step in case["steps"]:
+        if step["op"] == "client.capture" and step["id"] in result["results"]:
+            image = bridge.image(task, step["id"])
+            row.setdefault("images", {})[step["id"]] = image.metadata["sha256"]
+    report(**row)
+    return row, result
+
+
+def launch_client(args, log):
+    game, target, command, env = pair.launch_spec(args)
+    if target == "linux":
+        require(sys.platform.startswith("linux") and platform.machine() == "x86_64" and os.geteuid() != 0,
+                "Use an unprivileged x86_64 Linux account")
+        pair.local_display(env)
+        if args.vglrun:
+            command = [str(args.vglrun.resolve(strict=True)), "-d", "egl0", "-c", "proxy", *command]
+    else:
+        require(os.name == "nt" and platform.machine().lower() in ("amd64", "x86_64") and not args.vglrun,
+                "Use a native x86_64 Windows client")
+    return subprocess.Popen(command, cwd=game, env=env, stdin=subprocess.DEVNULL, stdout=log,
+                            stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def stop_client(child, grace):
+    try:
+        child.wait(timeout=grace)
+        return False
+    except subprocess.TimeoutExpired:
+        child.terminate()
+        try:
+            child.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait(timeout=15)
+        return True
+
+
+def connect(args, actor, job, jobs, out, server_log, record):
+    """Retry only a failed FML handshake before joining, never any scenario action."""
+    with server_log.open("rb") as feed:
+        feed.seek(0,2)
+        for attempt in range(1,args.login_attempts+1):
+            file = out/(job + ("" if attempt == 1 else f"-{attempt}") + ".log")
+            with file.open("xb") as log:
+                jobs[job] = launch_client(args,log)
+                joined = (actor+" joined the game").encode()
+                with file.open("rb") as src:
+                    suffix = b""
+                    def check_login():
+                        nonlocal suffix
+                        chunk = suffix+feed.read()
+                        suffix = chunk[-128:]
+                        if joined in chunk:
+                            return "joined"
+                        if b"playClientBlock" in src.read():
+                            return "handshake"
+                    event = until(args.timeout,jobs,check_login,actor+" login")
+                if event == "joined":
+                    record.setdefault("clientLogin",{})[actor] = {"ms":int(time.time()*1000),"attempt":attempt}
+                    report(login=actor,attempt=attempt)
+                    time.sleep(2)
+                    return
+                stop_client(jobs.pop(job),3)
+                report(actor=actor,code="FML_HANDSHAKE_FAILED",attempt=attempt)
+        raise RuntimeError(f"{actor} did not complete the Forge handshake")
+
+
+def drain(server, jobs, record):
+    control = server / "supervisor"
+    owner = jobs.get("server")
+    if owner and owner.poll() is None:
+        # Only the child supervisor of this invocation can be asked to stop.
+        for _ in range(50):
+            if owner.poll() is not None:
+                break
+            try:
+                if ((control/"owner.lock").read_text() == str(owner.pid)
+                        and read(control/"process.json").get("instance") == record["instance"]):
+                    (control/"stop").touch()
+                    break
+            except FileNotFoundError:
+                pass
+            time.sleep(.1)
+    try:
+        if owner:
+            record["serverExit"] = owner.wait(timeout=330)
+            stopped = read(control / "last-stop.json")
+            record["clean"] = (record["serverExit"] == 0 and stopped.get("clean") is True
+                                and stopped.get("instance") == record["instance"])
+    finally:
+        for key in ("client","peer"):
+            client = jobs.get(key)
+            if client:
+                if stop_client(client,45):
+                    record["clientForced"] = True
+                record[key+"Exit"] = client.returncode
+
+
+def interactive(args, bridge, session, jobs, record, out):
+    """Keep only this test world available for a bounded, operator-started stdio session."""
+    deadline = time.monotonic() + args.session_seconds
+    receipt = {"runId":args.run_id,"worldSession":session,"durationSeconds":args.session_seconds,
+               "startedMs":int(time.time()*1000),"clients":int(bool(args.game))+int(bool(args.peer_game))}
+    record["session"] = receipt
+    report(interactive=receipt)
+    while time.monotonic() < deadline and not (out/"finish").is_file():
+        for name, child in jobs.items():
+            require(child.poll() is None, name+" exited before end of session")
+        status = bridge.status()
+        require(status["worldSession"] == session and status["ready"], "Lost the selected world session")
+        time.sleep(.5)
+    receipt["reason"] = "operator" if (out/"finish").is_file() else "expired"
+    # Never replay pending actions. Preserve any confirmed ones when the lease expires.
+    state = bridge.status()
+    require(state["worldSession"] == session, "World session changed")
+    task = state.get("currentTask")
+    if task:
+        bridge.cancel(task)
+        receipt["cancelledTask"] = task
+        receipt["terminalState"] = bridge.wait(task, timeout=30)["state"]
+    receipt["endedMs"] = int(time.time()*1000)
+
+
+def run(args):
+    server, policy = instance(args.server)
+    settings(server, policy)
+    require(valid_id(args.run_id), "Invalid run ID")
+    require(not args.gt_fixtures or policy["profile"] == "gtnh" and args.writes, "GT opt-in requires GTNH and writes")
+    require(args.game or not (args.allow_capture or args.allow_actions or args.renderer or args.vglrun or args.peer_game),
+            "Client flags require --game")
+    if args.peer_game:
+        require(args.game.resolve()!=args.peer_game.resolve(), "Use two independent game directories")
+        require(len(pair.identities(policy)) == 2, "Initialize this instance with --clients 2 and pair it")
+        pair.isolated(args.peer_game)
+    cases = [load_case(value, args.run_id) for value in args.case]
+    require(args.game or cases or args.gt_phase or args.check_server or args.check_mcp or args.session_seconds,
+            "Supply at least one test or a bounded session")
+    if args.game:
+        pair.isolated(args.game)
+        cases.insert(0, load_case(str(BASE / "scenarios/client/renderer.json") + ",OBSERVED", args.run_id))
+    require(len({case[0]["requestId"] for case in cases}) == len(cases), "Duplicate request ID")
+    prior = read(server / "mtb/status.json").get("worldSession")
+    control = safe(server / "supervisor")
+    out = control / ("lab-" + args.run_id)
+    out.mkdir(mode=0o700)
+    record = {"instance": policy["instance"], "profile": policy["profile"], "runId": args.run_id,
+              "tasks": [], "startedMs": int(time.time()*1000), "matched": False,
+              "artifacts": {p.name: sha(p) for p in (server / "mods").glob("*.jar")
+                            if p.name.startswith(("MineTestBridge-", "mtb_"))}}
+    jobs = {}
+    cmd = [sys.executable, "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java)]
+    if args.writes:
+        cmd.append("--writes")
+    if args.gt_fixtures:
+        cmd.append("--gt-fixtures")
+    with contextlib.ExitStack() as stack:
+        try:
+            for game in filter(None,[args.game,args.peer_game]):
+                lock = game / ".mtb-client.lock"
+                guard = lock.open("xb")
+                stack.callback(lock.unlink)
+                stack.callback(guard.close)
+            jobs["server"] = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
+            if sys.platform.startswith("linux"):
+                done = threading.Event()
+                monitor = threading.Thread(target=memory,args=(jobs,server,record,done),daemon=True)
+                monitor.start()
+                stack.callback(monitor.join,2)
+                stack.callback(done.set)
+            status = until(args.timeout, jobs, lambda: ready(server, policy["instance"], prior), "fresh READY")
+            session = status["worldSession"]
+            bridge = Bridge(server / "mtb")
+            record.update(worldSession=session, serverReadyMs=int(time.time()*1000), adapters=status["adapters"])
+            server_log = control / read(control / "process.json")["log"]
+            report(ready=session, profile=policy["profile"], adapters=status["adapters"])
+            if args.check_server:
+                suite = [sys.executable,"-B",str(BASE/"tests/live/server_suite.py"),"--root",str(server/"mtb"),
+                         "--run-id",args.run_id,"--out",str(out/"suite.json")]
+                if args.restore_from:
+                    suite += ["--restore-from",str(args.restore_from),"--original-id",args.original_id]
+                subprocess.run(suite,check=True,timeout=900)
+                record["suite"] = read(out/"suite.json")["matched"]
+            if args.check_mcp:
+                cmd = [sys.executable,"-B",str(BASE/"tests/live/mcp_acceptance.py"),"--root",str(server/"mtb"),
+                       "--run-id",args.run_id+"-mcp","--output",str(out/"mcp.json")]
+                if args.installed:
+                    cmd.extend(["--installed","--server-python",str(args.installed)])
+                subprocess.run(cmd,check=True,timeout=300)
+                record["mcp"] = read(out/"mcp.json")["verdict"]
+            for phase in args.gt_phase:
+                subprocess.run([sys.executable, "-B", str(BASE/"tests/gt/live.py"), "--root", str(server/"mtb"),
+                                "--run-id", args.gt_id or args.run_id, "--phase", phase],
+                               timeout=args.timeout, check=True)
+                record.setdefault("gt", []).append(phase)
+            if args.game:
+                # The client launcher will independently verify the live instance and roster.
+                args.actor = "viewer"
+                connect(args,"viewer","client",jobs,out,server_log,record)
+                if args.peer_game:
+                    peer = copy.copy(args)
+                    peer.game,peer.actor = args.peer_game,"viewer2"
+                    connect(peer,"viewer2","peer",jobs,out,server_log,record)
+                record["loginMs"] = int(time.time()*1000)
+            for entry in cases:
+                row, result = submit(bridge, session, entry)
+                record["tasks"].append(row)
+                require(row["matched"], f"Unexpected outcome for {row['taskId']}")
+                if args.game and entry is cases[0]:
+                    record["gl"] = gl = result["results"]["device"]["client"]["gl"]
+                    record["frames"] = result["results"]["timing"]["client"]
+                    report(gl=gl, frames=record["frames"])
+                    if args.renderer:
+                        require(gl["classification"] == "hardware_candidate" and args.renderer in gl["GL_RENDERER"],
+                                "Requested GPU not reported by Minecraft")
+                if args.peer_game and entry[0]["requestId"] == "parallel" and args.renderer:
+                    views = result["results"]["sample"]["stages"]["frames"]
+                    for actor in ("viewer", "viewer2"):
+                        sample = views[actor]["client"]
+                        for key in ("start", "end"):
+                            gl = sample[key]["gl"]
+                            require(gl["classification"] == "hardware_candidate" and args.renderer in gl["GL_RENDERER"],
+                                    "GPU not confirmed for "+actor)
+                        record.setdefault("renderers", {})[actor] = sample["start"]["gl"]
+            if args.session_seconds:
+                interactive(args, bridge, session, jobs, record, out)
+            record["matched"] = True
+        except BaseException as exc:
+            record["error"] = str(exc)[:512]
+            raise
+        finally:
+            try:
+                drain(server, jobs, record)
+            finally:
+                record["endedMs"] = int(time.time()*1000)
+                record["matched"] &= bool(record.get("clean") and record.get("clientExit", 0) == 0
+                                          and record.get("peerExit", 0) == 0
+                                          and not record.get("clientForced"))
+                (out / "lab.json").write_text(json.dumps(record, indent=2, ensure_ascii=False)+"\n", encoding="utf-8")
+                report(runId=args.run_id, matched=record["matched"], clean=record.get("clean"),
+                       clientExit=record.get("clientExit"))
+        require(record["matched"], "Abnormal process exit")
+
+
+def arguments(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--server", required=True, type=Path)
+    parser.add_argument("--game", type=Path)
+    parser.add_argument("--peer-game", type=Path, help="Second independent game directory for viewer2")
+    parser.add_argument("--login-attempts",type=int,choices=[1,2,3],default=2)
+    parser.add_argument("--java", required=True, type=Path)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--case", action="append", default=[], metavar="FILE[,VERDICT[,CODE]]")
+    parser.add_argument("--timeout", type=int, default=900, help="Each startup deadline in seconds")
+    parser.add_argument("--session-seconds", type=int, default=0,
+                        help="After checks, allow a separate local SDK or stdio MCP session for 10..3600 seconds")
+    parser.add_argument("--writes", action="store_true")
+    parser.add_argument("--allow-actions", action="store_true")
+    parser.add_argument("--allow-capture", action="store_true")
+    parser.add_argument("--gt-fixtures", action="store_true")
+    parser.add_argument("--gt-phase", choices=["discover","fixtures","reload"], action="append", default=[])
+    parser.add_argument("--gt-id", help="Same fixture group ID before and after reload")
+    parser.add_argument("--check-server",action="store_true",help="Run the fresh-world server regression")
+    parser.add_argument("--restore-from",type=Path,help="Exchange root of the stopped server before restore")
+    parser.add_argument("--original-id",default="baseline",help="Original run ID for restored repro check")
+    parser.add_argument("--check-mcp",action="store_true",help="Verify using the official MCP SDK in this interpreter")
+    parser.add_argument("--installed",type=Path,help="Run the MCP endpoint using this interpreter and installed wheels")
+    parser.add_argument("--renderer", help="Require a hardware candidate containing this exact renderer substring")
+    renderer = parser.add_mutually_exclusive_group()
+    renderer.add_argument("--vglrun", type=Path, help="Path to operator-provided VirtualGL wrapper, EGL device 0")
+    renderer.add_argument("--software", action="store_true")
+    args = parser.parse_args(argv)
+    require(args.session_seconds == 0 or 10 <= args.session_seconds <= 3600, "Session duration must be 10..3600 s")
+    require(not args.restore_from or args.check_server,"--restore-from requires --check-server")
+    require(not args.installed or args.check_mcp,"--installed requires --check-mcp")
+    require(not args.software or not args.renderer, "Conflicting renderer requirements")
+    if args.gt_id:
+        require(valid_id(args.gt_id), "Invalid fixture group ID")
+    return args
+
+
+def main():
+    args = arguments()
+    if os.name == "posix":
+        def terminate(*_):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, terminate)
+    run(args)
+
+
+if __name__ == "__main__":
+    main()

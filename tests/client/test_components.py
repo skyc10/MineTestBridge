@@ -1,0 +1,60 @@
+"""Regression checks for the optional two-sided mod, with no Minecraft process."""
+from pathlib import Path
+import re
+import subprocess
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "client/forge1710/src/main/java/mtb/client"
+JAR = ROOT / "dist/mtb_client-0.1.0.jar"
+
+
+class ComponentChecks(unittest.TestCase):
+    def test_event_handlers_are_public(self):
+        # FML emits a wrapper in another package and class loader. Both must be public.
+        handlers = set()
+        for source in SRC.rglob("*.java"):
+            code = source.read_text(encoding="utf-8")
+            if "@SubscribeEvent" not in code:
+                continue
+            handlers.add(source.stem)
+            self.assertRegex(code, rf"public (?:final )?class {source.stem}\b")
+            methods = re.findall(r"@SubscribeEvent(?:\([^)]*\))?\s+public void \w+\(", code)
+            self.assertEqual(len(methods), code.count("@SubscribeEvent"), source.name)
+        self.assertIn("ScreenReader", handlers)
+        self.assertIn("ClientProxy", handlers)
+
+    @unittest.skipUnless(JAR.exists(), "Build the optional JAR to inspect SRG classes")
+    def test_installed_jar_side_boundaries(self):
+        with zipfile.ZipFile(JAR) as z:
+            action = z.read("mtb/client/visual/GameAction.class")
+            self.assertIn(b"func_78765_e", action, "Map the vanilla updateController synchronization path")
+            self.assertIn(b"field_70461_c", action, "Map InventoryPlayer.currentItem")
+            self.assertIn(b"client.emptyHand", z.read("mtb/client/server/ClientAdapter.class"))
+            hand = z.read("mtb/client/HandCheck.class")
+            self.assertIn(b"hasEmptySlot", hand)
+            self.assertNotIn(b"net/minecraft/nbt/", hand, "Never inspect item tags for hand diagnostics")
+            self.assertNotIn(b"func_82833_r", hand, "Never read stack display names")
+            for path in z.namelist():
+                if not path.endswith(".class"):
+                    continue
+                bytecode = z.read(path)
+                self.assertEqual(int.from_bytes(bytecode[6:8], "big"), 52, path)
+                if "/visual/" not in path:
+                    self.assertNotIn(b"net/minecraft/client/", bytecode, path)
+                    self.assertNotIn(b"org/lwjgl/", bytecode, path)
+                if "/server/" not in path:
+                    self.assertNotIn(b"mtb/forge/", bytecode, path)
+                    self.assertNotIn(b"mtb/core/", bytecode, path)
+        report = subprocess.check_output(
+            ["javap", "-public", "-cp", str(JAR), "mtb.client.visual.ClientProxy", "mtb.client.visual.ScreenReader"],
+            text=True, errors="replace")
+        for cls in ("ClientProxy", "ScreenReader"):
+            self.assertIn("public final class mtb.client.visual." + cls, report)
+        for method in ("onTick", "onRender", "onInit", "onDraw"):
+            self.assertIn("public void " + method + "(", report)
+
+
+if __name__ == "__main__":
+    unittest.main()

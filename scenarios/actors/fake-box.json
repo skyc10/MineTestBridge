@@ -1,0 +1,14 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"fake-box", "worldSession":"qa-session-01",
+  "requires":["fixture.box","assert.equal","player.transfer","inventory.read"],
+  "actor":{"id":"alice","kind":"fake_player"},
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"prepare","op":"fixture.box","at":[584,80,520],"item":"minecraft:stone","count":1,"byPlayer":true},
+    {"id":"side","op":"assert.equal","field":"prepare.kind","expected":"fake_player"},
+    {"id":"deposit","op":"player.transfer","from":"alice","to":"prepare.box","item":"minecraft:stone","count":1},
+    {"id":"confirmed","op":"assert.equal","field":"deposit.accepted","expected":true},
+    {"id":"snapshot","op":"inventory.read","targets":["alice","prepare.box"],"item":"minecraft:stone"},
+    {"id":"balance","op":"assert.equal","field":"snapshot.counts","expected":[0,1]}
+  ]
+}

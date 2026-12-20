@@ -1,0 +1,16 @@
+{
+  "protocol":"1.0", "runId":"world", "requestId":"readback", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1600,"seconds":90,"maxBlocks":128,"maxChunks":1},
+  "requires":["world.load","observe.tile","assert.equal"],
+  "steps":[
+    {"id":"load","op":"world.load","at":[520,80,520]},
+    {"id":"chest","op":"observe.tile","at":[520,80,520],"nbt":true},
+    {"id":"valid","op":"assert.equal","field":"chest.valid","expected":true},
+    {"id":"slotCount","op":"assert.equal","field":"chest.size","expected":27},
+    {"id":"slot","op":"assert.equal","field":"chest.slots.0.item","expected":"minecraft:stone"},
+    {"id":"location","op":"assert.equal","field":"chest.nbt.x","expected":520},
+    {"id":"nbtSlot","op":"assert.equal","field":"chest.nbt.Items.0.Slot","expected":0},
+    {"id":"one","op":"assert.equal","field":"chest.nbt.Items.0.Count","expected":1}
+  ]
+}

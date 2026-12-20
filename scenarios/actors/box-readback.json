@@ -1,0 +1,16 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"box-readback", "worldSession":"qa-session-01",
+  "requires":["world.load","fixture.attachBox","inventory.read","inventory.inspect","assert.equal"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"reload","op":"world.load","at":[520,80,520]},
+    {"id":"prepare","op":"fixture.attachBox","at":[520,80,520]},
+    {"id":"disk","op":"inventory.read","targets":["prepare.box"],"item":"minecraft:stone"},
+    {"id":"saved","op":"assert.equal","field":"disk.counts","expected":[1]},
+    {"id":"contents","op":"inventory.inspect","target":"prepare.box"},
+    {"id":"capacity","op":"assert.equal","field":"contents.size","expected":27},
+    {"id":"slot","op":"assert.equal","field":"contents.slots.0.slot","expected":0},
+    {"id":"item","op":"assert.equal","field":"contents.slots.0.item","expected":"minecraft:stone"}
+  ]
+}

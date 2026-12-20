@@ -1,0 +1,21 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"teams", "worldSession":"qa-session-01",
+  "requires":["fixture.team","assert.equal","player.disconnect","player.reconnect","player.state"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "actors":[{"id":"bob","kind":"server_actor"}],
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"one","op":"fixture.team","team":"alpha"},
+    {"id":"two","op":"fixture.team","actor":"bob","team":"beta"},
+    {"id":"owner","op":"assert.equal","field":"one.team","expected":"alpha"},
+    {"id":"neighbor","op":"assert.equal","field":"two.team","expected":"beta"},
+    {"id":"split","op":"assert.equal","field":"two.size","expected":1},
+    {"id":"member","op":"fixture.team","actor":"bob","team":"alpha"},
+    {"id":"joined","op":"assert.equal","field":"member.size","expected":2},
+    {"id":"leave","op":"player.disconnect","actor":"bob"},
+    {"id":"login","op":"player.reconnect","actor":"bob"},
+    {"id":"restored","op":"assert.equal","field":"login.scoreboard.team","expected":"alpha"},
+    {"id":"state","op":"player.state"},
+    {"id":"same","op":"assert.equal","field":"state.scoreboard.size","expected":2}
+  ]
+}

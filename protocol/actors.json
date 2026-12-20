@@ -1,0 +1,97 @@
+{
+  "fixture.box": {
+    "mode": "fixture",
+    "required": {"at":"pos", "item":"key", "count":"positive"},
+    "optional": {"actor":"id", "meta":"nat", "byPlayer":"bool"}
+  },
+  "fixture.attachBox": {
+    "mode": "observe",
+    "required": {"at":"pos"},
+    "optional": {}
+  },
+  "fixture.give": {
+    "mode": "fixture",
+    "required": {"item":"key", "count":"positive"},
+    "optional": {"actor":"id", "meta":"nat", "slot":"nat"}
+  },
+  "fixture.team": {
+    "mode": "fixture",
+    "required": {"team":"id"},
+    "optional": {"actor":"id"}
+  },
+  "inventory.read": {
+    "mode": "observe",
+    "required": {"targets":"strings", "item":"key"},
+    "optional": {"meta":"nat"}
+  },
+  "inventory.inspect": {
+    "mode": "observe",
+    "required": {"target":"str"},
+    "optional": {}
+  },
+  "player.transfer": {
+    "mode": "interact",
+    "required": {"from":"str", "to":"str", "item":"key", "count":"positive"},
+    "optional": {"meta":"nat", "fromSlot":"nat", "toSlot":"nat"}
+  },
+  "player.race": {
+    "mode": "interact",
+    "required": {"from":"str", "contenders":"strings", "item":"key"},
+    "optional": {"meta":"nat"}
+  },
+  "player.teleport": {
+    "mode": "fixture",
+    "required": {"at":"pos"},
+    "optional": {"actor":"id"}
+  },
+  "player.move": {
+    "mode": "interact",
+    "required": {"at":"pos"},
+    "optional": {"actor":"id"}
+  },
+  "player.look": {
+    "mode": "interact",
+    "required": {"yaw":"int", "pitch":"int"},
+    "optional": {"actor":"id"}
+  },
+  "player.sneak": {
+    "mode": "interact",
+    "required": {"enabled":"bool"},
+    "optional": {"actor":"id"}
+  },
+  "player.select": {
+    "mode": "interact",
+    "required": {"slot":"nat"},
+    "optional": {"actor":"id"}
+  },
+  "player.interact": {
+    "mode": "interact",
+    "required": {"at":"pos"},
+    "optional": {"actor":"id", "face":"nat"}
+  },
+  "fault.denyInteraction": {
+    "mode": "fault",
+    "required": {"at":"pos"},
+    "optional": {"actor":"id"}
+  },
+  "player.break": {
+    "mode": "interact",
+    "required": {"at":"pos"},
+    "optional": {"actor":"id", "face":"nat"}
+  },
+  "player.disconnect": {
+    "mode": "interact",
+    "required": {},
+    "optional": {"actor":"id"}
+  },
+  "player.reconnect": {
+    "mode": "interact",
+    "required": {},
+    "optional": {"actor":"id"}
+  },
+  "player.state": {
+    "mode": "observe",
+    "required": {},
+    "optional": {"actor":"id"}
+  }
+}

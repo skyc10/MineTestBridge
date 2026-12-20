@@ -1,0 +1,10 @@
+{
+  "qz.read":{"mode":"observe","required":{"card":"id","sha256":"str"},"optional":{}},
+  "qz.project":{"mode":"interact","required":{"at":"pos"},"optional":{"anchor":"array","rotation":"int","mirror":"str"}},
+  "qz.reopen":{"mode":"observe","required":{"at":"pos","instance":"str"},"optional":{"anchor":"array","rotation":"int","mirror":"str"}},
+  "qz.provision":{"mode":"fixture","required":{},"optional":{"deficit":"nat","batchItems":"positive"}},
+  "qz.prepare":{"mode":"interact","required":{},"optional":{"bySlot":"bool"}},
+  "qz.construct":{"mode":"interact","required":{},"optional":{}},
+  "qz.inspect":{"mode":"observe","required":{},"optional":{}},
+  "qz.remove":{"mode":"interact","required":{},"optional":{}}
+}

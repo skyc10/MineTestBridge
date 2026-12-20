@@ -1,0 +1,29 @@
+{
+  "protocol":"1.0", "runId":"viewer", "requestId":"chest", "worldSession":"qa-session-01",
+  "requires":["client.pose","client.view","client.open","client.gui","client.transfer","client.close"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "actors":[{"id":"alice","kind":"server_actor"}],
+  "limits":{"ticks":1200,"seconds":90,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"online","op":"client.pose"},
+    {"id":"setup","op":"fixture.box","actor":"alice","at":[296,96,296],"item":"minecraft:stone","count":1,"byPlayer":true},
+    {"id":"seed","op":"player.transfer","from":"alice","to":"setup.box","item":"minecraft:stone","count":1,"toSlot":0},
+    {"id":"seeded","op":"assert.equal","field":"seed.accepted","expected":true},
+    {"id":"camera","op":"client.view","at":[296,96,298],"yaw":180,"pitch":29},
+    {"id":"open","op":"client.open","at":[296,96,296]},
+    {"id":"opened","op":"assert.equal","field":"open.server.confirmed","expected":true},
+    {"id":"window","op":"client.gui","limit":1},
+    {"id":"slots","op":"assert.equal","field":"window.client.slotCount","expected":63},
+    {"id":"stone","op":"assert.equal","field":"window.client.slots.0.item","expected":"minecraft:stone"},
+    {"id":"take","op":"client.transfer","at":[296,96,296],"slot":0,"item":"minecraft:stone","count":1},
+    {"id":"taken","op":"assert.equal","field":"take.server.counts","expected":[1,0]},
+    {"id":"hotbar","op":"client.gui","offset":62,"limit":1},
+    {"id":"synced","op":"assert.equal","field":"hotbar.client.slots.0.item","expected":"minecraft:stone"},
+    {"id":"deposit","op":"client.transfer","at":[296,96,296],"slot":62,"item":"minecraft:stone","count":1},
+    {"id":"returned","op":"assert.equal","field":"deposit.server.counts","expected":[0,1]},
+    {"id":"close","op":"client.close","at":[296,96,296]},
+    {"id":"closed","op":"assert.equal","field":"close.server.confirmed","expected":true},
+    {"id":"after","op":"inventory.read","targets":["alice","setup.box"],"item":"minecraft:stone"},
+    {"id":"balance","op":"assert.equal","field":"after.counts","expected":[0,1]}
+  ]
+}

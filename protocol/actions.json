@@ -1,0 +1,633 @@
+{
+  "discover": {
+    "mode": "observe",
+    "required": {
+      "kind": "str"
+    },
+    "optional": {
+      "namespace": "str",
+      "offset": "nat",
+      "limit": "positive"
+    }
+  },
+  "world.load": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "world.unload": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "world.chunk": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "world.get": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "world.set": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos",
+      "block": "key"
+    },
+    "optional": {
+      "meta": "meta",
+      "load": "bool"
+    }
+  },
+  "world.break": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "block": "key",
+      "meta": "meta"
+    }
+  },
+  "world.scan": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "size": "pos"
+    },
+    "optional": {
+      "load": "bool"
+    }
+  },
+  "world.clearance": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "size": "pos"
+    },
+    "optional": {}
+  },
+  "world.reachable": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "end": "pos"
+    },
+    "optional": {
+      "maxNodes": "positive"
+    }
+  },
+  "observe.tile": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "nbt": "bool"
+    }
+  },
+  "observe.machine": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "field": "key"
+    },
+    "optional": {}
+  },
+  "wait.machine": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "field": "key",
+      "expected": "any",
+      "ticks": "positive"
+    },
+    "optional": {}
+  },
+  "observe.performance": {
+    "mode": "observe",
+    "required": {
+      "ticks": "positive"
+    },
+    "optional": {}
+  },
+  "observe.timeline": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "ticks": "positive"
+    },
+    "optional": {}
+  },
+  "wait.ticks": {
+    "mode": "control",
+    "required": {
+      "ticks": "positive"
+    },
+    "optional": {}
+  },
+  "wait.block": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "block": "key",
+      "ticks": "positive"
+    },
+    "optional": {
+      "meta": "meta"
+    }
+  },
+  "assert.equal": {
+    "mode": "control",
+    "required": {
+      "field": "str",
+      "expected": "any"
+    },
+    "optional": {}
+  },
+  "fault.remove": {
+    "mode": "fault",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "block": "key",
+      "meta": "meta"
+    }
+  },
+  "fault.obstruct": {
+    "mode": "fault",
+    "required": {
+      "at": "pos",
+      "block": "key"
+    },
+    "optional": {
+      "meta": "meta"
+    }
+  },
+  "fault.power": {
+    "mode": "fault",
+    "required": {
+      "at": "pos",
+      "enabled": "bool"
+    },
+    "optional": {}
+  },
+  "fixture.box": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos",
+      "item": "key",
+      "count": "positive"
+    },
+    "optional": {
+      "actor": "id",
+      "meta": "nat",
+      "byPlayer": "bool"
+    }
+  },
+  "fixture.attachBox": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "fixture.give": {
+    "mode": "fixture",
+    "required": {
+      "item": "key",
+      "count": "positive"
+    },
+    "optional": {
+      "actor": "id",
+      "meta": "nat",
+      "slot": "nat"
+    }
+  },
+  "fixture.team": {
+    "mode": "fixture",
+    "required": {
+      "team": "id"
+    },
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "inventory.read": {
+    "mode": "observe",
+    "required": {
+      "targets": "strings",
+      "item": "key"
+    },
+    "optional": {
+      "meta": "nat"
+    }
+  },
+  "inventory.inspect": {
+    "mode": "observe",
+    "required": {
+      "target": "str"
+    },
+    "optional": {}
+  },
+  "player.transfer": {
+    "mode": "interact",
+    "required": {
+      "from": "str",
+      "to": "str",
+      "item": "key",
+      "count": "positive"
+    },
+    "optional": {
+      "meta": "nat",
+      "fromSlot": "nat",
+      "toSlot": "nat"
+    }
+  },
+  "player.race": {
+    "mode": "interact",
+    "required": {
+      "from": "str",
+      "contenders": "strings",
+      "item": "key"
+    },
+    "optional": {
+      "meta": "nat"
+    }
+  },
+  "player.teleport": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "player.move": {
+    "mode": "interact",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "player.look": {
+    "mode": "interact",
+    "required": {
+      "yaw": "int",
+      "pitch": "int"
+    },
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "player.sneak": {
+    "mode": "interact",
+    "required": {
+      "enabled": "bool"
+    },
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "player.select": {
+    "mode": "interact",
+    "required": {
+      "slot": "nat"
+    },
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "player.interact": {
+    "mode": "interact",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "actor": "id",
+      "face": "nat"
+    }
+  },
+  "fault.denyInteraction": {
+    "mode": "fault",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "player.break": {
+    "mode": "interact",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "actor": "id",
+      "face": "nat"
+    }
+  },
+  "player.disconnect": {
+    "mode": "interact",
+    "required": {},
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "player.reconnect": {
+    "mode": "interact",
+    "required": {},
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "player.state": {
+    "mode": "observe",
+    "required": {},
+    "optional": {
+      "actor": "id"
+    }
+  },
+  "blueprint.capture": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "plan": "object",
+      "source": "id",
+      "anchor": "array",
+      "rotation": "int",
+      "mirror": "str",
+      "load": "bool"
+    }
+  },
+  "blueprint.build": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "plan": "object",
+      "source": "id",
+      "anchor": "array",
+      "rotation": "int",
+      "mirror": "str",
+      "load": "bool",
+      "supply": "array"
+    }
+  },
+  "blueprint.verify": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "plan": "object",
+      "source": "id",
+      "anchor": "array",
+      "rotation": "int",
+      "mirror": "str",
+      "load": "bool",
+      "baseline": "id",
+      "clearance": "bool",
+      "unchanged": "bool",
+      "offset": "nat"
+    }
+  },
+  "gt.read": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "side": "str",
+      "offset": "nat",
+      "limit": "positive"
+    }
+  },
+  "gt.timeline": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "ticks": "positive"
+    },
+    "optional": {}
+  },
+  "gt.discover": {
+    "mode": "observe",
+    "explore": {
+      "kinds": [
+        "machines",
+        "maps"
+      ],
+      "maxLimit": 16,
+      "maxOffset": 1000000,
+      "maxNamespace": 64
+    },
+    "required": {
+      "kind": "str"
+    },
+    "optional": {
+      "namespace": "str",
+      "name": "str",
+      "map": "str",
+      "offset": "nat",
+      "limit": "positive"
+    }
+  },
+  "gt.fixture": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos",
+      "machine": "str"
+    },
+    "optional": {}
+  },
+  "client.pose": {
+    "mode": "observe",
+    "required": {},
+    "optional": {}
+  },
+  "client.gui": {
+    "mode": "observe",
+    "required": {},
+    "optional": {
+      "offset": "nat",
+      "limit": "positive"
+    }
+  },
+  "client.frames": {
+    "mode": "observe",
+    "required": {
+      "frames": "positive"
+    },
+    "optional": {}
+  },
+  "client.parallel": {
+    "mode": "observe",
+    "required": {
+      "peer": "id",
+      "frames": "positive"
+    },
+    "optional": {}
+  },
+  "client.parallelChest": {
+    "mode": "interact",
+    "required": {
+      "peer": "id",
+      "at": "pos"
+    },
+    "optional": {
+      "race": "bool"
+    }
+  },
+  "client.view": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos",
+      "yaw": "int",
+      "pitch": "int"
+    },
+    "optional": {}
+  },
+  "client.capture": {
+    "mode": "observe",
+    "required": {},
+    "optional": {
+      "gui": "bool",
+      "thirdPerson": "nat",
+      "fov": "int"
+    }
+  },
+  "client.emptyHand": {
+    "mode": "interact",
+    "required": {},
+    "optional": {}
+  },
+  "client.open": {
+    "mode": "interact",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "client.transfer": {
+    "mode": "interact",
+    "required": {
+      "at": "pos",
+      "slot": "nat",
+      "item": "key",
+      "count": "positive"
+    },
+    "optional": {
+      "meta": "nat"
+    }
+  },
+  "client.close": {
+    "mode": "interact",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "qz.read": {
+    "mode": "observe",
+    "required": {
+      "card": "id",
+      "sha256": "str"
+    },
+    "optional": {}
+  },
+  "qz.project": {
+    "mode": "interact",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "anchor": "array",
+      "rotation": "int",
+      "mirror": "str"
+    }
+  },
+  "qz.reopen": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "instance": "str"
+    },
+    "optional": {
+      "anchor": "array",
+      "rotation": "int",
+      "mirror": "str"
+    }
+  },
+  "qz.provision": {
+    "mode": "fixture",
+    "required": {},
+    "optional": {
+      "deficit": "nat",
+      "batchItems": "positive"
+    }
+  },
+  "qz.prepare": {
+    "mode": "interact",
+    "required": {},
+    "optional": {
+      "bySlot": "bool"
+    }
+  },
+  "qz.construct": {
+    "mode": "interact",
+    "required": {},
+    "optional": {}
+  },
+  "qz.inspect": {
+    "mode": "observe",
+    "required": {},
+    "optional": {}
+  },
+  "qz.remove": {
+    "mode": "interact",
+    "required": {},
+    "optional": {}
+  },
+  "gtclient.open": {
+    "mode": "interact",
+    "required": {
+      "at": "pos",
+      "reading": "id"
+    },
+    "optional": {}
+  },
+  "gtclient.inspect": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "capture": "id"
+    }
+  },
+  "gtclient.close": {
+    "mode": "interact",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  }
+}

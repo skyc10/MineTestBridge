@@ -1,0 +1,13 @@
+{
+  "protocol":"1.0", "runId":"world", "requestId":"discovery", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1600,"seconds":90,"maxBlocks":128,"maxChunks":1},
+  "requires":["discover"],
+  "steps":[
+    {"id":"blocks","op":"discover","kind":"blocks","namespace":"minecraft","limit":8},
+    {"id":"items","op":"discover","kind":"items","namespace":"minecraft","limit":8},
+    {"id":"recipes","op":"discover","kind":"recipes","namespace":"minecraft","limit":8},
+    {"id":"fields","op":"discover","kind":"fields","limit":8},
+    {"id":"mods","op":"discover","kind":"mods","limit":8}
+  ]
+}

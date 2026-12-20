@@ -1,0 +1,18 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"race-denied", "worldSession":"qa-session-01",
+  "requires":["fixture.box","player.transfer","player.race","assert.equal","inventory.read"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "actors":[{"id":"observer","kind":"server_actor"}],
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"prepare","op":"fixture.box","at":[552,80,520],"item":"minecraft:stone","count":1,"byPlayer":false},
+    {"id":"deposit","op":"player.transfer","from":"alice","to":"prepare.box","item":"minecraft:stone","count":1},
+    {"id":"contest","op":"player.race","from":"prepare.box","contenders":["observer","alice"],"item":"minecraft:stone"},
+    {"id":"created","op":"assert.equal","field":"contest.preparedActors","expected":["observer"]},
+    {"id":"one","op":"assert.equal","field":"contest.successes","expected":1},
+    {"id":"denied","op":"assert.equal","field":"contest.attempts.0.code","expected":"PERMISSION_DENIED"},
+    {"id":"kept","op":"assert.equal","field":"contest.counts","expected":[0,1,0]},
+    {"id":"balance","op":"inventory.read","targets":["alice","observer","prepare.box"],"item":"minecraft:stone"},
+    {"id":"slots","op":"assert.equal","field":"balance.counts","expected":[1,0,0]}
+  ]
+}

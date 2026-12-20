@@ -1,0 +1,49 @@
+{
+  "blueprint.capture": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "plan": "object",
+      "source": "id",
+      "anchor": "array",
+      "rotation": "int",
+      "mirror": "str",
+      "load": "bool"
+    }
+  },
+  "blueprint.build": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "plan": "object",
+      "source": "id",
+      "anchor": "array",
+      "rotation": "int",
+      "mirror": "str",
+      "load": "bool",
+      "supply": "array"
+    }
+  },
+  "blueprint.verify": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "plan": "object",
+      "source": "id",
+      "anchor": "array",
+      "rotation": "int",
+      "mirror": "str",
+      "load": "bool",
+      "baseline": "id",
+      "clearance": "bool",
+      "unchanged": "bool",
+      "offset": "nat"
+    }
+  }
+}

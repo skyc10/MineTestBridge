@@ -1,0 +1,22 @@
+{
+  "base": {
+    "qz_architect-0.1.0-beta3.jar": "68868f2184b89e61be236b492074b5086955d4c645076e09630c9138459f3b62",
+    "+unimixins-all-1.7.10-0.3.1.jar": "ad0ea4f92daf7bf7ec5c10e16258425e47929126954aea5d80df69ce26cd7318",
+    "uilib/qz_uilib-5.0.0-beta7.jar": "bf00928dd7cb30f8ecc9fd7fa4ac8dd4a9ada35d71f318b1d7864ae55c82aca8",
+    "uilib/qz_uilib-core-java8.jar": "0d5e3b15eb67bc6ace4cd1ed906707e0d1a8d65f25cad67b5760b44b092aeb40",
+    "uilib/qz_uilib-font-adapter-java8.jar": "c16a0806648749c4c869f5eec5bfbb4442bc3524bc3d55dec5395ca33fbdbc70"
+  },
+  "lwjgl3": {
+    "qz_uilib_compat-1.0.0-beta4.jar": "0860851fb64d85d60f79d9b1e10bfdfe7845c1875130d4180e990d99d8e137f3"
+  },
+  "extensions": {
+    "qz_architect_gtnh-0.1.0-beta2.jar": "8486e1ebef655abb8c196139c49ce387a7ada4fc743b5f506f0431276d08728e",
+    "qz_architect_building-0.1.0-beta2.jar": "f02f313b3f52318952646f0b415b8c935f230b58b34edf9dcb6f81ffcc75094f"
+  },
+  "historicalReader": {
+    "qz_architect-0.1.0-beta2.jar": "a8331257dab9fe7c7a8ad9e23a5745e889c1e3ac27b11bc76f43d61781de2f04"
+  },
+  "archives": {
+    "qz-uilib-minecraft-5.0.0-beta7-1.7.10.zip": "092dcc5fbadb723d23a62c4082aea2235d7389ac14378c84f562266da8feb9c3"
+  }
+}

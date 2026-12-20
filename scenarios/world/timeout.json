@@ -1,0 +1,11 @@
+{
+  "protocol":"1.0", "runId":"world", "requestId":"timeout", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1600,"seconds":90,"maxBlocks":128,"maxChunks":1},
+  "requires":["world.load","wait.block","world.set"],
+  "steps":[
+    {"id":"reload","op":"world.load","at":[872,80,872]},
+    {"id":"expecting","op":"wait.block","at":[872,80,872],"block":"minecraft:diamond_block","ticks":3},
+    {"id":"never","op":"world.set","at":[872,80,872],"block":"minecraft:stone"}
+  ]
+}

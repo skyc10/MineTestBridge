@@ -1,0 +1,139 @@
+"""Build and validate the release locally without a Minecraft process."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+from build import DEPS, DIST, MODS, ROOT, VERSION, classpath, sha
+
+sys.path.insert(0,str(ROOT/"sdk-python"))
+from mtb import loads, validate
+
+
+def check(ok,why):
+    if not ok:
+        raise ValueError(why)
+
+
+def artifacts():
+    results={}
+    for key,(filename,folders) in MODS.items():
+        jar=DIST/f"{filename}-{VERSION}.jar"
+        with zipfile.ZipFile(jar) as archive:
+            check(not archive.testzip(), "Broken archive")
+            meta=json.loads(archive.read("mtb/build.json" if key=="main" else f"mtb/{key}/build.json"))
+            source=hashlib.sha256()
+            for f in sorted(p for folder in folders for p in (ROOT/folder/"src/main/java").rglob("*.java")):
+                source.update(f.relative_to(ROOT).as_posix().encode()+b"\0"+f.read_bytes())
+            check(source.hexdigest()==meta["sourceSha256"],"Stale Java sources "+filename)
+            if key=="main":
+                check(archive.read("mtb/actions.json")== (ROOT/"protocol/actions.json").read_bytes(),"Contract drift")
+            for name in archive.namelist():
+                check(name.startswith(("mtb/","META-INF/","mcmod.info")),"Unexpected vendored file "+name)
+                if name.endswith(".class"):
+                    body=archive.read(name)
+                    check(body[:8]==bytes.fromhex("cafebabe00000034"),"Unexpected bytecode "+name)
+                    if name.startswith(("mtb/core/","mtb/blueprint/")):
+                        for dep in (b"net/minecraft/",b"cpw/mods/",b"mtb/forge/",b"org/lwjgl/",b"gregtech/"):
+                            check(dep not in body,"Non-portable core "+name)
+        results[jar.name]={"sha256":sha(jar),**meta}
+    return results
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out",type=Path,required=True,help="New JSON record, never overwritten")
+    parser.add_argument("--with-fixtures",action="store_true",help="Require the 19-card handoff and Qz beta2")
+    parser.add_argument("--mcp-python",type=Path,help="Environment containing the official MCP Python SDK")
+    parser.add_argument("--reuse",action="store_true",help="Check already built jars")
+    args=parser.parse_args()
+    args.out.parent.mkdir(parents=True,exist_ok=True)
+    audit={"verdict":"NOT_RUN","python":sys.version.split()[0],"tests":[],"startedMs":int(time.time()*1000)}
+    (ROOT/"build").mkdir(exist_ok=True)
+    with args.out.open("x", encoding="utf-8") as output, tempfile.TemporaryDirectory(dir=ROOT/"build") as directory:
+        tmp=Path(directory)
+        def run(key,*cmd,cwd=ROOT,timeout=360):
+            started=time.monotonic()
+            print(key,flush=True)
+            result=subprocess.run(list(map(str,cmd)),cwd=cwd,timeout=timeout,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                                  env={**os.environ,"PYTHONUTF8":"1","PYTHONDONTWRITEBYTECODE":"1"})
+            text=result.stdout.decode("utf-8","replace")
+            row={"name":key,"exitCode":result.returncode,"durationMs":round(1000*(time.monotonic()-started))}
+            audit["tests"].append(row)
+            for match in re.finditer(r"Ran (\d+) tests? in ",text):
+                row["unittestCount"]=row.get("unittestCount",0)+int(match.group(1))
+            if "skipped=" in text:
+                row["skips"]=sum(map(int,re.findall(r"skipped=(\d+)",text)))
+            details=[line for line in text.splitlines() if re.search(
+                r"Core assertions|contract vectors|Actor checks OK|transformed cells|checks passed|checks:|PASS|checks OK|^OK|^Ran ",line)]
+            if details:
+                row["details"]=[line[:200] for line in details[-12:] if ":\\" not in line and "/home/" not in line]
+            if result.returncode:
+                print(text[-3500:])
+                raise RuntimeError("Failed stage "+key)
+            print("\n".join(details[-4:]),flush=True)
+            return text
+        try:
+            py=sys.executable
+            audit["jdk"]=run("javac","javac","-version").strip()
+            run("contract",py,"-B","tools/contract.py","--check")
+            if not args.reuse:
+                run("build",py,"-B","tools/build.py","--with","all")
+            audit["artifacts"]=artifacts()
+            scenes=sorted((ROOT/"scenarios").rglob("*.json"))
+            for path in scenes:
+                validate(loads(path.read_bytes()))
+            audit["scenarioTemplates"]=len(scenes)
+            run("core",py,"-B","tests/core/check.py")
+            for suite in ("python","ops","blueprint","qz"):
+                run(suite,py,"-B","-m","unittest","discover","-s",f"tests/{suite}","-v")
+            run("client",py,"-B","tests/client/check.py")
+            run("gt",py,"-B","tests/gt/check.py","--jar",DIST/f"mtb_gt-{VERSION}.jar")
+            run("gt-client",py,"-B","tests/gt-client/check.py","--jar",DIST/f"mtb_gtclient-{VERSION}.jar")
+            lock=json.loads((ROOT/"tools/deps.lock.json").read_bytes())
+            paths=[DEPS/k for k in lock if k.endswith(".jar") and not k.startswith("asm-")]
+            target=tmp/"actors"
+            target.mkdir()
+            run("actor-compile","javac","--release","8","-proc:none","-encoding","UTF-8","-cp",classpath(paths),
+                "-sourcepath",classpath([ROOT/"platform/forge1710/src/main/java",ROOT/"core/src/main/java"]),
+                "-d",target,ROOT/"tests/actors/ActorChecks.java")
+            run("actor-runtime","java","-cp",classpath([target,*paths]),"mtb.forge.ActorChecks",ROOT,cwd=tmp)
+            if args.mcp_python:
+                run("mcp",args.mcp_python,"-B","tests/python/check_mcp_sdk.py")
+            if args.with_fixtures:
+                folder=ROOT/"private/MTB-v1/fixtures"
+                records=loads((folder/"index.json").read_bytes())
+                check(len(records)==19,"Expected all 19 cards")
+                run("handoff",py,"-B","private/MTB-v1/check_inputs.py")
+                for version in ("beta2","beta3"):
+                    host=ROOT/f".local/qz/qz_architect-0.1.0-{version}.jar"
+                    run("decode-"+version,py,"-B","adapters/qz/cards.py","verify","--jar",host,
+                        "--out",tmp/f"{version}.json")
+                cp=[DIST/f"mtb_qz-{VERSION}.jar",DIST/f"MineTestBridge-{VERSION}.jar",host,DEPS/"gson-2.2.4.jar"]
+                run("transform-compile","javac","--release","8","-encoding","UTF-8","-proc:none","-cp",classpath(cp),
+                    "-d",tmp,"tests/qz/CheckTransforms.java")
+                vec=[value for row in records for value in (folder/row["id"]/"original.png",row["sha256"])]
+                text=run("transforms","java","-Xmx384m","-cp",classpath([tmp,*cp]),"mtb.qz.CheckTransforms",*vec,cwd=tmp)
+                check("141579936 transformed cells" in text,"Wrong fixture version")
+                audit["transformedCells"]=141579936
+            audit["verdict"]="PASS"
+        except BaseException:
+            audit["verdict"]="FAIL"
+            raise
+        finally:
+            audit["endedMs"]=int(time.time()*1000)
+            json.dump(audit,output,ensure_ascii=False,indent=2)
+    print("Offline checks PASS")
+
+
+if __name__=="__main__":
+    main()

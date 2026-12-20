@@ -1,0 +1,15 @@
+{
+  "protocol":"1.0",
+  "runId":"gt-smoke",
+  "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":400,"seconds":60,"maxBlocks":128,"maxChunks":1},
+  "requestId":"discovery",
+  "requires":["gt.discover"],
+  "steps":[
+    {"id":"machines","op":"gt.discover","kind":"machines","namespace":"gregtech","name":"basicmachine.e_furnace","offset":0,"limit":2},
+    {"id":"maps","op":"gt.discover","kind":"maps","name":"gt.recipe.sifter","limit":2},
+    {"id":"recipes","op":"gt.discover","kind":"recipes","map":"gt.recipe.sifter","limit":2},
+    {"id":"filtered","op":"gt.discover","kind":"recipes","map":"gt.recipe.sifter","namespace":"gregtech","limit":2}
+  ]
+}

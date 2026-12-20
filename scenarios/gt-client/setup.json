@@ -1,0 +1,15 @@
+{
+  "protocol":"1.0", "runId":"gtview", "requestId":"setup", "worldSession":"qa-session-01",
+  "requires":["gt.fixture","wait.ticks","gt.read","assert.equal"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":400,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"placed","op":"gt.fixture","at":[100,120,100],"machine":"electric_furnace_lv"},
+    {"id":"startup","op":"wait.ticks","ticks":30},
+    {"id":"furnace","op":"gt.read","at":[100,120,100],"limit":64},
+    {"id":"named","op":"assert.equal","field":"furnace.name","expected":"basicmachine.e_furnace.tier.01"},
+    {"id":"capacity","op":"assert.equal","field":"furnace.energy.capacity","expected":2048},
+    {"id":"empty","op":"assert.equal","field":"furnace.energy.stored","expected":0},
+    {"id":"idle","op":"assert.equal","field":"furnace.progress.active","expected":false}
+  ]
+}

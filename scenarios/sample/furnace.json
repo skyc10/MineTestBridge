@@ -1,0 +1,21 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"external","requestId":"furnace",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "requires":["sample:slots","sample:burn_remaining","sample:cooking","observe.machine","wait.machine"],
+  "steps":[
+    {"id":"stand","op":"player.teleport","at":[808,80,810]},
+    {"id":"base","op":"world.set","at":[808,79,808],"block":"minecraft:stone"},
+    {"id":"supply","op":"fixture.give","item":"minecraft:furnace","count":1,"slot":0},
+    {"id":"place","op":"player.interact","at":[808,79,808],"face":1},
+    {"id":"actual","op":"world.get","at":[808,80,808]},
+    {"id":"placed","op":"assert.equal","field":"actual.block","expected":"minecraft:furnace"},
+    {"id":"vars","op":"discover","kind":"fields","namespace":"sample"},
+    {"id":"slots","op":"observe.machine","at":[808,80,808],"field":"sample:slots"},
+    {"id":"size","op":"assert.equal","field":"slots.value","expected":3},
+    {"id":"remaining","op":"observe.machine","at":[808,80,808],"field":"sample:burn_remaining"},
+    {"id":"cold","op":"assert.equal","field":"remaining.value","expected":0},
+    {"id":"wait","op":"wait.machine","at":[808,80,808],"field":"sample:cooking","expected":false,"ticks":40},
+    {"id":"idle","op":"assert.equal","field":"wait.value","expected":false}
+  ]
+}

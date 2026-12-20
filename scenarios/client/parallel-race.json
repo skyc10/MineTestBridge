@@ -1,0 +1,26 @@
+{
+  "protocol":"1.0", "runId":"pair", "requestId":"parallel-race", "worldSession":"qa-session-01",
+  "requires":["client.parallelChest","fixture.box","player.transfer","inventory.read","world.set"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "actors":[{"id":"viewer2","kind":"real_client"},{"id":"alice","kind":"server_actor"}],
+  "limits":{"ticks":2400,"seconds":180,"maxBlocks":120,"maxChunks":1},
+  "steps":[
+    {"id":"setup","op":"fixture.box","actor":"alice","at":[360,96,344],"item":"minecraft:stone","count":1,"byPlayer":true},
+    {"id":"north","op":"world.set","at":[360,95,342],"block":"minecraft:stone"},
+    {"id":"seed","op":"player.transfer","from":"alice","to":"setup.box","item":"minecraft:stone","count":1,"toSlot":0},
+    {"id":"seeded","op":"assert.equal","field":"seed.accepted","expected":true},
+    {"id":"dual","op":"client.parallelChest","peer":"viewer2","at":[360,96,344],"race":true},
+    {"id":"after","op":"inventory.read","targets":["setup.box"],"item":"minecraft:stone"},
+    {"id":"first","op":"assert.equal","field":"dual.stages.inspect.viewer.client.item","expected":"minecraft:stone"},
+    {"id":"second","op":"assert.equal","field":"dual.stages.inspect.viewer2.client.item","expected":"minecraft:stone"},
+    {"id":"same","op":"assert.equal","field":"dual.server.sameChest","expected":true},
+    {"id":"clickA","op":"assert.equal","field":"dual.stages.click.viewer.client.click","expected":"shift_left"},
+    {"id":"clickB","op":"assert.equal","field":"dual.stages.click.viewer2.client.click","expected":"shift_left"},
+    {"id":"emptyA","op":"assert.equal","field":"dual.stages.sync.viewer.client.counts.1","expected":0},
+    {"id":"emptyB","op":"assert.equal","field":"dual.stages.sync.viewer2.client.counts.1","expected":0},
+    {"id":"conserved","op":"assert.equal","field":"dual.server.conserved","expected":true},
+    {"id":"synced","op":"assert.equal","field":"dual.server.synchronized","expected":true},
+    {"id":"closed","op":"assert.equal","field":"dual.server.closed","expected":true},
+    {"id":"balance","op":"assert.equal","field":"after.counts","expected":[0]}
+  ]
+}

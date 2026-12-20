@@ -1,0 +1,27 @@
+{
+  "protocol":"1.0", "runId":"blueprint-small", "requestId":"rotation", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "requires":["blueprint.capture","blueprint.build","blueprint.verify","assert.equal"],
+  "steps":[
+    {"id":"marker","op":"world.set","at":[736,80,737],"block":"minecraft:stone","load":true},
+    {"id":"before","op":"blueprint.capture","at":[736,80,736],"rotation":90,"mirror":"x","load":true,
+     "plan":{"size":[3,2,2],"palette":[
+       {"block":"minecraft:stone","meta":0},
+       {"block":"minecraft:stained_glass","meta":3},
+       {"block":"minecraft:air","meta":0}
+     ],"runs":[[0,0,0,3,0],[0,1,0,1,0],[1,0,0,1,1],[1,0,1,1,2]]}},
+    {"id":"initial","op":"assert.equal","field":"before.nonAir","expected":1},
+    {"id":"build","op":"blueprint.build","at":[736,80,736],"source":"before","supply":[4,1,0]},
+    {"id":"placed","op":"assert.equal","field":"build.placed","expected":5},
+    {"id":"scan","op":"blueprint.verify","at":[736,80,736],"source":"build","baseline":"before"},
+    {"id":"position","op":"assert.equal","field":"scan.size","expected":[2,2,3]},
+    {"id":"intact","op":"assert.equal","field":"scan.matched","expected":12},
+    {"id":"strict","op":"blueprint.verify","at":[736,80,736],"source":"build","clearance":true},
+    {"id":"obstruction","op":"assert.equal","field":"strict.extra","expected":1},
+    {"id":"located","op":"assert.equal","field":"strict.firstDifference.xyz","expected":[736,80,737]},
+    {"id":"remove","op":"fault.remove","at":[736,80,737],"block":"minecraft:stone"},
+    {"id":"clean","op":"blueprint.verify","at":[736,80,736],"source":"build","clearance":true},
+    {"id":"final","op":"assert.equal","field":"clean.total","expected":0}
+  ]
+}

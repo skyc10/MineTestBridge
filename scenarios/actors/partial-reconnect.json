@@ -1,0 +1,29 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"partial-reconnect", "worldSession":"qa-session-01",
+  "requires":["fixture.box","player.transfer","assert.equal","player.sneak","player.disconnect","player.reconnect","inventory.read"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"prepare","op":"fixture.box","at":[568,80,520],"item":"minecraft:stone","count":5,"byPlayer":true},
+    {"id":"split","op":"player.transfer","from":"alice","to":"prepare.box","item":"minecraft:stone","count":2,"fromSlot":0,"toSlot":17},
+    {"id":"balanced","op":"assert.equal","field":"split.afterCounts","expected":[3,2]},
+    {"id":"duck","op":"player.sneak","enabled":true},
+    {"id":"leave","op":"player.disconnect"},
+    {"id":"offline","op":"assert.equal","field":"leave.connected","expected":false},
+    {"id":"gone","op":"assert.equal","field":"leave.lifecycle","expected":"disconnected"},
+    {"id":"return","op":"player.reconnect"},
+    {"id":"online","op":"assert.equal","field":"return.connected","expected":true},
+    {"id":"active","op":"assert.equal","field":"return.lifecycle","expected":"active"},
+    {"id":"restored","op":"assert.equal","field":"return.sneaking","expected":true},
+    {"id":"again","op":"inventory.read","targets":["alice","prepare.box"],"item":"minecraft:stone"},
+    {"id":"same","op":"assert.equal","field":"again.counts","expected":[3,2]},
+    {"id":"sourceSlot","op":"assert.equal","field":"again.inventories.0.slots.0.slot","expected":0},
+    {"id":"boxSlot","op":"assert.equal","field":"again.inventories.1.slots.0.slot","expected":17},
+    {"id":"stand","op":"player.sneak","enabled":false},
+    {"id":"take","op":"player.transfer","from":"prepare.box","to":"alice","item":"minecraft:stone","count":1,"fromSlot":17,"toSlot":4},
+    {"id":"balance","op":"inventory.read","targets":["alice","prepare.box"],"item":"minecraft:stone"},
+    {"id":"final","op":"assert.equal","field":"balance.counts","expected":[4,1]},
+    {"id":"destSlot","op":"assert.equal","field":"balance.inventories.0.slots.1.slot","expected":4},
+    {"id":"conserved","op":"assert.equal","field":"balance.total","expected":5}
+  ]
+}

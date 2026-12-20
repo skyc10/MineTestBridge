@@ -1,0 +1,32 @@
+{
+  "protocol":"1.0", "runId":"acceptance", "requestId":"all", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1200,"seconds":90,"maxBlocks":128,"maxChunks":1},
+  "requires":["fixture.box","player.transfer","inventory.read","blueprint.build","blueprint.verify","fault.remove","observe.tile"],
+  "steps":[
+    {"id":"build","op":"blueprint.build","at":[706,80,709],"load":true,
+     "plan":{"size":[3,1,1],"palette":[{"block":"minecraft:stonebrick","meta":0}],"runs":[[0,0,0,3,0]]}},
+    {"id":"scan","op":"blueprint.verify","at":[706,80,709],"source":"build"},
+    {"id":"built","op":"assert.equal","field":"scan.matched","expected":3},
+    {"id":"setup","op":"fixture.box","at":[712,80,712],"item":"minecraft:stone","count":1,"byPlayer":true},
+    {"id":"placed","op":"assert.equal","field":"setup.placedBy","expected":"player"},
+    {"id":"transfer","op":"player.transfer","from":"alice","to":"setup.box","item":"minecraft:stone","count":1},
+    {"id":"confirmed","op":"assert.equal","field":"transfer.accepted","expected":true},
+    {"id":"contents","op":"inventory.read","targets":["alice","setup.box"],"item":"minecraft:stone"},
+    {"id":"balanced","op":"assert.equal","field":"contents.counts","expected":[0,1]},
+    {"id":"tile","op":"observe.tile","at":[712,80,712],"nbt":true},
+    {"id":"storage","op":"assert.equal","field":"tile.slots.0.item","expected":"minecraft:stone"},
+    {"id":"remove","op":"fault.remove","at":[707,80,709],"block":"minecraft:stonebrick","meta":0},
+    {"id":"damaged","op":"blueprint.verify","at":[706,80,709],"source":"build"},
+    {"id":"lost","op":"assert.equal","field":"damaged.missing","expected":1},
+    {"id":"where","op":"assert.equal","field":"damaged.firstDifference.xyz","expected":[707,80,709]},
+    {"id":"repair","op":"world.set","at":[707,80,709],"block":"minecraft:stonebrick"},
+    {"id":"after","op":"blueprint.verify","at":[706,80,709],"source":"build"},
+    {"id":"intact","op":"assert.equal","field":"after.total","expected":0},
+    {"id":"unload","op":"world.unload","at":[712,80,712]},
+    {"id":"released","op":"assert.equal","field":"unload.loaded","expected":false},
+    {"id":"load","op":"world.load","at":[712,80,712]},
+    {"id":"disk","op":"inventory.read","targets":["alice","setup.box"],"item":"minecraft:stone"},
+    {"id":"conserved","op":"assert.equal","field":"disk.counts","expected":[0,1]}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "protocol":"1.0", "runId":"viewer", "requestId":"relogin", "worldSession":"qa-session-01",
+  "requires":["client.pose","client.view","client.open","client.gui","client.close"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "limits":{"ticks":1200,"seconds":90,"maxBlocks":32,"maxChunks":1},
+  "steps":[
+    {"id":"online","op":"client.pose"},
+    {"id":"camera","op":"client.view","at":[296,96,298],"yaw":180,"pitch":29},
+    {"id":"open","op":"client.open","at":[296,96,296]},
+    {"id":"window","op":"client.gui","limit":1},
+    {"id":"confirmed","op":"assert.equal","field":"open.server.confirmed","expected":true},
+    {"id":"slots","op":"assert.equal","field":"window.client.slotCount","expected":63},
+    {"id":"stone","op":"assert.equal","field":"window.client.slots.0.item","expected":"minecraft:stone"},
+    {"id":"one","op":"assert.equal","field":"window.client.slots.0.count","expected":1},
+    {"id":"close","op":"client.close","at":[296,96,296]},
+    {"id":"closed","op":"assert.equal","field":"close.server.confirmed","expected":true}
+  ]
+}

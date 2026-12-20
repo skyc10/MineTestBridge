@@ -1,0 +1,10 @@
+{
+  "protocol":"1.0", "runId":"world", "requestId":"unknown", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1600,"seconds":90,"maxBlocks":128,"maxChunks":1},
+  "requires":["world.set","world.get"],
+  "steps":[
+    {"id":"stop","op":"world.set","at":[872,80,872],"block":"mtb:unknown_block","load":true},
+    {"id":"never","op":"world.get","at":[872,80,872]}
+  ]
+}

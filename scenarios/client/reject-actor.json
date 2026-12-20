@@ -1,0 +1,7 @@
+{
+  "protocol":"1.0", "runId":"viewer", "requestId":"reject-actor", "worldSession":"qa-session-01",
+  "requires":["client.pose"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":100,"seconds":15,"maxBlocks":1,"maxChunks":1},
+  "steps":[{"id":"wrongIdentity","op":"client.pose"}]
+}

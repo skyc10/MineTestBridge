@@ -1,0 +1,27 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"deny-interaction", "worldSession":"qa-session-01",
+  "requires":["player.teleport","world.set","fixture.give","fault.denyInteraction","player.interact","assert.equal","inventory.read","world.get"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"stand","op":"player.teleport","at":[648,80,522]},
+    {"id":"floor","op":"world.set","at":[648,79,520],"block":"minecraft:stone"},
+    {"id":"give","op":"fixture.give","slot":0,"item":"minecraft:stone","count":1},
+    {"id":"arm","op":"fault.denyInteraction","at":[648,79,520]},
+    {"id":"blocked","op":"player.interact","at":[648,79,520],"face":1},
+    {"id":"injected","op":"assert.equal","field":"blocked.injected","expected":true},
+    {"id":"cancelled","op":"assert.equal","field":"blocked.events.0.cancelled","expected":true},
+    {"id":"denied","op":"assert.equal","field":"blocked.handled","expected":false},
+    {"id":"inspect","op":"inventory.read","targets":["alice"],"item":"minecraft:stone"},
+    {"id":"kept","op":"assert.equal","field":"inspect.counts","expected":[1]},
+    {"id":"empty","op":"world.get","at":[648,80,520]},
+    {"id":"noPlacement","op":"assert.equal","field":"empty.block","expected":"minecraft:air"},
+    {"id":"retry","op":"player.interact","at":[648,79,520],"face":1},
+    {"id":"disarmed","op":"assert.equal","field":"retry.injected","expected":false},
+    {"id":"allowed","op":"assert.equal","field":"retry.handled","expected":true},
+    {"id":"balance","op":"inventory.read","targets":["alice"],"item":"minecraft:stone"},
+    {"id":"consumed","op":"assert.equal","field":"balance.counts","expected":[0]},
+    {"id":"placed","op":"world.get","at":[648,80,520]},
+    {"id":"solid","op":"assert.equal","field":"placed.block","expected":"minecraft:stone"}
+  ]
+}

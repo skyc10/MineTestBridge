@@ -1,0 +1,30 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"tool-use", "worldSession":"qa-session-01",
+  "requires":["player.teleport","world.set","player.move","player.look","fixture.give","player.select","player.interact","world.get","assert.equal","inventory.read","player.break"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"stand","op":"player.teleport","at":[633,80,522]},
+    {"id":"floor","op":"world.set","at":[632,79,520],"block":"minecraft:stone"},
+    {"id":"align","op":"player.move","at":[632,80,522]},
+    {"id":"look","op":"player.look","yaw":180,"pitch":25},
+    {"id":"materials","op":"fixture.give","slot":3,"item":"minecraft:stone","count":1},
+    {"id":"choose","op":"player.select","slot":3},
+    {"id":"use","op":"player.interact","at":[632,79,520],"face":1},
+    {"id":"placed","op":"world.get","at":[632,80,520]},
+    {"id":"solid","op":"assert.equal","field":"placed.block","expected":"minecraft:stone"},
+    {"id":"afterUse","op":"inventory.read","targets":["alice"],"item":"minecraft:stone"},
+    {"id":"consumed","op":"assert.equal","field":"afterUse.counts","expected":[0]},
+    {"id":"pickaxe","op":"fixture.give","slot":3,"item":"minecraft:iron_pickaxe","count":1},
+    {"id":"mine","op":"player.break","at":[632,80,520]},
+    {"id":"equipped","op":"assert.equal","field":"mine.before.selected","expected":3},
+    {"id":"tool","op":"assert.equal","field":"mine.before.slots.0.item","expected":"minecraft:iron_pickaxe"},
+    {"id":"newPick","op":"assert.equal","field":"mine.before.slots.0.meta","expected":0},
+    {"id":"wornPick","op":"assert.equal","field":"mine.after.slots.0.meta","expected":1},
+    {"id":"removed","op":"assert.equal","field":"mine.blockAfter","expected":"minecraft:air"},
+    {"id":"pack","op":"inventory.read","targets":["alice"],"item":"minecraft:iron_pickaxe","meta":1},
+    {"id":"retained","op":"assert.equal","field":"pack.counts","expected":[1]},
+    {"id":"checkWorld","op":"world.get","at":[632,80,520]},
+    {"id":"empty","op":"assert.equal","field":"checkWorld.block","expected":"minecraft:air"}
+  ]
+}

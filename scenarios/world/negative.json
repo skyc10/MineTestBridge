@@ -1,0 +1,12 @@
+{
+  "protocol":"1.0", "runId":"world", "requestId":"negative", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1600,"seconds":90,"maxBlocks":128,"maxChunks":1},
+  "requires":["world.load","world.get","assert.equal","world.set"],
+  "steps":[
+    {"id":"load","op":"world.load","at":[872,80,872]},
+    {"id":"read","op":"world.get","at":[872,80,872]},
+    {"id":"deliberate","op":"assert.equal","field":"read.block","expected":"minecraft:diamond_block"},
+    {"id":"never","op":"world.set","at":[872,80,872],"block":"minecraft:stone"}
+  ]
+}

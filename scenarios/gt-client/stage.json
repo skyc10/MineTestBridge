@@ -1,0 +1,18 @@
+{
+  "protocol":"1.0", "runId":"gtview", "requestId":"stage", "worldSession":"qa-session-01",
+  "requires":["world.load","gt.read","world.set","assert.equal"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":400,"seconds":60,"maxBlocks":32,"maxChunks":1},
+  "steps":[
+    {"id":"load","op":"world.load","at":[100,120,100]},
+    {"id":"furnace","op":"gt.read","at":[100,120,100]},
+    {"id":"named","op":"assert.equal","field":"furnace.name","expected":"basicmachine.e_furnace.tier.01"},
+    {"id":"empty","op":"assert.equal","field":"furnace.energy.stored","expected":0},
+    {"id":"idle","op":"assert.equal","field":"furnace.progress.active","expected":false},
+    {"id":"north","op":"world.set","at":[100,119,97],"block":"minecraft:stone"},
+    {"id":"west","op":"world.set","at":[97,119,100],"block":"minecraft:stone"},
+    {"id":"corner","op":"world.set","at":[98,119,98],"block":"minecraft:stone"},
+    {"id":"light","op":"world.set","at":[100,118,100],"block":"minecraft:glowstone"},
+    {"id":"lighting","op":"assert.equal","field":"light.block","expected":"minecraft:glowstone"}
+  ]
+}

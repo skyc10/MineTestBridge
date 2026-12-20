@@ -1,0 +1,1944 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MTB 1.0 scenario",
+  "$defs": {
+    "int": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "nat": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "positive": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "meta": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15
+    },
+    "pos": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/int"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "str": {
+      "type": "string",
+      "minLength": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$",
+      "not": {
+        "pattern": "^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9])$"
+      }
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+$"
+    },
+    "strings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/str"
+      }
+    },
+    "object": {
+      "type": "object"
+    },
+    "array": {
+      "type": "array"
+    },
+    "any": {},
+    "bool": {
+      "type": "boolean"
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "server_actor",
+            "fake_player",
+            "real_client"
+          ]
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticks",
+        "seconds",
+        "maxBlocks",
+        "maxChunks"
+      ],
+      "properties": {
+        "ticks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 72000
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "maxBlocks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4194304
+        },
+        "maxChunks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        }
+      }
+    },
+    "step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "kind"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "discover"
+            },
+            "kind": {
+              "$ref": "#/$defs/str"
+            },
+            "namespace": {
+              "$ref": "#/$defs/str"
+            },
+            "offset": {
+              "$ref": "#/$defs/nat"
+            },
+            "limit": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.load"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.unload"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.chunk"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.get"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "block"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.set"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "block": {
+              "$ref": "#/$defs/key"
+            },
+            "meta": {
+              "$ref": "#/$defs/meta"
+            },
+            "load": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.break"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "block": {
+              "$ref": "#/$defs/key"
+            },
+            "meta": {
+              "$ref": "#/$defs/meta"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "size"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.scan"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "size": {
+              "$ref": "#/$defs/pos"
+            },
+            "load": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "size"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.clearance"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "size": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "end"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "world.reachable"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "end": {
+              "$ref": "#/$defs/pos"
+            },
+            "maxNodes": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "observe.tile"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "nbt": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "field"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "observe.machine"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "field": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "field",
+            "expected",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "wait.machine"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "field": {
+              "$ref": "#/$defs/key"
+            },
+            "expected": {
+              "$ref": "#/$defs/any"
+            },
+            "ticks": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "observe.performance"
+            },
+            "ticks": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "observe.timeline"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "ticks": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "wait.ticks"
+            },
+            "ticks": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "block",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "wait.block"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "block": {
+              "$ref": "#/$defs/key"
+            },
+            "ticks": {
+              "$ref": "#/$defs/positive"
+            },
+            "meta": {
+              "$ref": "#/$defs/meta"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "field",
+            "expected"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "assert.equal"
+            },
+            "field": {
+              "$ref": "#/$defs/str"
+            },
+            "expected": {
+              "$ref": "#/$defs/any"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "fault.remove"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "block": {
+              "$ref": "#/$defs/key"
+            },
+            "meta": {
+              "$ref": "#/$defs/meta"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "block"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "fault.obstruct"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "block": {
+              "$ref": "#/$defs/key"
+            },
+            "meta": {
+              "$ref": "#/$defs/meta"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "enabled"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "fault.power"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "enabled": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "item",
+            "count"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "fixture.box"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "item": {
+              "$ref": "#/$defs/key"
+            },
+            "count": {
+              "$ref": "#/$defs/positive"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            },
+            "meta": {
+              "$ref": "#/$defs/nat"
+            },
+            "byPlayer": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "fixture.attachBox"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "item",
+            "count"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "fixture.give"
+            },
+            "item": {
+              "$ref": "#/$defs/key"
+            },
+            "count": {
+              "$ref": "#/$defs/positive"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            },
+            "meta": {
+              "$ref": "#/$defs/nat"
+            },
+            "slot": {
+              "$ref": "#/$defs/nat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "team"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "fixture.team"
+            },
+            "team": {
+              "$ref": "#/$defs/id"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "targets",
+            "item"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "inventory.read"
+            },
+            "targets": {
+              "$ref": "#/$defs/strings"
+            },
+            "item": {
+              "$ref": "#/$defs/key"
+            },
+            "meta": {
+              "$ref": "#/$defs/nat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "target"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "inventory.inspect"
+            },
+            "target": {
+              "$ref": "#/$defs/str"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "from",
+            "to",
+            "item",
+            "count"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.transfer"
+            },
+            "from": {
+              "$ref": "#/$defs/str"
+            },
+            "to": {
+              "$ref": "#/$defs/str"
+            },
+            "item": {
+              "$ref": "#/$defs/key"
+            },
+            "count": {
+              "$ref": "#/$defs/positive"
+            },
+            "meta": {
+              "$ref": "#/$defs/nat"
+            },
+            "fromSlot": {
+              "$ref": "#/$defs/nat"
+            },
+            "toSlot": {
+              "$ref": "#/$defs/nat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "from",
+            "contenders",
+            "item"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.race"
+            },
+            "from": {
+              "$ref": "#/$defs/str"
+            },
+            "contenders": {
+              "$ref": "#/$defs/strings"
+            },
+            "item": {
+              "$ref": "#/$defs/key"
+            },
+            "meta": {
+              "$ref": "#/$defs/nat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.teleport"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.move"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "yaw",
+            "pitch"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.look"
+            },
+            "yaw": {
+              "$ref": "#/$defs/int"
+            },
+            "pitch": {
+              "$ref": "#/$defs/int"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "enabled"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.sneak"
+            },
+            "enabled": {
+              "$ref": "#/$defs/bool"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "slot"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.select"
+            },
+            "slot": {
+              "$ref": "#/$defs/nat"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.interact"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            },
+            "face": {
+              "$ref": "#/$defs/nat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "fault.denyInteraction"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.break"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            },
+            "face": {
+              "$ref": "#/$defs/nat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.disconnect"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.reconnect"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.state"
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "blueprint.capture"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "plan": {
+              "$ref": "#/$defs/object"
+            },
+            "source": {
+              "$ref": "#/$defs/id"
+            },
+            "anchor": {
+              "$ref": "#/$defs/array"
+            },
+            "rotation": {
+              "$ref": "#/$defs/int"
+            },
+            "mirror": {
+              "$ref": "#/$defs/str"
+            },
+            "load": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "blueprint.build"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "plan": {
+              "$ref": "#/$defs/object"
+            },
+            "source": {
+              "$ref": "#/$defs/id"
+            },
+            "anchor": {
+              "$ref": "#/$defs/array"
+            },
+            "rotation": {
+              "$ref": "#/$defs/int"
+            },
+            "mirror": {
+              "$ref": "#/$defs/str"
+            },
+            "load": {
+              "$ref": "#/$defs/bool"
+            },
+            "supply": {
+              "$ref": "#/$defs/array"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "blueprint.verify"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "plan": {
+              "$ref": "#/$defs/object"
+            },
+            "source": {
+              "$ref": "#/$defs/id"
+            },
+            "anchor": {
+              "$ref": "#/$defs/array"
+            },
+            "rotation": {
+              "$ref": "#/$defs/int"
+            },
+            "mirror": {
+              "$ref": "#/$defs/str"
+            },
+            "load": {
+              "$ref": "#/$defs/bool"
+            },
+            "baseline": {
+              "$ref": "#/$defs/id"
+            },
+            "clearance": {
+              "$ref": "#/$defs/bool"
+            },
+            "unchanged": {
+              "$ref": "#/$defs/bool"
+            },
+            "offset": {
+              "$ref": "#/$defs/nat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.read"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "side": {
+              "$ref": "#/$defs/str"
+            },
+            "offset": {
+              "$ref": "#/$defs/nat"
+            },
+            "limit": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.timeline"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "ticks": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "kind"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.discover"
+            },
+            "kind": {
+              "$ref": "#/$defs/str"
+            },
+            "namespace": {
+              "$ref": "#/$defs/str"
+            },
+            "name": {
+              "$ref": "#/$defs/str"
+            },
+            "map": {
+              "$ref": "#/$defs/str"
+            },
+            "offset": {
+              "$ref": "#/$defs/nat"
+            },
+            "limit": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "machine"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.fixture"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "machine": {
+              "$ref": "#/$defs/str"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.pose"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.gui"
+            },
+            "offset": {
+              "$ref": "#/$defs/nat"
+            },
+            "limit": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "frames"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.frames"
+            },
+            "frames": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "peer",
+            "frames"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.parallel"
+            },
+            "peer": {
+              "$ref": "#/$defs/id"
+            },
+            "frames": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1800
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "peer",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.parallelChest"
+            },
+            "peer": {
+              "$ref": "#/$defs/id"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "race": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "yaw",
+            "pitch"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.view"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "yaw": {
+              "$ref": "#/$defs/int"
+            },
+            "pitch": {
+              "$ref": "#/$defs/int"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.capture"
+            },
+            "gui": {
+              "$ref": "#/$defs/bool"
+            },
+            "thirdPerson": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "fov": {
+              "type": "integer",
+              "minimum": 30,
+              "maximum": 110
+            }
+          },
+          "if": {
+            "properties": {
+              "gui": {
+                "const": true
+              }
+            },
+            "required": [
+              "gui"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "thirdPerson"
+                  ]
+                },
+                {
+                  "required": [
+                    "fov"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.emptyHand"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.open"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "slot",
+            "item",
+            "count"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.transfer"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "slot": {
+              "$ref": "#/$defs/nat"
+            },
+            "item": {
+              "$ref": "#/$defs/key"
+            },
+            "count": {
+              "$ref": "#/$defs/positive"
+            },
+            "meta": {
+              "$ref": "#/$defs/nat"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "client.close"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "card",
+            "sha256"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "qz.read"
+            },
+            "card": {
+              "$ref": "#/$defs/id"
+            },
+            "sha256": {
+              "$ref": "#/$defs/str"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "qz.project"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "anchor": {
+              "$ref": "#/$defs/array"
+            },
+            "rotation": {
+              "$ref": "#/$defs/int"
+            },
+            "mirror": {
+              "$ref": "#/$defs/str"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "instance"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "qz.reopen"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "instance": {
+              "$ref": "#/$defs/str"
+            },
+            "anchor": {
+              "$ref": "#/$defs/array"
+            },
+            "rotation": {
+              "$ref": "#/$defs/int"
+            },
+            "mirror": {
+              "$ref": "#/$defs/str"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "qz.provision"
+            },
+            "deficit": {
+              "$ref": "#/$defs/nat"
+            },
+            "batchItems": {
+              "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "qz.prepare"
+            },
+            "bySlot": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "qz.construct"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "qz.inspect"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "qz.remove"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "reading"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gtclient.open"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "reading": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gtclient.inspect"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "capture": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gtclient.close"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "runId",
+    "requestId",
+    "worldSession",
+    "actor",
+    "limits",
+    "steps"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "1.0"
+    },
+    "runId": {
+      "$ref": "#/$defs/id"
+    },
+    "requestId": {
+      "$ref": "#/$defs/id"
+    },
+    "worldSession": {
+      "$ref": "#/$defs/id"
+    },
+    "actor": {
+      "$ref": "#/$defs/actor"
+    },
+    "limits": {
+      "$ref": "#/$defs/limits"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    },
+    "actors": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "$ref": "#/$defs/actor"
+      }
+    },
+    "requires": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+      }
+    }
+  }
+}

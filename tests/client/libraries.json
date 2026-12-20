@@ -1,0 +1,572 @@
+{
+  "assetIndex": {
+    "path": "assets/indexes/1.7.10.json",
+    "sha256": "48d191b37f391edfcdc77c51f2dce7ee4a9a97c48c0069af5b4f93a25c698f4f"
+  },
+  "forge": [
+    {
+      "path": "libraries/net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-windows.jar",
+      "sha256": "24afbd5e1fab17da57d16a4d3f19d53f36155ef46a9976484201a4bb9722287f",
+      "extract": true
+    },
+    {
+      "path": "libraries/net/java/jinput/jinput/2.0.5/jinput-2.0.5.jar",
+      "sha256": "79b5a4f5829e1a49a415711f7fb8eb5b9ad22defa72929fda2da96ec30d3f018"
+    },
+    {
+      "path": "libraries/net/java/jutils/jutils/1.0.0/jutils-1.0.0.jar",
+      "sha256": "c3334ff39cf0ab3b54925619101054c90098b7c733b1e7834c7b75e4c41e84a5"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl/lwjgl-platform/2.9.4-nightly-20150209/lwjgl-platform-2.9.4-nightly-20150209-natives-windows.jar",
+      "sha256": "f2e1f2c6bd7511a7504f389b8b716f5d8dc2fdc71e29c89b52644314cf0a228e",
+      "extract": true
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar",
+      "sha256": "833e721817f70d1445eec13d8ce5a86e12af70efac5014356302e2bbc68b3fe2"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl/lwjgl_util/2.9.4-nightly-20150209/lwjgl_util-2.9.4-nightly-20150209.jar",
+      "sha256": "034456b132a336b72757325bb7aaf99e075681ee5650d2bea21717bd485de42f"
+    },
+    {
+      "path": "libraries/com/mojang/netty/1.8.8/netty-1.8.8.jar",
+      "sha256": "cae3de169e7695ef30079349c5ea81790bd10c04c4037196fd4fdc07b6d43934"
+    },
+    {
+      "path": "libraries/com/mojang/realms/1.3.5/realms-1.3.5.jar",
+      "sha256": "a8ced4924d0e285ab287d94889e9920f855b9e13ef42e1c7468377b3c13bdb2b"
+    },
+    {
+      "path": "libraries/org/apache/commons/commons-compress/1.8.1/commons-compress-1.8.1.jar",
+      "sha256": "5fca136503f86ecc6cb61fbd17b137d59e56b45c7a5494e6b8fd3cabd4697fbd"
+    },
+    {
+      "path": "libraries/org/apache/httpcomponents/httpclient/4.3.3/httpclient-4.3.3.jar",
+      "sha256": "9844cc9b5440d65a88d28bcba9d771374d2dfdab898848cda164611091633013"
+    },
+    {
+      "path": "libraries/commons-logging/commons-logging/1.1.3/commons-logging-1.1.3.jar",
+      "sha256": "70903f6fc82e9908c8da9f20443f61d90f0870a312642991fe8462a0b9391784"
+    },
+    {
+      "path": "libraries/org/apache/httpcomponents/httpcore/4.3.2/httpcore-4.3.2.jar",
+      "sha256": "abd02320e2356f89d054dae4cf02306bef20a9cf7865b3ac94ec7552b4f1528b"
+    },
+    {
+      "path": "libraries/java3d/vecmath/1.3.1/vecmath-1.3.1.jar",
+      "sha256": "dbaa088690a23a954eff669a99d2452a24dd9f10d866725ff5d29ff4740a897e"
+    },
+    {
+      "path": "libraries/net/sf/trove4j/trove4j/3.0.3/trove4j-3.0.3.jar",
+      "sha256": "3c8616203d61a12a7e3487e8b34f3c198c2b5ba9e90da0c7ea32d99cd4958012"
+    },
+    {
+      "path": "libraries/com/ibm/icu/icu4j-core-mojang/51.2/icu4j-core-mojang-51.2.jar",
+      "sha256": "147592c5eb8e11fc8394125954f877acf25918bae13aa210c2825aefc3030ed8"
+    },
+    {
+      "path": "libraries/net/sf/jopt-simple/jopt-simple/4.5/jopt-simple-4.5.jar",
+      "sha256": "64335a48be6b142a7d0c13ec5c82a707857aa58c0234e6eda3eaca0e96eea51b"
+    },
+    {
+      "path": "libraries/com/paulscode/codecjorbis/20101023/codecjorbis-20101023.jar",
+      "sha256": "6c4b4e50e608763564afa1bde2d25ece9dd715e7c9129540faa1faded4896506"
+    },
+    {
+      "path": "libraries/com/paulscode/codecwav/20101023/codecwav-20101023.jar",
+      "sha256": "bb7d17b340afe6abdfbfdaa03683bce4aef39a64887dbab0636eaff3cf2d59ba"
+    },
+    {
+      "path": "libraries/com/paulscode/libraryjavasound/20101123/libraryjavasound-20101123.jar",
+      "sha256": "333bbefeff5eb1722dc9b8d2e26c38bc69c1efa07d0ca870480f29d8858aa336"
+    },
+    {
+      "path": "libraries/com/paulscode/librarylwjglopenal/20100824/librarylwjglopenal-20100824.jar",
+      "sha256": "107d11509f6af59b8c2ba23df828bc5d3c4e067b58f3d858c7deb90ca5308f84"
+    },
+    {
+      "path": "libraries/com/paulscode/soundsystem/20120107/soundsystem-20120107.jar",
+      "sha256": "2882d64550240dd0c026724da664d9f97ef205c91d6a85273d10790d88608f34"
+    },
+    {
+      "path": "libraries/io/netty/netty-all/4.0.10.Final/netty-all-4.0.10.Final.jar",
+      "sha256": "96eaa32232b5a5b0f9afc121a0e1b2416e3dca50657b31e5431c0a04ae650552"
+    },
+    {
+      "path": "libraries/com/google/guava/guava/17.0/guava-17.0.jar",
+      "sha256": "8c36a80ea613d0b6b8040a17cf837c5bbe3677bc1b06a058a6c174fdb787ebbc"
+    },
+    {
+      "path": "libraries/org/apache/commons/commons-lang3/3.3.2/commons-lang3-3.3.2.jar",
+      "sha256": "6b81d10754dadf184d386011486e6509c2cc0c3d33565ced4fb4402b9413d47d"
+    },
+    {
+      "path": "libraries/commons-io/commons-io/2.4/commons-io-2.4.jar",
+      "sha256": "cc6a41dc3eaacc9e440a6bd0d2890b20d36b4ee408fe2d67122f328bb6e01581"
+    },
+    {
+      "path": "libraries/commons-codec/commons-codec/1.9/commons-codec-1.9.jar",
+      "sha256": "ad19d2601c3abf0b946b5c3a4113e226a8c1e3305e395b90013b78dd94a723ce"
+    },
+    {
+      "path": "libraries/com/google/code/gson/gson/2.2.4/gson-2.2.4.jar",
+      "sha256": "c0328cd07ca9e363a5acd00c1cf4afe8cf554bd6d373834981ba05cebec687fb"
+    },
+    {
+      "path": "libraries/com/mojang/authlib/1.5.21/authlib-1.5.21.jar",
+      "sha256": "ce7a9c86ebebf30b89929026f4a0a3c58ce0f4d47937d6dc086ae4fd0c77544a"
+    },
+    {
+      "path": "libraries/org/apache/logging/log4j/log4j-api/2.0-beta9-fixed/log4j-api-2.0-beta9-fixed.jar",
+      "sha256": "6370787096a14772972457e929aa07ed1b2e0ee83240396ce5165f5feeef377c"
+    },
+    {
+      "path": "libraries/org/apache/logging/log4j/log4j-core/2.0-beta9-fixed/log4j-core-2.0-beta9-fixed.jar",
+      "sha256": "d08db205b0f5712cf3ae79766672e2daf7a9cf13304ea4ccb9fe7f23c92a200b"
+    },
+    {
+      "path": "libraries/tv/twitch/twitch/5.16/twitch-5.16.jar",
+      "sha256": "f921abc9c792f594f7fc6fc06b4a7ea330b646ea5ed3785e3589f90b16b2aad1"
+    },
+    {
+      "path": "libraries/tv/twitch/twitch-platform/5.16/twitch-platform-5.16-natives-windows-64.jar",
+      "sha256": "e4857d9ede9e94a75642cfbd4f9ca45981c76de49842716bea7e4081c2ba3245",
+      "extract": true
+    },
+    {
+      "path": "libraries/tv/twitch/twitch-external-platform/4.5/twitch-external-platform-4.5-natives-windows-64.jar",
+      "sha256": "6428eb438f53afc563d58c7f2a563ca9fcaae80db3520af744de5e5db1c9df6a",
+      "extract": true
+    },
+    {
+      "path": "libraries/net/minecraftforge/forge/1.7.10-10.13.4.1614-1.7.10/forge-1.7.10-10.13.4.1614-1.7.10-universal.jar",
+      "sha256": "00d1ca02192c7efb87da95552ebf247021f1e1d642f86d0a03076314def11529"
+    },
+    {
+      "path": "libraries/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar",
+      "sha256": "57f402b626d16cc2705bf2a37add7adbb074f0ca3b3102fa6e23aa303dae682f"
+    },
+    {
+      "path": "libraries/org/ow2/asm/asm-all/5.0.3/asm-all-5.0.3.jar",
+      "sha256": "09d44e6adddaab9fd89ea3164c439f71c755769fa8d3a940352ab3d2003b98ff"
+    },
+    {
+      "path": "libraries/com/typesafe/akka/akka-actor_2.11/2.3.3/akka-actor_2.11-2.3.3.jar",
+      "sha256": "4ccbc821a417f0174c9734fc721f078177cacef94ded09c3775ebf40c6a7bdfd"
+    },
+    {
+      "path": "libraries/com/typesafe/config/1.2.1/config-1.2.1.jar",
+      "sha256": "c160fbd78f51a0c2375a794e435ce2112524a6871f64d0331895e9e26ee8b9ee"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-actors-migration_2.11/1.1.0/scala-actors-migration_2.11-1.1.0.jar",
+      "sha256": "b89d0beb76df20c7b2c2bee59ba53b802cc48566bc3e89ac96ce6361c5c2ee38"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-compiler/2.11.1/scala-compiler-2.11.1.jar",
+      "sha256": "3aa616f5c56d2052fc5e3231f3e8cf1736f876caff0142a66096fc5b4dc87ae5"
+    },
+    {
+      "path": "libraries/org/scala-lang/plugins/scala-continuations-library_2.11/1.0.2/scala-continuations-library_2.11-1.0.2.jar",
+      "sha256": "8dd0a4941f4564117cc991734ca36aa53dff6bb0be329f39eab46d8819f60d1a"
+    },
+    {
+      "path": "libraries/org/scala-lang/plugins/scala-continuations-plugin_2.11.1/1.0.2/scala-continuations-plugin_2.11.1-1.0.2.jar",
+      "sha256": "79329971a31ede7b6823f21a6ab765506b4093d9276debdc9dbe17b996884f2b"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-library/2.11.1/scala-library-2.11.1.jar",
+      "sha256": "088bcb80f71b6e6a2a31d2fe7288c1fd64f19663ce281b924cdfab3fb105f4f3"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-parser-combinators_2.11/1.0.1/scala-parser-combinators_2.11-1.0.1.jar",
+      "sha256": "19495ce701fd9ba3c499c137e3ad5364acee8f87a01ef99e912f995a23fd4cb1"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-reflect/2.11.1/scala-reflect-2.11.1.jar",
+      "sha256": "41938d1e89670979dd783102777a8b879999f4fb00a5b811b51c105b02a9d4f8"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-swing_2.11/1.0.1/scala-swing_2.11-1.0.1.jar",
+      "sha256": "4a7c757d4d87dd37382bd777ad611b5875748aef148277cf25bb39eebb496d07"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-xml_2.11/1.0.2/scala-xml_2.11-1.0.2.jar",
+      "sha256": "6c3338a4062c13dc2ce61630d9854d361a81656a4050e5080302f500dd4a8832"
+    },
+    {
+      "path": "libraries/lzma/lzma/0.0.1/lzma-0.0.1.jar",
+      "sha256": "0c3085cb93c3ef95d731c274b6f2dd195aa0405fe9328d69cab7f5e899d5e124"
+    },
+    {
+      "path": "libraries/com/mojang/minecraft/1.7.10/minecraft-1.7.10-client.jar",
+      "sha256": "a4fc2284657544e0f4bcc964f927c2fda3e3a205178ed1d5d58883aaf9780cce"
+    }
+  ],
+  "gtnh": [
+    {
+      "path": "libraries/org/lwjgl/lwjgl-freetype-natives-windows/3.4.3/lwjgl-freetype-natives-windows-3.4.3.jar",
+      "sha256": "48d4dc7d932d0d6f975b8538fdd21961c6de19190c8060fb997211c400d14676"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-freetype/3.4.3/lwjgl-freetype-3.4.3.jar",
+      "sha256": "b331b9d2a29c1b330c3887d33c14dab9d7eed3f763bb8f5ca559eec02d73f075"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-harfbuzz/3.4.3/lwjgl-harfbuzz-3.4.3.jar",
+      "sha256": "83c564a20ebc7646cd4b5490e11e6a8aec5b1d67d2246440b3cf36d6894b8e20"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-jemalloc-natives-windows/3.4.3/lwjgl-jemalloc-natives-windows-3.4.3.jar",
+      "sha256": "612eb52b8780c9307908fb535a581cc49914c3cdc328e49002857a2962bd7501"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-jemalloc/3.4.3/lwjgl-jemalloc-3.4.3.jar",
+      "sha256": "f34062b6489454f7e2c3bf5979e37667e62c7c85cd00f73760f441557cb1978a"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-natives-windows/3.4.3/lwjgl-natives-windows-3.4.3.jar",
+      "sha256": "19949bca7b780f55e5d2db12ac061a7657a4c1b7c860c30607f5406e7017aa2b"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-nuklear-natives-windows/3.4.3/lwjgl-nuklear-natives-windows-3.4.3.jar",
+      "sha256": "bfe496d92ccbe17b956a35fb689923dd872bb78a0cf8c590e13a3195817db04e"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-nuklear/3.4.3/lwjgl-nuklear-3.4.3.jar",
+      "sha256": "60aeb5fdd50d3738b2d071d9e26e02b301f10a3ca085eada74111026e6dfbdd3"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-openal-natives-windows/3.4.3/lwjgl-openal-natives-windows-3.4.3.jar",
+      "sha256": "2d48d9ab49badd70a2af9a5299f7b337f4813def20d4216f456a8b49dbe00824"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-openal/3.4.3/lwjgl-openal-3.4.3.jar",
+      "sha256": "4a0049c8554d6890718fee76507572f2f9f8f3f6144d25d7d2ea76bccc2d9605"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-opengl-natives-windows/3.4.3/lwjgl-opengl-natives-windows-3.4.3.jar",
+      "sha256": "0e082b9203ca4112c740735789cc4dd9dcaf2032212b64ba9089ac7dca035a40"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-opengl/3.4.3/lwjgl-opengl-3.4.3.jar",
+      "sha256": "a92cf30f25b6fb6066f3508511f83c5c4fe2a0cff14fc2e7373bc1f6c726374f"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-sdl-natives-windows/3.4.3/lwjgl-sdl-natives-windows-3.4.3.jar",
+      "sha256": "0c76c67fb12c8ab1c88bc89bf9f87fabb313d2b4d735b274f1267f71df3613ad"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-sdl/3.4.3/lwjgl-sdl-3.4.3.jar",
+      "sha256": "dcb33abcbd946553176bb668be80d7adc60cb9d919ab5c71fb01fc51cacc4c8f"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-shaderc-natives-windows/3.4.3/lwjgl-shaderc-natives-windows-3.4.3.jar",
+      "sha256": "e8e631d007b36edf1440cb4d42654a9b5c03bcb91b9c333c6a81ec6a3911f8bc"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-shaderc/3.4.3/lwjgl-shaderc-3.4.3.jar",
+      "sha256": "82c7b5270d2c78458f5720c639459710c8f086ca050eea9ab0c44256fee7a626"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-spng-natives-windows/3.4.3/lwjgl-spng-natives-windows-3.4.3.jar",
+      "sha256": "cae42cd254b913375dba3c2b00b3edd0602644e5086c9ae2a265c8b8a2501f31"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-spng/3.4.3/lwjgl-spng-3.4.3.jar",
+      "sha256": "41d6295f9b0719709a2676bcd34efd811f0255dc549740852b6cdc1f44a5cb69"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-spvc-natives-windows/3.4.3/lwjgl-spvc-natives-windows-3.4.3.jar",
+      "sha256": "9c88232df7d4612f59d363577910837c28f922d297191f3dfedd35c91122a24b"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-spvc/3.4.3/lwjgl-spvc-3.4.3.jar",
+      "sha256": "d737eba8512caa2f53db7a8dbea4c08d9c3d94493bb0a244e6d64af95541f742"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-stb-natives-windows/3.4.3/lwjgl-stb-natives-windows-3.4.3.jar",
+      "sha256": "28dc585f78f577c9773078bd7545d3e97700dfaa2f440c2e31f286321e26063d"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-stb/3.4.3/lwjgl-stb-3.4.3.jar",
+      "sha256": "544753f5e49c53580949b9f1fc341f0e434991303c93d5a428fbaafaacc2cd69"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-tinyfd-natives-windows/3.4.3/lwjgl-tinyfd-natives-windows-3.4.3.jar",
+      "sha256": "b2ad12b1492e60b1842cfa8dfd558d6d620be69a1ccb038cec3c96db0f338895"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-tinyfd/3.4.3/lwjgl-tinyfd-3.4.3.jar",
+      "sha256": "c05382c17c2e107eecd2b11f65d84b7cd7061ed89f33226d7223db66785f3ced"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-zstd-natives-windows/3.4.3/lwjgl-zstd-natives-windows-3.4.3.jar",
+      "sha256": "6e9f212638f044e589a13d26fbe4c14bab3719767670a124cdaa0b69cd004596"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl-zstd/3.4.3/lwjgl-zstd-3.4.3.jar",
+      "sha256": "2a1f9e86761a6c493dfd205ae2c603ca1bd0376e35c1da1c75a9c2aedb27641b"
+    },
+    {
+      "path": "libraries/org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3.jar",
+      "sha256": "46eeca5471833c3cf5da3c1da015b41e3bb3eb16dd3da03f366886da10096751"
+    },
+    {
+      "path": "libraries/com/mojang/netty/1.8.8/netty-1.8.8.jar",
+      "sha256": "cae3de169e7695ef30079349c5ea81790bd10c04c4037196fd4fdc07b6d43934"
+    },
+    {
+      "path": "libraries/com/mojang/realms/1.3.5/realms-1.3.5.jar",
+      "sha256": "a8ced4924d0e285ab287d94889e9920f855b9e13ef42e1c7468377b3c13bdb2b"
+    },
+    {
+      "path": "libraries/org/apache/httpcomponents/httpclient/4.3.3/httpclient-4.3.3.jar",
+      "sha256": "9844cc9b5440d65a88d28bcba9d771374d2dfdab898848cda164611091633013"
+    },
+    {
+      "path": "libraries/commons-logging/commons-logging/1.1.3/commons-logging-1.1.3.jar",
+      "sha256": "70903f6fc82e9908c8da9f20443f61d90f0870a312642991fe8462a0b9391784"
+    },
+    {
+      "path": "libraries/org/apache/httpcomponents/httpcore/4.3.2/httpcore-4.3.2.jar",
+      "sha256": "abd02320e2356f89d054dae4cf02306bef20a9cf7865b3ac94ec7552b4f1528b"
+    },
+    {
+      "path": "libraries/java3d/vecmath/1.3.1/vecmath-1.3.1.jar",
+      "sha256": "dbaa088690a23a954eff669a99d2452a24dd9f10d866725ff5d29ff4740a897e"
+    },
+    {
+      "path": "libraries/net/sf/trove4j/trove4j/3.0.3/trove4j-3.0.3.jar",
+      "sha256": "3c8616203d61a12a7e3487e8b34f3c198c2b5ba9e90da0c7ea32d99cd4958012"
+    },
+    {
+      "path": "libraries/com/ibm/icu/icu4j-core-mojang/51.2/icu4j-core-mojang-51.2.jar",
+      "sha256": "147592c5eb8e11fc8394125954f877acf25918bae13aa210c2825aefc3030ed8"
+    },
+    {
+      "path": "libraries/net/sf/jopt-simple/jopt-simple/4.5/jopt-simple-4.5.jar",
+      "sha256": "64335a48be6b142a7d0c13ec5c82a707857aa58c0234e6eda3eaca0e96eea51b"
+    },
+    {
+      "path": "libraries/com/paulscode/codecjorbis/20101023/codecjorbis-20101023.jar",
+      "sha256": "6c4b4e50e608763564afa1bde2d25ece9dd715e7c9129540faa1faded4896506"
+    },
+    {
+      "path": "libraries/com/paulscode/codecwav/20101023/codecwav-20101023.jar",
+      "sha256": "bb7d17b340afe6abdfbfdaa03683bce4aef39a64887dbab0636eaff3cf2d59ba"
+    },
+    {
+      "path": "libraries/com/paulscode/libraryjavasound/20101123/libraryjavasound-20101123.jar",
+      "sha256": "333bbefeff5eb1722dc9b8d2e26c38bc69c1efa07d0ca870480f29d8858aa336"
+    },
+    {
+      "path": "libraries/com/paulscode/librarylwjglopenal/20100824/librarylwjglopenal-20100824.jar",
+      "sha256": "107d11509f6af59b8c2ba23df828bc5d3c4e067b58f3d858c7deb90ca5308f84"
+    },
+    {
+      "path": "libraries/com/paulscode/soundsystem/20120107/soundsystem-20120107.jar",
+      "sha256": "2882d64550240dd0c026724da664d9f97ef205c91d6a85273d10790d88608f34"
+    },
+    {
+      "path": "libraries/io/netty/netty-all/4.0.10.Final/netty-all-4.0.10.Final.jar",
+      "sha256": "96eaa32232b5a5b0f9afc121a0e1b2416e3dca50657b31e5431c0a04ae650552"
+    },
+    {
+      "path": "libraries/com/google/guava/guava/17.0/guava-17.0.jar",
+      "sha256": "8c36a80ea613d0b6b8040a17cf837c5bbe3677bc1b06a058a6c174fdb787ebbc"
+    },
+    {
+      "path": "libraries/commons-codec/commons-codec/1.9/commons-codec-1.9.jar",
+      "sha256": "ad19d2601c3abf0b946b5c3a4113e226a8c1e3305e395b90013b78dd94a723ce"
+    },
+    {
+      "path": "libraries/com/google/code/gson/gson/2.10.1/gson-2.10.1.jar",
+      "sha256": "4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593"
+    },
+    {
+      "path": "libraries/com/mojang/authlib/1.5.21/authlib-1.5.21.jar",
+      "sha256": "ce7a9c86ebebf30b89929026f4a0a3c58ce0f4d47937d6dc086ae4fd0c77544a"
+    },
+    {
+      "path": "libraries/org/apache/logging/log4j/log4j-api/2.0-beta9-fixed/log4j-api-2.0-beta9-fixed.jar",
+      "sha256": "6370787096a14772972457e929aa07ed1b2e0ee83240396ce5165f5feeef377c"
+    },
+    {
+      "path": "libraries/org/apache/logging/log4j/log4j-core/2.0-beta9-fixed/log4j-core-2.0-beta9-fixed.jar",
+      "sha256": "d08db205b0f5712cf3ae79766672e2daf7a9cf13304ea4ccb9fe7f23c92a200b"
+    },
+    {
+      "path": "libraries/tv/twitch/twitch/5.16/twitch-5.16.jar",
+      "sha256": "f921abc9c792f594f7fc6fc06b4a7ea330b646ea5ed3785e3589f90b16b2aad1"
+    },
+    {
+      "path": "libraries/tv/twitch/twitch-platform/5.16/twitch-platform-5.16-natives-windows-64.jar",
+      "sha256": "e4857d9ede9e94a75642cfbd4f9ca45981c76de49842716bea7e4081c2ba3245",
+      "extract": true
+    },
+    {
+      "path": "libraries/tv/twitch/twitch-external-platform/4.5/twitch-external-platform-4.5-natives-windows-64.jar",
+      "sha256": "6428eb438f53afc563d58c7f2a563ca9fcaae80db3520af744de5e5db1c9df6a",
+      "extract": true
+    },
+    {
+      "path": "libraries/net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-windows.jar",
+      "sha256": "24afbd5e1fab17da57d16a4d3f19d53f36155ef46a9976484201a4bb9722287f",
+      "extract": true
+    },
+    {
+      "path": "libraries/net/java/jinput/jinput/2.0.5/jinput-2.0.5.jar",
+      "sha256": "79b5a4f5829e1a49a415711f7fb8eb5b9ad22defa72929fda2da96ec30d3f018"
+    },
+    {
+      "path": "libraries/net/java/jutils/jutils/1.0.0/jutils-1.0.0.jar",
+      "sha256": "c3334ff39cf0ab3b54925619101054c90098b7c733b1e7834c7b75e4c41e84a5"
+    },
+    {
+      "path": "libraries/lwjgl3ify-3.1.0-forgePatches.jar",
+      "sha256": "d23da7c37b2787b7b5581d40eac04df86550a053b1a850f42107115f59d75699",
+      "pack": true
+    },
+    {
+      "path": "libraries/net/minecraftforge/forge/1.7.10-10.13.4.1614-1.7.10/forge-1.7.10-10.13.4.1614-1.7.10-universal.jar",
+      "sha256": "00d1ca02192c7efb87da95552ebf247021f1e1d642f86d0a03076314def11529"
+    },
+    {
+      "path": "libraries/com/typesafe/akka/akka-actor_2.11/2.3.3/akka-actor_2.11-2.3.3.jar",
+      "sha256": "4ccbc821a417f0174c9734fc721f078177cacef94ded09c3775ebf40c6a7bdfd"
+    },
+    {
+      "path": "libraries/com/typesafe/config/1.2.1/config-1.2.1.jar",
+      "sha256": "c160fbd78f51a0c2375a794e435ce2112524a6871f64d0331895e9e26ee8b9ee"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-actors-migration_2.11/1.1.0/scala-actors-migration_2.11-1.1.0.jar",
+      "sha256": "b89d0beb76df20c7b2c2bee59ba53b802cc48566bc3e89ac96ce6361c5c2ee38"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-compiler/2.11.1/scala-compiler-2.11.1.jar",
+      "sha256": "3aa616f5c56d2052fc5e3231f3e8cf1736f876caff0142a66096fc5b4dc87ae5"
+    },
+    {
+      "path": "libraries/org/scala-lang/plugins/scala-continuations-library_2.11/1.0.2/scala-continuations-library_2.11-1.0.2.jar",
+      "sha256": "8dd0a4941f4564117cc991734ca36aa53dff6bb0be329f39eab46d8819f60d1a"
+    },
+    {
+      "path": "libraries/org/scala-lang/plugins/scala-continuations-plugin_2.11.1/1.0.2/scala-continuations-plugin_2.11.1-1.0.2.jar",
+      "sha256": "79329971a31ede7b6823f21a6ab765506b4093d9276debdc9dbe17b996884f2b"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-library/2.11.1/scala-library-2.11.1.jar",
+      "sha256": "088bcb80f71b6e6a2a31d2fe7288c1fd64f19663ce281b924cdfab3fb105f4f3"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-parser-combinators_2.11/1.0.1/scala-parser-combinators_2.11-1.0.1.jar",
+      "sha256": "19495ce701fd9ba3c499c137e3ad5364acee8f87a01ef99e912f995a23fd4cb1"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-reflect/2.11.1/scala-reflect-2.11.1.jar",
+      "sha256": "41938d1e89670979dd783102777a8b879999f4fb00a5b811b51c105b02a9d4f8"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-swing_2.11/1.0.1/scala-swing_2.11-1.0.1.jar",
+      "sha256": "4a7c757d4d87dd37382bd777ad611b5875748aef148277cf25bb39eebb496d07"
+    },
+    {
+      "path": "libraries/org/scala-lang/scala-xml_2.11/1.0.2/scala-xml_2.11-1.0.2.jar",
+      "sha256": "6c3338a4062c13dc2ce61630d9854d361a81656a4050e5080302f500dd4a8832"
+    },
+    {
+      "path": "libraries/lzma/lzma/0.0.1/lzma-0.0.1.jar",
+      "sha256": "0c3085cb93c3ef95d731c274b6f2dd195aa0405fe9328d69cab7f5e899d5e124"
+    },
+    {
+      "path": "libraries/com/mojang/minecraft/1.7.10/minecraft-1.7.10-client.jar",
+      "sha256": "a4fc2284657544e0f4bcc964f927c2fda3e3a205178ed1d5d58883aaf9780cce"
+    }
+  ],
+  "gtnhJvmSha256": "088b458dc7d48b96115ed6a450645db15f2d89b244678d4148b29ebddce11f3a",
+  "linuxNatives": {
+    "libraries/net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-windows.jar": {
+      "path": "libraries/net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-linux.jar",
+      "sha256": "1ab4d194277816b6105253d224c8c69f1b6d720690efe7c85f3ce884f0ea273d",
+      "url": "https://libraries.minecraft.net/net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-linux.jar",
+      "extract": true
+    },
+    "libraries/org/lwjgl/lwjgl/lwjgl-platform/2.9.4-nightly-20150209/lwjgl-platform-2.9.4-nightly-20150209-natives-windows.jar": {
+      "path": "libraries/org/lwjgl/lwjgl/lwjgl-platform/2.9.4-nightly-20150209/lwjgl-platform-2.9.4-nightly-20150209-natives-linux.jar",
+      "sha256": "d312147c3999b868fd649887f45203a4195bc10fc563cee4c4f8d22761421f94",
+      "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl/lwjgl-platform/2.9.4-nightly-20150209/lwjgl-platform-2.9.4-nightly-20150209-natives-linux.jar",
+      "extract": true
+    },
+    "libraries/tv/twitch/twitch-platform/5.16/twitch-platform-5.16-natives-windows-64.jar": null,
+    "libraries/tv/twitch/twitch-external-platform/4.5/twitch-external-platform-4.5-natives-windows-64.jar": null,
+    "libraries/org/lwjgl/lwjgl-freetype-natives-windows/3.4.3/lwjgl-freetype-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-freetype-natives-linux/3.4.3/lwjgl-freetype-natives-linux-3.4.3.jar",
+      "sha256": "cbc702aa1d9c8fece6fe46a4e606c7c164eb7f0f7ca79f668dd95544db53fb2c",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-freetype/3.4.3/lwjgl-freetype-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-jemalloc-natives-windows/3.4.3/lwjgl-jemalloc-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-jemalloc-natives-linux/3.4.3/lwjgl-jemalloc-natives-linux-3.4.3.jar",
+      "sha256": "1c7fc271f132e3d606d3044b2520fcb663481e55e5783c6ef4272e3bae73a7d9",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-jemalloc/3.4.3/lwjgl-jemalloc-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-natives-windows/3.4.3/lwjgl-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-natives-linux/3.4.3/lwjgl-natives-linux-3.4.3.jar",
+      "sha256": "d719e545a6db4ea87eb64d55630ba628755572bb5b56d51a1548347b5354cadb",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-nuklear-natives-windows/3.4.3/lwjgl-nuklear-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-nuklear-natives-linux/3.4.3/lwjgl-nuklear-natives-linux-3.4.3.jar",
+      "sha256": "3cd8c661387a84fa534343a422cbcdc5dff3aec4ee71d7fa797447733fb71132",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-nuklear/3.4.3/lwjgl-nuklear-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-openal-natives-windows/3.4.3/lwjgl-openal-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-openal-natives-linux/3.4.3/lwjgl-openal-natives-linux-3.4.3.jar",
+      "sha256": "433cbf19b16b177dd12897ef24c37117d9ffff48736b6c81616efc72ad4691f9",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-openal/3.4.3/lwjgl-openal-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-opengl-natives-windows/3.4.3/lwjgl-opengl-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-opengl-natives-linux/3.4.3/lwjgl-opengl-natives-linux-3.4.3.jar",
+      "sha256": "4056e81c1174201f63e980f76b9955746c0f13d712e4d30ee02c38ae6bccd4ce",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-opengl/3.4.3/lwjgl-opengl-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-sdl-natives-windows/3.4.3/lwjgl-sdl-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-sdl-natives-linux/3.4.3/lwjgl-sdl-natives-linux-3.4.3.jar",
+      "sha256": "e1880683a4af33299e9a1b8d7ec1799bed8fb709064ea08dcc2a15cd1101c0b3",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-sdl/3.4.3/lwjgl-sdl-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-shaderc-natives-windows/3.4.3/lwjgl-shaderc-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-shaderc-natives-linux/3.4.3/lwjgl-shaderc-natives-linux-3.4.3.jar",
+      "sha256": "0dced6d3362cbcd68d8ac9a07f2ce045c604a9abce371e1f66c77cfb837f7fd7",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-shaderc/3.4.3/lwjgl-shaderc-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-spng-natives-windows/3.4.3/lwjgl-spng-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-spng-natives-linux/3.4.3/lwjgl-spng-natives-linux-3.4.3.jar",
+      "sha256": "adb3b6a8aff15f6c5cce99c39c90e838ed0c52f952217066c452aaa7e8b36cb3",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-spng/3.4.3/lwjgl-spng-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-spvc-natives-windows/3.4.3/lwjgl-spvc-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-spvc-natives-linux/3.4.3/lwjgl-spvc-natives-linux-3.4.3.jar",
+      "sha256": "8898165a90911bfd6be0aa1168449d9092f1747f6b7a16c2270d8265981725b3",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-spvc/3.4.3/lwjgl-spvc-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-stb-natives-windows/3.4.3/lwjgl-stb-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-stb-natives-linux/3.4.3/lwjgl-stb-natives-linux-3.4.3.jar",
+      "sha256": "5c66a2f11b18062b62ef9c6433f753720f7bdad44b18ab4078a0a6404a64a720",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-stb/3.4.3/lwjgl-stb-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-tinyfd-natives-windows/3.4.3/lwjgl-tinyfd-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-tinyfd-natives-linux/3.4.3/lwjgl-tinyfd-natives-linux-3.4.3.jar",
+      "sha256": "69f5798f990c3bd66e70191d3bb1a277bf8a20213e8fb0167783cda41c7b8ecf",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-tinyfd/3.4.3/lwjgl-tinyfd-3.4.3-natives-linux.jar"
+    },
+    "libraries/org/lwjgl/lwjgl-zstd-natives-windows/3.4.3/lwjgl-zstd-natives-windows-3.4.3.jar": {
+      "path": "libraries/org/lwjgl/lwjgl-zstd-natives-linux/3.4.3/lwjgl-zstd-natives-linux-3.4.3.jar",
+      "sha256": "085d0b0ef6c4f716e4908b84ee95e3fe2d8ca1d996848f58e640a52e19c84e7e",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-zstd/3.4.3/lwjgl-zstd-3.4.3-natives-linux.jar"
+    }
+  }
+}

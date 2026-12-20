@@ -1,0 +1,14 @@
+{
+  "protocol":"1.0", "runId":"viewer", "requestId":"visual", "worldSession":"qa-session-01",
+  "requires":["client.view","client.frames","client.capture"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "limits":{"ticks":1200,"seconds":90,"maxBlocks":8,"maxChunks":1},
+  "steps":[
+    {"id":"online","op":"client.pose"},
+    {"id":"support","op":"world.set","at":[297,95,300],"block":"minecraft:stone","load":true},
+    {"id":"camera","op":"client.view","at":[297,96,300],"yaw":166,"pitch":16},
+    {"id":"settle","op":"wait.ticks","ticks":40},
+    {"id":"timing","op":"client.frames","frames":120},
+    {"id":"still","op":"client.capture"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "protocol":"1.0", "runId":"gtview", "requestId":"unowned", "worldSession":"qa-session-01",
+  "requires":["world.load","gtclient.inspect"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "limits":{"ticks":200,"seconds":30,"maxBlocks":8,"maxChunks":1},
+  "steps":[
+    {"id":"load","op":"world.load","at":[100,120,100]},
+    {"id":"probe","op":"gtclient.inspect","at":[100,120,100]}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "protocol":"1.0", "runId":"blueprint-small", "requestId":"shortage", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":8,"maxChunks":1},
+  "requires":["blueprint.build"],
+  "steps":[
+    {"id":"build","op":"blueprint.build","at":[768,80,768],"supply":[1],
+     "plan":{"size":[2,1,1],"palette":[{"block":"minecraft:stone","meta":0}],"runs":[[0,0,0,2,0]]}}
+  ]
+}

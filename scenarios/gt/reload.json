@@ -1,0 +1,29 @@
+{
+  "protocol":"1.0",
+  "runId":"gt-smoke",
+  "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":400,"seconds":60,"maxBlocks":128,"maxChunks":1},
+  "requestId":"reload",
+  "requires":["world.load","wait.ticks","gt.read","assert.equal"],
+  "steps":[
+    {"id":"load","op":"world.load","at":[100,120,100]},
+    {"id":"startup","op":"wait.ticks","ticks":30},
+    {"id":"furnace","op":"gt.read","at":[100,120,100]},
+    {"id":"bus","op":"gt.read","at":[104,120,100]},
+    {"id":"tank","op":"gt.read","at":[100,120,104]},
+    {"id":"power","op":"gt.read","at":[104,120,104]},
+    {"id":"furnaceNamed","op":"assert.equal","field":"furnace.name","expected":"basicmachine.e_furnace.tier.01"},
+    {"id":"busNamed","op":"assert.equal","field":"bus.name","expected":"hatch.input_bus.tier.01"},
+    {"id":"tankNamed","op":"assert.equal","field":"tank.name","expected":"hatch.input.tier.01"},
+    {"id":"powerNamed","op":"assert.equal","field":"power.name","expected":"hatch.energy.tier.04"},
+    {"id":"furnaceEmpty","op":"assert.equal","field":"furnace.energy.stored","expected":0},
+    {"id":"furnaceCapacity","op":"assert.equal","field":"furnace.energy.capacity","expected":2048},
+    {"id":"furnaceIdle","op":"assert.equal","field":"furnace.progress.active","expected":false},
+    {"id":"busSize","op":"assert.equal","field":"bus.inventory.size","expected":5},
+    {"id":"tankSize","op":"assert.equal","field":"tank.fluids.tanks.0.capacity","expected":16000},
+    {"id":"tankEmpty","op":"assert.equal","field":"tank.fluids.tanks.0.empty","expected":true},
+    {"id":"energyCapacity","op":"assert.equal","field":"power.energy.capacity","expected":16896},
+    {"id":"energyInput","op":"assert.equal","field":"power.energy.inputVoltage","expected":2048}
+  ]
+}

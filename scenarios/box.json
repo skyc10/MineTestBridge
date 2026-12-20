@@ -1,0 +1,12 @@
+{
+  "protocol":"1.0", "runId":"box-001", "requestId":"transfer-001", "worldSession":"qa-session-01",
+  "requires":["fixture.box","player.transfer","inventory.read"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":400,"seconds":45,"maxBlocks":16,"maxChunks":1},
+  "steps":[
+    {"id":"prepare","op":"fixture.box","at":[8,80,8],"item":"minecraft:stone","count":1},
+    {"id":"move","op":"player.transfer","from":"alice","to":"prepare.box","item":"minecraft:stone","count":1},
+    {"id":"read","op":"inventory.read","targets":["alice","prepare.box"],"item":"minecraft:stone"},
+    {"id":"check","op":"assert.equal","field":"read.counts","expected":[0,1]}
+  ]
+}

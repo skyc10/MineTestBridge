@@ -1,0 +1,16 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"teams-after", "worldSession":"qa-session-01",
+  "requires":["player.state","assert.equal"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "actors":[{"id":"bob","kind":"server_actor"}],
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "steps":[
+    {"id":"one","op":"player.state"},
+    {"id":"two","op":"player.state","actor":"bob"},
+    {"id":"declared","op":"assert.equal","field":"one.lifecycle","expected":"declared"},
+    {"id":"disconnected","op":"assert.equal","field":"one.connected","expected":false},
+    {"id":"noBag","op":"assert.equal","field":"two.inventoryAvailable","expected":false},
+    {"id":"primary","op":"assert.equal","field":"one.scoreboard.teamed","expected":false},
+    {"id":"secondary","op":"assert.equal","field":"two.scoreboard.teamed","expected":false}
+  ]
+}

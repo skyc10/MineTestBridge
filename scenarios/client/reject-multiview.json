@@ -1,0 +1,11 @@
+{
+  "protocol":"1.0", "runId":"pair", "requestId":"reject-multiview", "worldSession":"qa-session-01",
+  "requires":["client.parallel","client.frames","client.capture"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "actors":[{"id":"viewer2","kind":"real_client"}],
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":1,"maxChunks":1},
+  "steps":[
+    {"id":"sample","op":"client.parallel","peer":"viewer2","frames":20},
+    {"id":"privateOnly","op":"client.capture"}
+  ]
+}

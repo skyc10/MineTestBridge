@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools==81.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minetestbridge"
+version = "0.1.0"
+description = "Local isolated Minecraft test client for MineTestBridge"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+mtb = "mtb.__main__:main"
+
+[tool.setuptools]
+packages = ["mtb"]

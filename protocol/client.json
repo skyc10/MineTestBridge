@@ -1,0 +1,13 @@
+{
+  "client.pose":     {"mode":"observe","required":{},"optional":{}},
+  "client.gui":      {"mode":"observe","required":{},"optional":{"offset":"nat","limit":"positive"}},
+  "client.frames":   {"mode":"observe","required":{"frames":"positive"},"optional":{}},
+  "client.parallel": {"mode":"observe","required":{"peer":"id","frames":"positive"},"optional":{}},
+  "client.parallelChest":{"mode":"interact","required":{"peer":"id","at":"pos"},"optional":{"race":"bool"}},
+  "client.view":     {"mode":"fixture","required":{"at":"pos","yaw":"int","pitch":"int"},"optional":{}},
+  "client.capture":  {"mode":"observe","required":{},"optional":{"gui":"bool","thirdPerson":"nat","fov":"int"}},
+  "client.emptyHand":{"mode":"interact","required":{},"optional":{}},
+  "client.open":     {"mode":"interact","required":{"at":"pos"},"optional":{}},
+  "client.transfer": {"mode":"interact","required":{"at":"pos","slot":"nat","item":"key","count":"positive"},"optional":{"meta":"nat"}},
+  "client.close":    {"mode":"interact","required":{"at":"pos"},"optional":{}}
+}

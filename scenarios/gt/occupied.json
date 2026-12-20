@@ -1,0 +1,12 @@
+{
+  "protocol":"1.0",
+  "runId":"gt-smoke",
+  "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":400,"seconds":60,"maxBlocks":128,"maxChunks":1},
+  "requestId":"occupied",
+  "requires":["gt.fixture"],
+  "steps":[
+    {"id":"deny","op":"gt.fixture","at":[104,120,104],"machine":"electric_furnace_lv"}
+  ]
+}

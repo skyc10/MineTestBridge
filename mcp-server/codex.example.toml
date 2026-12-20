@@ -1,0 +1,7 @@
+# Adapt both local paths to the installed venv and the dedicated test instance.
+# The path under --root is the exchange directory, never the world save.
+[mcp_servers.mtb]
+command = 'D:\MTB\.venv\Scripts\mtb-mcp.exe'
+args = ["--root", 'D:\MTB\runtime\forge\mtb']
+startup_timeout_sec = 20
+tool_timeout_sec = 90
