@@ -1,0 +1,6 @@
+{
+  "source": "actors-box-reload-v1",
+  "checks": {
+    "read.cells.0.block": "minecraft:chest"
+  }
+}

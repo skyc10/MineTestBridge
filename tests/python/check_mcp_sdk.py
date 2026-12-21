@@ -14,7 +14,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from mtb_test_support import (
-    BOX, TASK, FRAME, complete, echo_observation, environment, frame_evidence, pixel_sample,
+    BOX, TASK, FRAME, OBSERVATION, complete, echo_observation, environment, frame_evidence,
+    observation_fixture, pixel_sample,
     reproduction_fixture, setup_queue,
 )
 from mtb import loads
@@ -53,6 +54,18 @@ async def verify(root: Path, installed_python: str | None):
             check(status["ready"], "status")
             plan = await tool("mtb_explore", namespace="minecraft", at=[8, 80, 8])
             check(plan["observationOnly"] and not (root / "requests").exists(), "no exploration writes")
+            observation_fixture(root)
+            follow = await tool("mtb_explore", sourceTask=OBSERVATION, follow=["tile:point:1", "next:blocks"])
+            check(follow["source"]["verdict"] == "OBSERVED" and follow["observationOnly"]
+                  and [s["op"] for s in follow["scenario"]["steps"]] == ["observe.tile", "discover"],
+                  "verified observation follow-up")
+            regression = await tool("mtb_explore", sourceTask=OBSERVATION, archived=True,
+                                    expectations={"source": "fixture-v2", "checks": {"point.cells.1.meta": 3}})
+            check(regression["expectations"]["origin"] == "external"
+                  and regression["scenario"]["steps"][-1]["expected"] == 3, "external test oracle")
+            rejected = await tool("mtb_explore", sourceTask=OBSERVATION, follow=["world.set"], failure=True)
+            check(rejected["error"]["code"] == "INVALID_REFERENCE" and not (root / "inbox").exists(),
+                  "follow-up scope and no automatic submission")
             request = loads(BOX.read_bytes())
             receipt = await tool("mtb_run", scenario=request)
             check(not receipt["duplicate"] and receipt["taskId"] == TASK, "submit")

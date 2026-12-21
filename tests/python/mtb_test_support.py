@@ -24,6 +24,7 @@ from mtb.protocol import MAX_LIMITS, digest
 BOX = REPO / "scenarios/box.json"
 TASK = "box-001.transfer-001"
 FRAME = "screens.capture"
+OBSERVATION = "offline.observation"
 
 
 def sample_status(**fields):
@@ -130,6 +131,47 @@ def reproduction_fixture(root: Path, *, task="offline.failure", change=None, sum
               "reproSha256": digest(raw), **(summary_extra or {})}
     directory = complete(root, task, **fields)
     (directory / "repro.json").write_bytes(raw)
+    return directory
+
+
+def observation_fixture(root: Path, *, steps=None, results=None, status=None):
+    """Synthetic RunLog/Engine evidence only. The reader may have writes enabled."""
+    env = {**(status or sample_status()), "mode": "real_ticks", "side": "dedicated_server"}
+    steps = steps or [
+        {"id": "blocks", "op": "discover", "kind": "blocks", "namespace": "minecraft", "limit": 1},
+        {"id": "point", "op": "world.scan", "at": [15, 80, 8], "size": [2, 1, 1]},
+    ]
+    results = results or {
+        "blocks": {"source": "server_registry", "kind": "blocks", "namespace": "minecraft",
+                   "items": [{"key": "minecraft:stone"}], "offset": 0, "limit": 1, "total": 2, "nextOffset": 1},
+        "point": {"source": "server_world", "origin": [15, 80, 8], "size": [2, 1, 1], "volume": 2,
+                  "order": "YZX", "unloaded": 1, "complete": False, "firstDifference": None,
+                  "cells": [{"xyz": [15, 80, 8], "loaded": False, "kind": "unloaded"},
+                            {"xyz": [16, 80, 8], "loaded": True, "tile": True, "block": "minecraft:chest",
+                             "meta": 2, "arbitrary": "never include this game string"}]},
+    }
+    request = loads(BOX.read_bytes())
+    request.update(runId="offline", requestId="observation", requires=[], steps=steps,
+                   worldSession=env["worldSession"], limits=MAX_LIMITS.copy())
+    (root / "requests").mkdir(exist_ok=True)
+    raw = canonical(request)
+    (root / "requests" / (OBSERVATION + ".json")).write_bytes(raw)
+    directory = complete(root, OBSERVATION, evidence=["scenario.json", "events.jsonl", "environment.json"],
+                         results=results, completed=len(results), mode="real_ticks", actor="alice",
+                         actorKind="server_actor")
+    (directory / "environment.json").write_bytes(canonical(env))
+    base = {"runId": "offline", "requestId": "observation", "actor": "alice", "actorKind": "server_actor"}
+    records = [{**base, "type": "RECEIVED", "data": {"sha256": digest(raw)}}]
+    for step in steps:
+        info = {**base, "step": step["id"], "op": step["op"]}
+        records.extend([
+            {**info, "type": "INTENT", "data": {"mode": "observe", "at": step.get("at")}},
+            {**info, "type": "PROGRESS", "data": {"processed": 1}},
+            {**info, "type": "CONFIRMED", "data": results[step["id"]]},
+        ])
+    records.append({**base, "type": "FINISHED", "data": {"verdict": "OBSERVED", "firstDifference": None}})
+    (directory / "events.jsonl").write_bytes(
+        b"".join(canonical({**row, "seq": i, "tick": i}) + b"\n" for i, row in enumerate(records, 1)))
     return directory
 
 

@@ -29,10 +29,22 @@ def _tool(name, description, properties, required=(), *, mutates=False):
 TOOLS = [
     _tool("mtb_status", "Read the current instance, capabilities, actor policy, budgets and worldSession. "
           "Check ready before submitting a scenario.", {}),
-    _tool("mtb_explore", "Generate a bounded observation-only scenario, action descriptions and missing "
-          "capabilities. Does not submit or infer expectations. Review scenario before mtb_run.", {
+    _tool("mtb_explore", "Plan reads without submission. Optionally inspect a verified, read-only OBSERVED "
+          "sourceTask and select follow-up choices. Only independent external expectations add assertions. "
+          "Review scenario before mtb_run. Never use observation values as the test oracle.", {
               "namespace": {"type": "string", "pattern": r"^[A-Za-z0-9_.-]{1,128}$"},
               "offset": OFFSET, "limit": {"type": "integer", "minimum": 1, "maximum": 100}, "at": POS,
+              "sourceTask": {**TASK, "description": "Completed observation task. Do not combine with namespace."},
+              "archived": {"type": "boolean", "description": "Plan for the recorded environment, even offline."},
+              "follow": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 32,
+                         "uniqueItems": True, "description": "Keys from choices for the same source, at and page."},
+              "expectations": {"type": "object", "required": ["source", "checks"], "additionalProperties": False,
+                               "properties": {
+                                   "source": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
+                                              "description": "Independent specification or fixture identifier."},
+                                   "checks": {"type": "object", "minProperties": 1, "maxProperties": 16,
+                                              "description": "Observed step.field paths mapped to externally "
+                                                             "specified JSON values. Never infer these."}}},
           }),
     _tool("mtb_discover", "Page live registry or machine metadata. A successful read is OBSERVED. "
           "The page is in results.read.", {
@@ -146,7 +158,9 @@ def call(bridge: Bridge, name: str, args: dict) -> dict | Capture:
         return bridge.status()
     if name == "mtb_explore":
         return bridge.plan_observation(args.get("namespace"), args.get("at"),
-                                       offset=args.get("offset", 0), limit=args.get("limit", 20))
+                                       offset=args.get("offset", 0), limit=args.get("limit", 20),
+                                       source_task=args.get("sourceTask"), follow=args.get("follow"),
+                                       expectations=args.get("expectations"), archived=args.get("archived", False))
     if name == "mtb_discover":
         return _compact(bridge.discover(args["kind"], args.get("namespace"), args.get("offset", 0),
                                         args.get("limit", 20), args.get("timeoutSeconds", 10)))

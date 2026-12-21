@@ -12,6 +12,8 @@ from typing import Iterator
 
 from .capture import Capture, read_capture
 from .explore import candidates, check_page, read_actor
+from .followup import followup
+from .observation import verify_observation
 from .protocol import (
     DEFAULT_LIMITS, PROTOCOL, BridgeError, canonical, check_task_id, digest, integer,
     loads, position, valid_id, validate,
@@ -277,9 +279,24 @@ class Bridge:
         return self._observe({"id": "read", "op": "world.scan", "at": at, "size": size},
                              timeout, blocks=math.prod(size), chunks=chunks)
 
-    def plan_observation(self, namespace: str | None = None, at: list[int] | None = None,
-                         *, offset: int = 0, limit: int = 20) -> dict:
-        """Return a reviewable, bounded read-only scene. No queue writes or inferred assertions."""
+    @_io
+    def plan_observation(self, namespace: str | None = None, at: list[int] | None = None, *,
+                         offset: int = 0, limit: int = 20, source_task: str | None = None,
+                         follow: list[str] | None = None, expectations: dict | None = None,
+                         archived: bool = False) -> dict:
+        """Plan initial reads or a bounded follow-up. Never submit or infer expected values."""
+        if type(archived) is not bool:
+            raise BridgeError("INVALID_ARGUMENT", "archived must be a boolean")
+        if source_task is not None:
+            if namespace is not None:
+                raise BridgeError("INVALID_ARGUMENT", "source tasks retain their own registry filters")
+            summary = self.report(source_task)
+            scene = self._recording(source_task, summary)
+            env = verify_observation(self._store, summary, scene)
+            return followup(env if archived else self._active(), summary, scene, archived=archived,
+                            at=at, offset=offset, limit=limit, follow=follow, expectations=expectations)
+        if follow is not None or expectations is not None or archived:
+            raise BridgeError("INVALID_ARGUMENT", "follow, expectations and archived require source_task")
         info = self._active()
         steps, plan = candidates(info, namespace, at, offset, limit)
         if not steps:

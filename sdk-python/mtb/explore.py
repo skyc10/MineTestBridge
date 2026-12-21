@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from copy import deepcopy
 
 from .protocol import BridgeError, _actions, integer, position, valid_id
 
@@ -29,10 +30,7 @@ def read_actor(status: dict) -> str:
     return min(choices, key=lambda a: (bool(a.get("write")), a["id"] != "alice", a["id"]))["id"]
 
 
-def candidates(status: dict, namespace, at, offset, limit):
-    check_page(namespace, offset, limit)
-    if at is not None and not position(at):
-        raise BridgeError("INVALID_ARGUMENT", "expected integer XYZ origin")
+def catalog_page(status: dict, offset, limit):
     names = status.get("capabilities")
     if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
         raise BridgeError("INVALID_STATUS", "invalid capabilities")
@@ -42,12 +40,31 @@ def candidates(status: dict, namespace, at, offset, limit):
         raise BridgeError("INVALID_STATUS", "invalid machine field descriptions")
     field_names = sorted(name for name in set(names) if ":" in name)
     available = sorted(set(names) - set(field_names))
-    operations = [{"op": name, **catalog[name]} for name in available[offset:offset + limit] if name in catalog]
+    operations = [{"op": name, **deepcopy(catalog[name])} for name in available[offset:offset + limit]
+                  if name in catalog]
     missing = [{"op": name, "code": "MISSING_CONTRACT"} for name in available if name not in catalog]
     missing.extend({"field": name, "code": "MISSING_DESCRIPTION"} for name in field_names
                    if not isinstance(fields.get(name), dict))
     descriptions = {name: fields[name] for name in field_names[offset:offset + limit]
                     if isinstance(fields.get(name), dict)}
+    next_page = offset + limit
+    return {
+        "observationOnly": True, "unavailable": missing, "operations": operations,
+        "operationsTotal": len(available), "nextOffset": next_page if next_page < len(available) else None,
+        "machineFields": descriptions, "machineFieldsTotal": len(field_names),
+        "machineFieldsNextOffset": next_page if next_page < len(field_names) else None,
+        "adapters": status.get("adapters", {}), "worldSession": status["worldSession"],
+    }
+
+
+def candidates(status: dict, namespace, at, offset, limit):
+    check_page(namespace, offset, limit)
+    if at is not None and not position(at):
+        raise BridgeError("INVALID_ARGUMENT", "expected integer XYZ origin")
+    plan = catalog_page(status, offset, limit)
+    available = set(status["capabilities"])
+    catalog = _actions()
+    missing = plan["unavailable"]
     steps = []
 
     def eligible(name):
@@ -85,11 +102,4 @@ def candidates(status: dict, namespace, at, offset, limit):
             steps.append(step)
     if at is not None and eligible("world.scan"):
         steps.append({"id": "point", "op": "world.scan", "at": list(at), "size": [1, 1, 1]})
-    next_page = offset + limit
-    return steps, {
-        "observationOnly": True, "unavailable": missing, "operations": operations,
-        "operationsTotal": len(available), "nextOffset": next_page if next_page < len(available) else None,
-        "machineFields": descriptions, "machineFieldsTotal": len(field_names),
-        "machineFieldsNextOffset": next_page if next_page < len(field_names) else None,
-        "adapters": status.get("adapters", {}), "worldSession": status["worldSession"],
-    }
+    return steps, plan

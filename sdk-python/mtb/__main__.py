@@ -54,11 +54,15 @@ def _parser():
     sub.add_argument("task", help="runId.requestId")
     sub.add_argument("step", help="completed client.capture step id")
     sub.add_argument("--out", required=True, type=Path, help="new .png file, never overwritten")
-    sub = commands.add_parser("explore", help="generate a read-only scene using live capabilities")
+    sub = commands.add_parser("explore", help="plan bounded reads without submitting a scenario")
     sub.add_argument("--at", type=int, nargs=3, metavar=("X", "Y", "Z"))
     sub.add_argument("--namespace")
     sub.add_argument("--offset", default=0, type=int)
     sub.add_argument("--limit", default=20, type=int)
+    sub.add_argument("--source-task", help="derive from a completed read-only OBSERVED task")
+    sub.add_argument("--archived", action="store_true", help="target the recorded environment without a heartbeat")
+    sub.add_argument("--follow", action="append", metavar="CHOICE", help="select a choice key, repeat as needed")
+    sub.add_argument("--expectations", metavar="JSON", help="external source and checks file, or - for stdin")
     sub.add_argument("--scene-only", action="store_true", help="emit only the executable scene")
     sub = commands.add_parser("snapshot")
     sub.add_argument("--at", type=int, nargs=3, required=True, metavar=("X", "Y", "Z"))
@@ -137,7 +141,9 @@ def _execute(args):
     if cmd == "discover":
         return bridge.discover(args.kind, args.namespace, args.offset, args.limit, args.timeout)
     if cmd == "explore":
-        plan = bridge.plan_observation(args.namespace, args.at, offset=args.offset, limit=args.limit)
+        plan = bridge.plan_observation(args.namespace, args.at, offset=args.offset, limit=args.limit,
+                                       source_task=args.source_task, follow=args.follow, archived=args.archived,
+                                       expectations=_load(args.expectations) if args.expectations is not None else None)
         if args.scene_only and not plan["scenario"]:
             raise BridgeError("UNSUPPORTED", "no eligible observations", unavailable=plan["unavailable"])
         return plan["scenario"] if args.scene_only else plan
