@@ -1,7 +1,34 @@
-# MineTestBridge
+# MineTestBridge · MTB 0.1.0
 
-通过本机文件队列让 Python 与 MCP 在隔离的 Minecraft 专服上执行受限测试场景。首发平台为 Forge 1.7.10 和 GTNH 2.9.3。
+在隔离的 Minecraft 专服中提交一个完整 JSON 场景，自动执行原生交互、等待条件、检查世界与库存并保存报告。Python SDK、CLI 和 MCP 共享协议 1.0。首发支持 Minecraft 1.7.10、Forge 10.13.4.1614 和 GTNH 2.9.3。本版为 **M4 联调候选**，合并后的成品还需按复测单做实机验收。
 
-[协议](protocol/README.md) · [里程碑](docs/ROADMAP.md) · [测试记录](DEVLOG.md) · [协作规范](AGENTS.md) · [许可证](LICENSE)
+| 要做的事 | 从这里开始 |
+| --- | --- |
+| 把全套验证交给 Gemini | [复测任务与回报模板](docs/tests/Gemini-复测任务.md) |
+| 给 BioTech 会话接入 | [BioTech 联调单](docs/BioTech联调.md) · [交付和已知限制](docs/DELIVERY-M4.md) |
+| 启动隔离实例 | [云端配置](docs/Cloud.md) · [安装与卸载](docs/DELIVERY-M4.md) |
+| 调用 SDK、CLI 或 Codex MCP | [接入方法](docs/SDK.md) · [API](docs/API.md) · [协议](protocol/README.md) · [一份完整场景](scenarios/acceptance.json) |
+| 构建与核对 | [构建、工具链与第三方许可](docs/Build.md) · [协作规范](AGENTS.md) |
+| 了解已测范围 | [历史实测](docs/tests/ct112-2026-12-21.md) · [开发记录](DEVLOG.md) · [路线](docs/ROADMAP.md) |
 
-本项目基于 [GNU Lesser General Public License v3.0](LICENSE)（配套 [GPL-3.0](COPYING)）开源。
+## 先试一个箱子
+
+普通逻辑回归不需要客户端。先按交付单在授权机器创建可写的全新平坦测试副本。下面在与专服同机的终端执行，`MTB_ROOT` 指向该副本的 `mtb/` 交换目录。若用发布包，可将两个 wheel 安装到独立 Python 3.11+ 环境。
+
+```sh
+python3 -m pip install --no-index --find-links wheels minetestbridge-mcp==0.1.0
+python3 -m mtb status
+python3 -m mtb run scenarios/actors/box-reload.json --fresh --wait 90
+```
+
+这个用例由服务端角色放箱、转移物品、卸载并重读。`--fresh` 每次分配新运行号，仅用于新实验。已有回执时用原 `taskId` 查询。检查 `FINISHED / PASS`、11 条断言、一次转移确认以及 `runs/<taskId>/report.md`。另外可用 MCP 先查 `mtb_status`，再将 `scenarios/acceptance.json` 绑定到当前会话交给 `mtb_run`，看库存和缺块坐标。无独立预期的探索只记录 `OBSERVED`。
+
+## 选择运行方式
+
+- **0 个客户端**　方块、NBT、库存、服务端角色、权限、原生蓝图、机器字段和 GT 观察。见 [角色](docs/Actors.md)、[蓝图](docs/Blueprint.md) 和 [GT](docs/GT.md)。
+- **1 个客户端**　真实回环登录、容器和槽位同步、GUI 及指定机位 PNG、帧时、Qz 正式投影与施工。见 [客户端](docs/Client.md)、[GT 电炉 UI](docs/GT-Client.md) 和 [Qz](docs/Qz.md)。
+- **2 个客户端**　两个独立游戏进程和身份，同时开箱、争抢一件物品、比较双端库存。多人在线拒绝截图。GTNH 有过同步不一致，须保留失败记录。
+
+写入默认关闭。仅使用独立 `MTB_Test` 回环专服和专用白名单，操作者需接受 [Minecraft EULA](https://aka.ms/MinecraftEULA)。云端运行时 SDK/MCP 与游戏在同机，控制端经已有授权通道取回结果。本项目不提供公开网络服务。禁止接入个人存档、真实生产服、凭据或未授权的外部任务。
+
+MTB 代码使用 [LGPL-3.0](LICENSE)，配套 [GPL-3.0](COPYING)。游戏、上游模组、私有卡片和原始证据分开管理。

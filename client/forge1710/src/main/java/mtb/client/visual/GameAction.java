@@ -25,7 +25,10 @@ final class GameAction implements ClientAction {
     private final ScreenReader screens;
     private int ticks;
     private boolean clicked;
+    private boolean slotCanTake;
+    private boolean clickReturnedStack;
     private int[] before;
+    private int[] immediateCounts;
     private int previousSlot;
     private int hotbar;
 
@@ -86,14 +89,19 @@ final class GameAction implements ClientAction {
         if (!clicked) {
             int slot = ChestCheck.source(p, step);
             before = ChestCheck.counts(p, step);
+            slotCanTake = c.getSlot(slot).canTakeStack(p);
             clicked = true;
-            mc.playerController.windowClick(c.windowId, slot, 0, 1, p);
+            clickReturnedStack = mc.playerController.windowClick(c.windowId, slot, 0, 1, p) != null;
+            immediateCounts = ChestCheck.counts(p, step);
             return null;
         }
         JsonObject data = new JsonObject();
         data.addProperty("windowId", c.windowId);
         data.addProperty("click", "shift_left");
+        data.addProperty("slotCanTake", slotCanTake);
+        data.addProperty("clickReturnedStack", clickReturnedStack);
         data.add("before", numbers(before[0], before[1]));
+        data.add("immediateCounts", numbers(immediateCounts[0], immediateCounts[1]));
         int[] counts = ChestCheck.counts(p, step);
         data.add("predictedCounts", numbers(counts[0], counts[1]));
         return data;
@@ -108,8 +116,10 @@ final class GameAction implements ClientAction {
         if (race && !clicked) {
             // A faster peer may already have taken the stone. Clicking the empty slot cannot mint another stack.
             before = counts;
+            slotCanTake = c.getSlot(0).canTakeStack(p);
             clicked = true;
-            mc.playerController.windowClick(c.windowId, 0, 0, 1, p);
+            clickReturnedStack = mc.playerController.windowClick(c.windowId, 0, 0, 1, p) != null;
+            immediateCounts = ChestCheck.sharedCounts(p, false);
             return null;
         }
         // Return the final *observed* counts even on a timeout. The server independently
@@ -124,7 +134,10 @@ final class GameAction implements ClientAction {
         if (race) {
             data.addProperty("click", "shift_left");
             data.addProperty("sourceAlreadyEmpty", before[1] == 0);
+            data.addProperty("slotCanTake", slotCanTake);
+            data.addProperty("clickReturnedStack", clickReturnedStack);
             data.add("before", numbers(before[0], before[1]));
+            data.add("immediateCounts", numbers(immediateCounts[0], immediateCounts[1]));
             data.add("predictedCounts", numbers(counts[0], counts[1]));
         } else {
             data.add("counts", numbers(counts[0], counts[1]));

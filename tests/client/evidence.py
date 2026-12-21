@@ -77,7 +77,30 @@ def verify_hand(results):
             "Wrong hotbar synchronization method")
 
 
-def verify_dual(step, result):
+def verify_click(client, *, strict=False, shared=False):
+    """Keep archived pre-diagnostic reports readable. Never infer server outcomes from prediction."""
+    def counts(name):
+        pair = client.get(name)
+        require(isinstance(pair, list) and len(pair) == 2 and all(type(v) is int and v >= 0 for v in pair),
+                "Invalid client " + name)
+        return pair
+
+    require(client["click"] == "shift_left", "Unexpected client click method")
+    before = counts("before")
+    counts("predictedCounts")
+    if shared:
+        require(before[1] in (0, 1) and client.get("sourceAlreadyEmpty") is (before[1] == 0),
+                "Source availability does not match the pre-click observation")
+    diagnostics = {"slotCanTake", "clickReturnedStack", "immediateCounts"}
+    if not strict and not diagnostics.intersection(client):
+        return False
+    require(diagnostics.issubset(client) and type(client["slotCanTake"]) is bool
+            and type(client["clickReturnedStack"]) is bool, "Incomplete or invalid click diagnostics")
+    counts("immediateCounts")
+    return True
+
+
+def verify_dual(step, result, *, strict=False):
     who = ["viewer", "viewer2"]
     users = result["identities"]
     require(result["source"] == "paired_network_clients" and set(users) == set(who)
@@ -120,6 +143,8 @@ def verify_dual(step, result):
             and server["conserved"] is True and server["synchronized"] is True and len(before) == len(after) == 3
             and before[2] == 1 and sum(before) == sum(after), "Shared chest accounting mismatch")
     x, y, z = step["at"]
+    diagnostics = []
+    both_saw_stack = True
     for index, user in enumerate(who):
         require(stages["view"][user]["server"]["xyz"] == [x, y, z + (2 if index == 0 else -2)]
                 and stages["open"][user]["server"]["xyz"] == step["at"]
@@ -134,8 +159,8 @@ def verify_dual(step, result):
             require(entry["server"]["windowId"] == client["windowId"] == window and client["slot"] == 0,
                     "Unexpected shared chest slot")
             if phase == "click":
-                require(client["click"] == "shift_left" and type(client["sourceAlreadyEmpty"]) is bool,
-                        "Unexpected client click method")
+                diagnostics.append(verify_click(client, strict=strict, shared=True))
+                both_saw_stack &= not client["sourceAlreadyEmpty"]
             elif phase == "inspect":
                 require(client["item"] == "minecraft:stone" and client["counts"] == [before[index], 1],
                         "Shared contents before click do not match")
@@ -147,7 +172,11 @@ def verify_dual(step, result):
                 "No single authoritative winner")
     else:
         require(before == after and "winner" not in server, "Unexpected item movement")
-    return {"tickTimes": timing, "before": before, "after": after, "winner": server.get("winner")}
+    receipt = {"tickTimes": timing, "before": before, "after": after, "winner": server.get("winner")}
+    if race:
+        require(diagnostics[0] == diagnostics[1], "Different click schemas on the two clients")
+        receipt.update(clickDiagnostics=all(diagnostics), bothSawStackAtClick=both_saw_stack)
+    return receipt
 
 
 def history(events, scene, summary):
@@ -183,7 +212,7 @@ def history(events, scene, summary):
     return sorted(warnings)
 
 
-def inspect(path):
+def inspect(path, *, strict=False):
     directory = Path(path).resolve(strict=True)
     env = loads((directory / "environment.json").read_bytes())
     summary = loads((directory / "summary.json").read_bytes())
@@ -235,7 +264,7 @@ def inspect(path):
             continue
         result = results[step["id"]]
         if step["op"] in ("client.parallel", "client.parallelChest"):
-            report["paired"] = verify_dual(step, result)
+            report["paired"] = verify_dual(step, result, strict=strict)
             continue
         client, server = result["client"], result["server"]
         require(result["source"] == "network_client" and client["clientTick"] > 0
@@ -258,10 +287,14 @@ def inspect(path):
     if name == "chest":
         require(results["setup"]["kind"] == "server_actor" and not results["setup"]["networked"], "Setup role mismatch")
     if name in ("chest", "capture"):
+        diagnostics = []
         for key, before in [("take", [0, 1]), ("deposit", [1, 0])]:
             result = results[key]
-            require(result["server"]["before"] == before and result["client"]["click"] == "shift_left"
+            require(result["server"]["before"] == before and result["client"]["before"] == before
                     and result["server"]["windowId"] == slots["windowId"], "Unexpected transfer")
+            diagnostics.append(verify_click(result["client"], strict=strict))
+        require(diagnostics[0] == diagnostics[1], "Different click schemas in one scenario")
+        report["clickDiagnostics"] = all(diagnostics)
         require(results["hotbar"]["client"]["slots"][0]["local"] == 8, "Unexpected hotbar mapping")
     if name in ("renderer", "visual"):
         timing = results["timing"]["client"]
@@ -273,8 +306,8 @@ def inspect(path):
     return report, env, summary
 
 
-def audit(paths):
-    rows = [inspect(path) for path in paths]
+def audit(paths, *, strict=False):
+    rows = [inspect(path, strict=strict) for path in paths]
     for report, env, summary in rows:
         if summary["requestId"] == "relogin":
             require(any(e["instance"] == env["instance"] and e["worldSession"] != env["worldSession"]
@@ -286,8 +319,10 @@ def audit(paths):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-diagnostics", action="store_true", help="Require all three fields for every click")
     parser.add_argument("runs", type=Path, nargs="+", help="One or more completed built-in client run directories")
     try:
-        print(json.dumps(audit(parser.parse_args().runs), indent=2))
+        args = parser.parse_args()
+        print(json.dumps(audit(args.runs, strict=args.require_diagnostics), indent=2))
     except (OSError, ValueError, TypeError, IndexError, KeyError, BridgeError) as error:
         sys.exit(f"Client evidence mismatch: {error}")

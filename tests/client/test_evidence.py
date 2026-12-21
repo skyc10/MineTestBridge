@@ -173,6 +173,24 @@ class EvidenceTests(unittest.TestCase):
                 evidence.verify_dual(step, result)
             record[key] = old
 
+    def test_click_diagnostics_and_legacy_evidence(self):
+        old = dict(click="shift_left", before=[0, 1], predictedCounts=[1, 0])
+        self.assertFalse(evidence.verify_click(old))
+        with self.assertRaises(ValueError):
+            evidence.verify_click(old, strict=True)
+        observed = dict(old, slotCanTake=False, clickReturnedStack=False, immediateCounts=[0, 1])
+        self.assertTrue(evidence.verify_click(observed, strict=True))
+        for key in ("slotCanTake", "clickReturnedStack", "immediateCounts"):
+            with self.assertRaises(ValueError):
+                evidence.verify_click({k:v for k,v in observed.items() if k != key})
+        for key in ("before", "immediateCounts", "predictedCounts"):
+            for value in (None, [-1, 1], [True, 1], [1.0, 0], [1], [1, 2, 3]):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    evidence.verify_click({**observed, key:value})
+        with self.assertRaises(ValueError):
+            evidence.verify_click(dict(observed, sourceAlreadyEmpty=True), shared=True)
+        self.assertTrue(evidence.verify_click(dict(observed, sourceAlreadyEmpty=False), shared=True))
+
     def test_paired_chest_readbacks(self):
         step = {"op": "client.parallelChest", "peer": "viewer2", "at": [360, 96, 344], "race": True}
         actors = {"viewer": {"kind": "real_client", "uuid": "5c600f7e-4923-3064-94cd-f39f84421167"},
@@ -194,7 +212,10 @@ class EvidenceTests(unittest.TestCase):
                 if phase == "inspect":
                     client.update(item="minecraft:stone", counts=[server["before"][n], 1])
                 if phase == "click":
-                    client.update(click="shift_left", sourceAlreadyEmpty=False)
+                    client.update(click="shift_left", sourceAlreadyEmpty=False,
+                                  before=[server["before"][n], 1], predictedCounts=[server["before"][n] + 1, 0],
+                                  slotCanTake=True, clickReturnedStack=True,
+                                  immediateCounts=[server["before"][n] + 1, 0])
                 if phase == "sync":
                     client["counts"] = [server["after"][n], 0]
                 if phase == "close":
@@ -204,8 +225,15 @@ class EvidenceTests(unittest.TestCase):
             stages[phase] = stage
         result = {"source": "paired_network_clients", "server": server, "stages": stages, "identities": actors}
         self.assertEqual(evidence.verify_dual(step, result)["winner"], "viewer2")
+        self.assertTrue(evidence.verify_dual(step, result, strict=True)["bothSawStackAtClick"])
+        later = stages["click"]["viewer"]["client"]
+        later.update(sourceAlreadyEmpty=True, before=[4, 0])
+        self.assertFalse(evidence.verify_dual(step, result, strict=True)["bothSawStackAtClick"])
+        later.update(sourceAlreadyEmpty=False, before=[4, 1])
         for record, key, bad in [(server, "winner", "viewer"), (server, "after", [5, 8, 0]),
                                  (stages["sync"]["viewer"]["client"], "counts", [5, 0]),
+                                 (stages["click"]["viewer"]["client"], "slotCanTake", "true"),
+                                 (stages["click"]["viewer"]["client"], "immediateCounts", [1]),
                                  (stages["inspect"]["viewer2"]["client"], "windowId", 1),
                                  (stages["close"]["viewer"]["server"], "windowId", 6),
                                  (stages["view"]["viewer2"]["server"], "xyz", [360, 96, 346])]:

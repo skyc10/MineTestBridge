@@ -29,6 +29,10 @@ class ComponentChecks(unittest.TestCase):
     def test_installed_jar_side_boundaries(self):
         with zipfile.ZipFile(JAR) as z:
             action = z.read("mtb/client/visual/GameAction.class")
+            self.assertIn(b"func_82869_a", action, "Map Slot.canTakeStack")
+            self.assertIn(b"func_78753_a", action, "Map PlayerControllerMP.windowClick")
+            for key in (b"slotCanTake", b"clickReturnedStack", b"immediateCounts", b"predictedCounts"):
+                self.assertIn(key, action)
             self.assertIn(b"func_78765_e", action, "Map the vanilla updateController synchronization path")
             self.assertIn(b"field_70461_c", action, "Map InventoryPlayer.currentItem")
             self.assertIn(b"client.emptyHand", z.read("mtb/client/server/ClientAdapter.class"))
