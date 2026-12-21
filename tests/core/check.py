@@ -42,6 +42,22 @@ def vectors():
     def assertion(name, **options):
         return {"id":"test","op":"assert."+name,**options}
 
+    def clock(count, **options):
+        return {"id":"clock","op":"observe.clock","ticks":count,**options}
+
+    for label, step, verdict in [
+        ("min",clock(2),"OK"), ("one",clock(1),"REJECT"), ("boolean",clock(True),"REJECT"),
+        ("threshold",clock(2,stopAtGapMs=60000),"OK"), ("zero",clock(3,stopAtGapMs=0),"REJECT"),
+        ("large",clock(2,stopAtGapMs=60001),"REJECT"), ("over",clock(1202),"REJECT"),
+        ("max",clock(1201),"OK"), ("rate",clock(10,rate=4),"REJECT")]:
+        story = observe(step)
+        story["limits"]["ticks"] = 2000
+        yield "clock_"+label, story, verdict
+    for cap, length in [(400,201),(6000,1100)]:
+        story = observe(*[{**clock(length),"id":f"t{i}"} for i in range(4)])
+        story["limits"]["ticks"] = cap
+        yield "clock_budget_"+str(cap), story, "REJECT"
+
     def exchange(**fields):
         return {"op":"player.swap", "id":"a", "box":"prepare.box", "slot":26, "hotbar":8, **fields}
 

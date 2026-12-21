@@ -280,6 +280,21 @@ python3 -B tests/client/pair.py launch --game runtime/viewer-linux --server runt
 xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp +extension GLX" python3 -B tests/client/pair.py launch --game runtime/viewer-linux --server runtime/viewer-server --java /opt/jdk8/bin/java --allow-actions --software
 ```
 
+## 单箱的两端槽位对照
+
+后续开发版的 [chest-slots](../scenarios/client/chest-slots.json) 使用一个已配对且允许交互的真实测试客户端。原有 chest 场景不变。在全新场地按上文登录后执行以下命令，无需截图权限。
+
+```powershell
+python -B -m mtb run scenarios/client/chest-slots.json --fresh --wait 90
+```
+
+服务器角色先在 [312,96,296] 放入一块石头。真实客户端通过 `client.open` 打开箱子，`client.gui` 读取箱内 27 槽，再经原版 Shift 点击取出，读取 9 格快捷栏，放回、关窗并核对最终物品数。预期共 13 条断言。不要在同一场地盲目复跑。
+
+- `client.slots` 数组下标从当前页的 0 开始。每项的 `slot` 是完整窗口槽号，`local` 是所属库存的槽号，`player` 标记玩家库存，`x,y` 是槽位相对于容器界面左上角的坐标。快捷栏起于窗口槽 54，该页第 8 项（从 0 计）对应窗口槽 62、快捷栏第 8 格（从 0 计）。非空时只读注册名、数量、元数据和是否有 NBT，不读取槽内物品的标签正文、显示名或提示。
+- `server.slotCheck` 仅关联本次任务中专服已核实的单箱。专服检查容器实例、窗口号、方块实体和可交互性。客户端要求当前 GuiChest 与实际打开的原版容器相同且光标无物品。两端都按原始请求的分页范围读取。专服不接受客户端另报的槽号来寻址。
+- `MATCH` 表示当页字段一致，`checked` 为检查槽数。`DIFFERENCE` 给出 `differentSlots` 和第一个差异的 `firstDifference.slot/field/server`。用 `slot - offset` 在 `client.slots` 中查客户端原始项。`xyz` 给出所核对箱子的世界坐标。没有可确认的单箱、窗口已换、分页无效或为空时返回 `UNAVAILABLE` 和原因。其他容器的旧有观察字段继续可用。
+- 双端采样可能相隔多个游戏刻。差异本身无法证明丢包或复制物品。一致也仅涵盖本页公开字段，不能证明标签内容、画面或未读槽位一致。只有带独立预期的断言才计入验收。
+
 ## 消息与 API
 
 客户端从 `-Dmtb.client.enabled=true`、`root`、`session`、`actor` 和 `port` 同前缀参数取得本机配对信息。`allowActions` 和 `allowCapture` 分别控制主动操作和截图，`detachedInput` 配合 `-Dfml.noGrab=true` 禁止原版抓取或重定位指针。`exitOnDisconnect` 在成功配对后断服时退出。预装器负责设置这些值。每条消息最大 24 KiB，网络线程仅复制字节，场景与 GUI 在两侧正确的游戏线程处理。

@@ -13,7 +13,10 @@ UNITS = ("core", "python", "ops", "blueprint", "qz", "client", "gt", "actor", "m
 RULES = {
     ("tests/python/", "mcp-server/"): ("python", "mcp"),
     ("tests/ops/", "tools/audit_lab.py", "tools/cloud.py", "tools/lab.py", "tools/timings.py",
-     "tools/diagnose.py", "tools/dashboard.py"): ("ops",),
+     "tools/diagnose.py", "tools/dashboard.py", "tools/freeze.py"): ("ops",),
+    ("tools/spatial.py",): ("ops", "blueprint"),
+    ("scenarios/industry/",): ("python", "actor", "ops"),
+    ("scenarios/time/",): ("python", "ops"),
     ("tests/actors/", "scenarios/actors/"): ("actor",),
     ("tests/blueprint/", "adapters/blueprint/", "scenarios/blueprint/"):
         ("blueprint", "ops", "qz", "fixtures"),

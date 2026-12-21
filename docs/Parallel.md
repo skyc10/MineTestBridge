@@ -23,24 +23,12 @@
 
 ## 固定一次验证
 
-在开发树先运行 `python -B tools/impact.py --since 3e14f5a88a6b` 查看范围。提交后从本地可信提交创建空的独立工作树，下面的 PowerShell 示例每次使用新目录。只复制经检查的本机依赖与样本，不带走个人配置、存档、旧产物和运行目录。使用独立的 MCP 验证解释器，按[构建说明](Build.md)准备。
+在开发树先运行 `python -B tools/impact.py --since 3e14f5a88a6b` 查看范围。提交后运行[冻结工具](Freeze.md)，从本地可信提交创建独立验证树，按锁定摘要复制依赖与样本。使用独立的 MCP 验证解释器，按[构建说明](Build.md)准备。
 
 ```powershell
 $rev = git rev-parse --verify HEAD
-$tree = "build/verify-" + $rev.Substring(0,12)
-git worktree add --detach $tree $rev
-if ($LASTEXITCODE -ne 0) { throw "请为本次验证选择新目录" }
-foreach ($inputPath in ".local/deps",".local/gt/deps",".local/qz","private/MTB-v1/fixtures","private/MTB-v1/check_inputs.py") {
-    $target = Join-Path $tree $inputPath
-    New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-    Copy-Item -LiteralPath $inputPath -Destination $target -Recurse -ErrorAction Stop
-}
-Push-Location $tree
-try {
-    python -B tools/check.py --jobs 4 --with-fixtures --mcp-python $McpPython --out build/full.json
-    if ($LASTEXITCODE -ne 0) { throw "离线检查失败" }
-    git status --short
-} finally { Pop-Location }
+python -B tools/freeze.py --commit $rev --jobs 4 --with-fixtures --mcp-python $McpPython
+if ($LASTEXITCODE -ne 0) { throw "检查终端输出和验证树中的 build/freeze.json" }
 ```
 
 `$McpPython` 为已安装官方 MCP SDK 的解释器绝对路径。日常可加 `--since <上次已验证提交>`。发布前去掉该参数，核对六个 JAR 的 `sourceCommit`、`sourceDirty=false`、哈希和跳过项。成包后按最终包重新核对，开发树结果不能移给其他包。开始下一批开发时不要再修改验证树和其输入。

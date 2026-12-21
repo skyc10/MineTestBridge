@@ -116,6 +116,9 @@ def copy_tree(src, dst):
 
 def init(args):
     require(args.eula_accepted,"Operator acceptance required, see https://aka.ms/MinecraftEULA")
+    industry = getattr(args, "industry_fixtures", False)
+    require(not industry or (args.profile == "forge" and args.allow_writes and not args.restore),
+            "Industry fixtures require a fresh writable Forge instance")
     require(1024 <= args.port <= 65535, "Choose an unprivileged loopback port")
     target = args.instance.absolute()
     require(not target.exists() and not target.is_symlink() and target.resolve() == target,
@@ -130,7 +133,7 @@ def init(args):
     identity = str(uuid.uuid4())
     config = {"instance":identity, "port":args.port, "profile":args.profile,"writes":args.allow_writes,
               "bounds":{"min":[-2048,5,-2048],"max":[2047,245,2047]}, "limits":LIMITS,
-              "writable":["minecraft:"+key for key in ITEMS],
+              "writable":["minecraft:"+key for key in ITEMS] + (["minecraft:hopper"] if industry else []),
               "packSha256":PIN,
               "actors":[{"id":key,"kinds":["server_actor","fake_player"],"write":key!="observer"}
                         for key in ["alice","bob","observer"]] +
@@ -395,6 +398,8 @@ def main():
     p.add_argument("--profile",choices=["forge","gtnh"],default="forge")
     p.add_argument("--eula-accepted",action="store_true",help="Only after you accept https://aka.ms/MinecraftEULA")
     p.add_argument("--allow-writes",action="store_true")
+    p.add_argument("--industry-fixtures",action="store_true",
+                   help="Allow minecraft:hopper in a new writable Forge test instance")
     p.add_argument("--clients",choices=[1,2],type=int,default=1,
                    help="Private real_client identity count, pair the roster before first boot")
     p.add_argument("--port",default=25741,type=int)

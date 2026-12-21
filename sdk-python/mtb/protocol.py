@@ -318,6 +318,7 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
     chunks = set()
     plans = Footprints()
     series_cells = 0
+    clock_samples = 0
     disconnected = False
     for step in steps:
         _require(isinstance(step, dict) and valid_id(step.get("id")), "invalid step id")
@@ -338,6 +339,11 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
                 _require(_valid(step[name], kind), f"invalid {kind} in {name}", step=step["id"])
         if op in ("observe.machine", "wait.machine"):
             needed.add(step["field"])
+        if op == "observe.clock":
+            clock_samples += step["ticks"]
+            _require(2 <= step["ticks"] <= 1201 and step.get("stopAtGapMs", 0) <= 60000
+                     and clock_samples <= min(4096, scenario["limits"]["ticks"]),
+                     "invalid clock sample count, task budget or stop threshold", step=step["id"])
         if op == "observe.series":
             fields = step["fields"]
             amount = len(fields) * step["ticks"]

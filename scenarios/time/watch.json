@@ -1,0 +1,7 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"timing","requestId":"watch",
+  "actor":{"id":"observer","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":90,"maxBlocks":1,"maxChunks":1},
+  "requires":["observe.clock"],
+  "steps":[{"id":"watch","op":"observe.clock","ticks":601,"stopAtGapMs":150}]
+}

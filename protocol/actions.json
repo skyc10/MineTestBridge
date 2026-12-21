@@ -135,6 +135,15 @@
     },
     "optional": {}
   },
+  "observe.clock": {
+    "mode": "observe",
+    "required": {
+      "ticks": "positive"
+    },
+    "optional": {
+      "stopAtGapMs": "positive"
+    }
+  },
   "observe.timeline": {
     "mode": "observe",
     "required": {

@@ -196,7 +196,7 @@ class JavaTests(unittest.TestCase):
             directory = Path(tmp)
             src = ROOT / "core/src/main/java/mtb"
             files = [*sorted((src / "blueprint").glob("*.java")),
-                     *(src / f"core/{name}.java" for name in ("Problem", "Json", "Budget", "Policy", "Contract")),
+                     *(src / f"core/{name}.java" for name in ("Problem", "Json", "Budget", "Policy", "Contract", "TickTrace")),
                      ROOT / "tests/blueprint/BlueprintCheck.java"]
             subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-proc:none",
                             "-cp", GSON, "-d", directory, *files], check=True, timeout=60)

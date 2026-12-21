@@ -5,6 +5,7 @@ import java.util.*;
 import mtb.core.Problem;
 import mtb.core.FieldSeries;
 import mtb.core.ObservationWindow;
+import mtb.core.TickTrace;
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.server.MinecraftServer;
@@ -21,6 +22,7 @@ final class WorldOps {
     private VolumeScan scan;
     private PathProbe path;
     private FieldSeries series;
+    private TickTrace clock;
     private ObservationWindow window;
     private TileEntity watched;
     private JsonArray timeline = new JsonArray();
@@ -93,6 +95,7 @@ final class WorldOps {
             scan = null;
             path = null;
             series = null;
+            clock = null;
             window = null;
             watched = null;
         }
@@ -103,6 +106,13 @@ final class WorldOps {
         long elapsed = ctx.tick - started;
         int ticks = num(step,"ticks",0);
         if ("wait.ticks".equals(op)) return elapsed >= ticks ? obj("elapsed",elapsed,"tick",ctx.tick) : null;
+        if ("observe.clock".equals(op)) {
+            if (clock == null) clock = new TickTrace(ticks, num(step,"stopAtGapMs",0));
+            if (clock.add(ctx.tick, MinecraftServer.getServer().getTickCounter(),
+                    ctx.world.getTotalWorldTime(), System.nanoTime())) return clock.result();
+            ctx.progress(clock.progress());
+            return null;
+        }
         if ("observe.performance".equals(op)) {
             if (ticks > 12000) throw new Problem("BUDGET_EXCEEDED","At most 12,000 tick samples");
             MinecraftServer server = MinecraftServer.getServer();

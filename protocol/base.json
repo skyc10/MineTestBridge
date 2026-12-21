@@ -14,6 +14,7 @@
   "observe.series":{"mode":"observe","required":{"at":"pos","fields":"strings","ticks":"positive"},"optional":{}},
   "wait.machine":{"mode":"observe","required":{"at":"pos","field":"key","expected":"any","ticks":"positive"},"optional":{"compare":"str","stable":"positive"}},
   "observe.performance":{"mode":"observe","required":{"ticks":"positive"},"optional":{}},
+  "observe.clock":{"mode":"observe","required":{"ticks":"positive"},"optional":{"stopAtGapMs":"positive"}},
   "observe.timeline":{"mode":"observe","required":{"at":"pos","ticks":"positive"},"optional":{}},
   "wait.ticks":{"mode":"control","required":{"ticks":"positive"},"optional":{}},
   "wait.block":{"mode":"observe","required":{"at":"pos","block":"key","ticks":"positive"},"optional":{"meta":"meta","stable":"positive"}},

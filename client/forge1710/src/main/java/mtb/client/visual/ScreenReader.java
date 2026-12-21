@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import java.lang.ref.WeakReference;
 import java.util.List;
+import mtb.client.ChestCheck;
 import mtb.client.Wire;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
@@ -16,9 +17,6 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
-import net.minecraft.inventory.Slot;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
 import net.minecraftforge.client.event.GuiScreenEvent;
 
 /** Uses only public events and container APIs. Chat and arbitrary text inputs are never collected. */
@@ -70,6 +68,10 @@ public final class ScreenReader {
         Container c = ((GuiContainer)gui).inventorySlots;
         data.addProperty("windowId", c.windowId);
         data.addProperty("windowClass", c.getClass().getName());
+        data.addProperty("activeSingleChest", gui.getClass() == GuiChest.class && c.getClass() == ContainerChest.class
+                && c == mc.thePlayer.openContainer && c.inventorySlots.size() == 63
+                && ((ContainerChest)c).getLowerChestInventory().getSizeInventory() == 27
+                && mc.thePlayer.inventory.getItemStack() == null);
         if (c instanceof ContainerChest) {
             IInventory inv = ((ContainerChest)c).getLowerChestInventory();
             data.addProperty("title", text(inv.hasCustomInventoryName() ? inv.getInventoryName()
@@ -109,21 +111,7 @@ public final class ScreenReader {
         data.addProperty("slotCount", c.inventorySlots.size());
         data.addProperty("offset", offset);
         for (int i = offset; i < c.inventorySlots.size() && i < offset + limit; i++) {
-            Slot s = c.getSlot(i);
-            JsonObject entry = new JsonObject();
-            entry.addProperty("slot", i);
-            entry.addProperty("local", s.getSlotIndex());
-            entry.addProperty("player", s.inventory == mc.thePlayer.inventory);
-            entry.addProperty("x", s.xDisplayPosition);
-            entry.addProperty("y", s.yDisplayPosition);
-            ItemStack item = s.getStack();
-            entry.addProperty("count", item == null ? 0 : item.stackSize);
-            if (item != null) {
-                entry.addProperty("item", Item.itemRegistry.getNameForObject(item.getItem()));
-                entry.addProperty("meta", item.getItemDamage());
-                entry.addProperty("hasNbt", item.hasTagCompound());
-            }
-            slots.add(entry);
+            slots.add(ChestCheck.slot(mc.thePlayer, c, i));
         }
         data.addProperty("more", offset + slots.size() < c.inventorySlots.size());
         data.add("slots", slots);

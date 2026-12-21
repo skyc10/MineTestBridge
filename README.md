@@ -17,6 +17,8 @@
 
 ## 此次新增
 
+开发树已加入[冻结验证](docs/Freeze.md)、[原速逐刻计时](docs/Clock.md)、[熔炉物流与断流恢复](docs/Industry.md)、[单箱两端对照](docs/Client.md)、[双端故障分析](docs/Diagnostics.md)、[蓝图差异图](docs/Spatial.md)和[只读探索计划](docs/DiscoveryPlan.md)。当前动作表为 77 项。包含 `observe.clock` 的场景需要本分支的主 JAR 和 SDK。
+
 - 0.2.1 限制 Qz 发料来源槽为 0–35，增加双端统一采样、库存监听和服务端刻末对照。新增 [分组计划](scenarios/qz/groups.py)、可选的原生建造吞吐模式、[阶段用时分析](tools/timings.py)和并行离线检查。实机效果待测。
 
 - [原版交换](scenarios/actors/swap.json)与[物品守恒](scenarios/world/conservation.json)支持指定箱槽和快捷栏，核对每次原生点击、关窗后的实际库存及增减量。

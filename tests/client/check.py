@@ -17,6 +17,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         sources = [SRC / "Wire.java", SRC / "HotbarPlan.java", *sorted((SRC / "api").glob("*.java")),
+                   SRC / "server/ChestSlotPage.java", TESTS / "ChestSlotPageChecks.java",
                    SRC / "server/ParallelChecks.java", SRC / "server/FrameBarrier.java", TESTS / "FrameBarrierChecks.java",
                    SRC / "server/WorldEndHistory.java", TESTS / "WorldEndChecks.java",
                    SRC / "server/DisconnectPlan.java", SRC / "TickHistory.java",

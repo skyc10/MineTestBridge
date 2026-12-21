@@ -27,6 +27,10 @@ class Rules(unittest.TestCase):
         self.assertEqual(result["notSelected"], ["blueprint", "qz", "actor", "mcp", "fixtures"])
         for path, required in [
                 ("tests/python/test.py", {"python", "mcp"}),
+                ("tools/freeze.py", {"ops"}),
+                ("tools/spatial.py", {"blueprint", "ops"}),
+                ("scenarios/industry/glass-line.json", {"python", "ops", "actor"}),
+                ("scenarios/time/baseline.json", {"core", "python", "ops"}),
                 ("scenarios/client/chest.json", {"actor", "client", "ops", "python"}),
                 ("adapters/qz/cards.py", {"qz", "fixtures"}),
                 ("scenarios/blueprint/small.json", {"blueprint", "ops"}),

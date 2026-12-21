@@ -29,6 +29,9 @@ public final class ClientAdapter implements ForgeAdapter {
     private int[] before;
     private int window;
     private Container captureWindow;
+    private ContainerChest openedChest;
+    private int openedWindow;
+    private int[] openedAt;
     private int hotbar;
     private ParallelAction parallel;
 
@@ -105,6 +108,7 @@ public final class ClientAdapter implements ForgeAdapter {
                     "position", new double[]{player.posX, player.boundingBox.minY, player.posZ},
                     "yaw", player.rotationYaw, "pitch", player.rotationPitch);
             if (at != null) verify(ctx, op, step, response, server);
+            if (op.equals("client.gui")) server.add("slotCheck", compareSlots(ctx, step, response));
             if (op.equals("client.frames")) server.addProperty("cursorOccupied", player.inventory.getItemStack() != null);
             if (op.equals("client.pose") || op.equals("client.emptyHand")) server.add("hand", HandCheck.describe(player));
             if (op.equals("client.pose")) DisconnectAdapter.identify(player, server);
@@ -129,6 +133,22 @@ public final class ClientAdapter implements ForgeAdapter {
         } catch (ClientFailure error) {
             throw new Problem(error.code, error.getMessage(), at);
         }
+    }
+
+    private JsonObject compareSlots(ForgeContext ctx, JsonObject step, JsonObject response) {
+        // Never inspect arbitrary server inventories. Only follow this task's verified client.open.
+        if (openedChest == null) return ChestSlotPage.unavailable("NO_TASK_CHEST");
+        if (player.openContainer != openedChest || openedChest.windowId != openedWindow
+                || openedChest.inventorySlots.size() != 63 || player.inventory.getItemStack() != null) {
+            return ChestSlotPage.unavailable("WRONG_WINDOW");
+        }
+        int x = openedAt[0], y = openedAt[1], z = openedAt[2];
+        if (!ctx.loaded(x, y, z) || openedChest.getLowerChestInventory() != ctx.world.getTileEntity(x, y, z)
+                || !openedChest.canInteractWith(player)) return ChestSlotPage.unavailable("WRONG_CHEST");
+        JsonObject result = ChestSlotPage.compare(step, response, openedWindow,
+                index -> ChestCheck.slot(player, openedChest, index));
+        result.add("xyz", Json.value(openedAt));
+        return result;
     }
 
     private void checkCapture(ForgeContext ctx, JsonObject step) {
@@ -210,10 +230,17 @@ public final class ClientAdapter implements ForgeAdapter {
                     && Math.abs(player.posZ - at[2] - 0.5D) < 0.05D, "CAMERA_MOVED", "Camera moved before confirmation");
         } else if (op.equals("client.close")) {
             require(player.openContainer == player.inventoryContainer, "WINDOW_STILL_OPEN", "Close was not confirmed");
+            openedChest = null;
+            openedAt = null;
         } else {
             ctx.requireLoaded(at[0], at[1], at[2]);
             ContainerChest c = sameChest(ctx);
             require(c.windowId == Wire.number(response.get("windowId"), 1, 255), "WRONG_WINDOW", "Window mismatch");
+            if (op.equals("client.open")) {
+                openedChest = c;
+                openedWindow = c.windowId;
+                openedAt = at.clone();
+            }
             if (op.equals("client.transfer")) {
                 require(c.windowId == window, "WRONG_WINDOW", "Window changed during click");
                 int[] after = ChestCheck.counts(player, step);

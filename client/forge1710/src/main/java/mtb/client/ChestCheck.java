@@ -4,8 +4,10 @@ import com.google.gson.JsonObject;
 import mtb.client.api.ClientFailure;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.inventory.Container;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
@@ -15,6 +17,25 @@ public final class ChestCheck {
     public static final int[][] NEIGHBOURS = {{1,0}, {-1,0}, {0,1}, {0,-1}};
 
     private ChestCheck() {}
+
+    /** Shared view of public slot fields. Never serialize tag contents, custom names or tooltips. */
+    public static JsonObject slot(EntityPlayer player, Container container, int index) {
+        Slot slot = container.getSlot(index);
+        JsonObject entry = new JsonObject();
+        entry.addProperty("slot", index);
+        entry.addProperty("local", slot.getSlotIndex());
+        entry.addProperty("player", slot.inventory == player.inventory);
+        entry.addProperty("x", slot.xDisplayPosition);
+        entry.addProperty("y", slot.yDisplayPosition);
+        ItemStack item = slot.getStack();
+        entry.addProperty("count", item == null ? 0 : item.stackSize);
+        if (item != null) {
+            entry.addProperty("item", Item.itemRegistry.getNameForObject(item.getItem()));
+            entry.addProperty("meta", item.getItemDamage());
+            entry.addProperty("hasNbt", item.hasTagCompound());
+        }
+        return entry;
+    }
 
     public static void single(World world, int x, int y, int z) {
         require(world.blockExists(x, y, z) && world.getBlock(x, y, z) == Blocks.chest,

@@ -69,6 +69,9 @@ def generate(check=False):
                 props.update(slot={"type":"integer","minimum":0,"maximum":26},
                              hotbar={"type":"integer","minimum":0,"maximum":8},
                              box={"type":"string","pattern":r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.box$"})
+            if op == "observe.clock":
+                props.update(ticks={"type":"integer","minimum":2,"maximum":1201},
+                             stopAtGapMs={"type":"integer","minimum":1,"maximum":60000})
             if op == "observe.series":
                 props.update(fields={"type":"array","minItems":1,"maxItems":8,"uniqueItems":True,
                                      "items":ref("key")},ticks={"type":"integer","minimum":1,"maximum":200})

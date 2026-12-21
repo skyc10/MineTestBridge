@@ -9,6 +9,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import diagnose
+import test_frame_sync as frames
+import test_timeline as chest
 from mtb import canonical
 from mtb.protocol import digest
 
@@ -130,3 +132,75 @@ class DiagnosisTests(unittest.TestCase):
             else:
                 with self.assertRaises(ValueError):
                     diagnose.difference(frame, self.scene)
+
+
+class PairedTests(unittest.TestCase):
+    def test_client_click_does_not_override_server(self):
+        step, data = chest.synthetic("desync")
+        data["click"]["viewer"]["client"]["chat"] = "never-copy"
+        report, = diagnose.paired_reports({"steps": [step]}, {"results": {}, "firstDifference": data})
+        self.assertFalse(report["confirmed"])
+        self.assertEqual(report["coverage"], "TICK_TRACE")
+        self.assertEqual(report["delta"], [1, 0, -1])
+        self.assertEqual(report["recipient"], "viewer")
+        self.assertEqual(report["lastAgreement"]["phase"], "inspect")
+        self.assertEqual(report["mismatches"], ["viewer2"])
+        _, click, sync = report["phases"]
+        row = click["actors"]["viewer"]
+        self.assertIs(row["slotCanTake"], False)
+        self.assertIs(row["clickReturnedStack"], False)
+        self.assertEqual(row["immediateCounts"], [0, 1])
+        self.assertLess(row["clickTick"], row["clientTick"])
+        self.assertEqual(sync["actors"]["viewer2"]["elapsedClientTicks"], 200)
+        self.assertNotIn("never-copy", str(report))
+        self.assertNotIn("uuid", str(report))
+
+    def test_prior_receipts_and_unavailable_diagnostics(self):
+        step, data = chest.synthetic("race")
+        del data["timeline"]
+        for u in diagnose.USERS:
+            for k in ("slotCanTake", "clickReturnedStack", "immediateCounts", "elapsedClientTicks"):
+                del data["stages"]["click"][u]["client"][k]
+        pair, = diagnose.paired_reports({"steps": [step]}, {"results": {"dual": data}})
+        self.assertTrue(pair["confirmed"])
+        self.assertFalse(pair["clickDiagnostics"])
+        self.assertIsNone(pair["phases"][1]["actors"]["viewer"]["slotCanTake"])
+        self.assertNotIn("lastAgreement", pair)
+        failed = diagnose.chest_facts(step, {"code": "CLIENT_TIMEOUT"}, True)
+        self.assertEqual(failed, {"coverage": "NO_PAIRED_RECEIPTS"})
+
+    def test_mixed_or_inconsistent_stages_rejected(self):
+        for key, value in (("slotCanTake", 0), ("windowId", 7), ("immediateCounts", [1, True])):
+            step, data = chest.synthetic("desync")
+            del data["timeline"]
+            data["click"]["viewer"]["client"][key] = value
+            with self.assertRaises(ValueError):
+                diagnose.chest_facts(step, data, True)
+        for key, value in (("actual", [0, 1]), ("participant", "viewer"), ("serverCounts", [0, 4, 0])):
+            step, data = chest.synthetic("desync")
+            del data["timeline"]
+            with self.assertRaises(ValueError):
+                diagnose.chest_facts(step, dict(data, **{key: value}), True)
+
+    def test_observe_and_empty_do_not_infer_click(self):
+        for name in ("observe", "empty"):
+            step, data = chest.synthetic(name)
+            report = diagnose.chest_facts(step, data, name == "empty")
+            self.assertNotIn("clickDiagnostics", report)
+            if name == "empty":
+                self.assertEqual(report["coverage"], "EMPTY_BEFORE_CLICK")
+            else:
+                self.assertIsNone(report["recipient"])
+
+    def test_frame_windows_are_relative_and_checked(self):
+        step = {"id": "sample", "op": "client.parallel", "frames": 120}
+        report = diagnose.frame_facts(step, frames.result(frames.synthetic()), False)
+        self.assertEqual(report["signedOverlapMs"], 370)
+        self.assertEqual(report["actors"]["viewer2"]["startLagMs"], 60)
+        self.assertNotIn("startedMs", str(report))
+        error = dict(code="NO_FRAME_OVERLAP", frameSync=frames.synthetic(2450))
+        failed = diagnose.frame_facts(step, error, True)
+        self.assertEqual(failed["signedOverlapMs"], -70)
+        error["frameSync"]["frames"]["signedOverlapMs"] = -1
+        with self.assertRaises(ValueError):
+            diagnose.frame_facts(step, error, True)

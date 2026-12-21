@@ -277,10 +277,36 @@ public final class CoreCheck {
         }
     }
 
+    private static void clocks() {
+        bad("INVALID_ARGUMENT", () -> new TickTrace(1,0));
+        bad("INVALID_ARGUMENT", () -> new TickTrace(1202,0));
+        bad("INVALID_ARGUMENT", () -> new TickTrace(2,60001));
+        TickTrace trace = new TickTrace(3,0);
+        bad("INCOMPLETE_SERIES", trace::result);
+        check(!trace.add(50,Integer.MAX_VALUE,100,-10),"first sample");
+        check(!trace.add(51,Integer.MIN_VALUE,101,50000000L),"counter wrap");
+        check(trace.add(52,Integer.MIN_VALUE+1,102,140000000L),"third sample");
+        JsonObject r = trace.result();
+        check(num(r,"discontinuities",-1)==0 && num(r,"elapsedNs",0)==140000010
+                && num(r,"maxGapNs",0)==90000000 && r.getAsJsonArray("samples").size()==3
+                && "COMPLETE".equals(str(r,"stopReason","")), "trace summary");
+        bad("OBSERVATION_GAP",()->trace.add(53,0,0,0));
+        TickTrace gap = new TickTrace(1201,150);
+        gap.add(1,9,10,0);
+        bad("OBSERVATION_GAP",()->gap.add(3,10,11,1));
+        bad("INVALID_OBSERVATION",()->gap.add(2,10,11,-1));
+        check(!gap.add(2,10,10,149999999L),"below threshold");
+        check(gap.add(3,12,11,299999999L),"inclusive threshold");
+        r = gap.result();
+        check("GAP".equals(str(r,"stopReason","")) && num(r,"count",0)==3
+                && num(r,"discontinuities",0)==2, "stalled world and skipped server counter");
+    }
+
     public static void main(String[] args) throws Exception {
         base=Paths.get(args[0]);
         contracts(base.resolve("vectors.json"),Paths.get(args[1]));
         observations();
+        clocks();
         engine();
         System.out.println("Core assertions: "+checks+" PASS (offline, Java 8 API, only Gson)");
     }

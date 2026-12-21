@@ -4,6 +4,8 @@
 
 ## 一次提交，按编号续查
 
+新增的 [observe.clock](Clock.md) 将主循环计数、世界总刻与单调时钟对齐。需要新主 JAR，调用前核对能力。新客户端插件还为 [client.gui](Client.md) 提供限定单箱窗口的服务端逐槽对照。
+
 在授权的空白可写测试实例执行。`MTB_ROOT` 指向同机 `mtb/`。如要通过 MCP，先 `mtb_status`，再将 `scene` 交给 `mtb_run` 并指定 `waitSeconds=60`。未完成时用 `mtb_result` 的 `taskId` 和 `nextCursor` 续查。用 `mtb_report` 或 `mtb_image` 取固定证据。MCP 服务不接受文件路径、代码或控制台命令。
 
 ```python
@@ -26,7 +28,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 
 ## 动作索引
 
-下表共 76 项，所有步骤还需要 `id`、`op`。`pos` 是三整数 XYZ，`key` 是资源键，`nat` 非负，`positive` 正整数，`meta` 范围 0–15。`requires` 可列操作和字段。运行时只可用 `status.capabilities` 与策略允许的子集。`blueprint.*` 须二选一给出 `plan` 或前一步 `source`。观察时 `load=true` 另需写权限。详细语义见 [角色](Actors.md)、[蓝图](Blueprint.md)、[客户端](Client.md)、[Qz](Qz.md)、[GT](GT.md) 和 [GT UI](GT-Client.md)。
+下表共 77 项，所有步骤还需要 `id`、`op`。`pos` 是三整数 XYZ，`key` 是资源键，`nat` 非负，`positive` 正整数，`meta` 范围 0–15。`requires` 可列操作和字段。运行时只可用 `status.capabilities` 与策略允许的子集。`blueprint.*` 须二选一给出 `plan` 或前一步 `source`。观察时 `load=true` 另需写权限。详细语义见 [角色](Actors.md)、[蓝图](Blueprint.md)、[客户端](Client.md)、[Qz](Qz.md)、[GT](GT.md) 和 [GT UI](GT-Client.md)。
 
 | 操作 | 模式 | 必填参数与类型 | 选填参数与类型 |
 | --- | --- | --- | --- |
@@ -45,6 +47,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 | `observe.series` | observe | `at` pos、`fields` strings、`ticks` positive | — |
 | `wait.machine` | observe | `at` pos、`field` key、`expected` any、`ticks` positive | `compare` str、`stable` positive |
 | `observe.performance` | observe | `ticks` positive | — |
+| `observe.clock` | observe | `ticks` positive | `stopAtGapMs` positive |
 | `observe.timeline` | observe | `at` pos、`ticks` positive | — |
 | `wait.ticks` | control | `ticks` positive | — |
 | `wait.block` | observe | `at` pos、`block` key、`ticks` positive | `meta` meta、`stable` positive |

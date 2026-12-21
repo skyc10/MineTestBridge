@@ -553,6 +553,33 @@
           "required": [
             "id",
             "op",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "observe.clock"
+            },
+            "ticks": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 1201
+            },
+            "stopAtGapMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
             "at",
             "ticks"
           ],

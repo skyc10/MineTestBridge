@@ -18,6 +18,7 @@ import mtb.client.api.ClientAction;
 import mtb.client.api.ClientExtensions;
 import mtb.client.api.ClientFailure;
 import mtb.client.server.FrameBarrierChecks;
+import mtb.client.server.ChestSlotPageChecks;
 import mtb.client.server.WorldEndChecks;
 import mtb.client.server.ParallelChecks;
 import mtb.client.server.DisconnectPlan;
@@ -472,6 +473,7 @@ public final class ClientChecks {
         frames();
         frameGate();
         FrameBarrierChecks.run();
+        ChestSlotPageChecks.run();
         WorldEndChecks.run();
         parallel();
         disconnect();

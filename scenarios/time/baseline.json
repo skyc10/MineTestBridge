@@ -1,0 +1,16 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"timing","requestId":"baseline",
+  "actor":{"id":"observer","kind":"server_actor"},
+  "limits":{"ticks":400,"seconds":45,"maxBlocks":1,"maxChunks":1},
+  "requires":["observe.clock","assert.equal","assert.delta","assert.range"],
+  "steps":[
+    {"id":"clock","op":"observe.clock","ticks":41},
+    {"id":"mode","op":"assert.equal","field":"clock.mode","expected":"real_ticks"},
+    {"id":"complete","op":"assert.equal","field":"clock.stopReason","expected":"COMPLETE"},
+    {"id":"length","op":"assert.equal","field":"clock.count","expected":41},
+    {"id":"continuous","op":"assert.equal","field":"clock.discontinuities","expected":0},
+    {"id":"span","op":"assert.delta","before":"clock.firstTick","after":"clock.lastTick","expected":40},
+    {"id":"world","op":"assert.delta","before":"clock.samples.0.worldTick","after":"clock.samples.40.worldTick","expected":40},
+    {"id":"elapsed","op":"assert.range","field":"clock.elapsedNs","min":1,"max":45000000000}
+  ]
+}

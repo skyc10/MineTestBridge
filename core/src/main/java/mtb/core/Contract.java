@@ -171,6 +171,7 @@ public final class Contract {
         Budget preflight = new Budget(policy, scene.getAsJsonObject("limits"));
         mtb.blueprint.BlueprintContract blueprints = new mtb.blueprint.BlueprintContract();
         boolean disconnected = false;
+        int clockSamples = 0;
         for (JsonElement raw : steps) {
             JsonObject step = object(raw);
             String stepId = name(step,"id");
@@ -205,6 +206,14 @@ public final class Contract {
                 if (op.equals("observe.machine") || op.equals("wait.machine")) {
                     String field = string(step.get("field"));
                     if (!capabilities.contains(field)) missing.add(field);
+                }
+                if (op.equals("observe.clock")) {
+                    int count = integer(step.get("ticks"));
+                    must(count >= 2 && count <= TickTrace.MAX_SAMPLES && num(step,"stopAtGapMs",0) <= 60000,
+                            "Expected 2..1201 samples and optional gap threshold 1..60000 ms");
+                    clockSamples += count;
+                    must(clockSamples <= Math.min(4096,integer(scene.getAsJsonObject("limits").get("ticks"))),
+                            "Clock samples exceed the task limit");
                 }
                 if (op.equals("observe.series")) {
                     JsonArray fields = array(step.get("fields"));

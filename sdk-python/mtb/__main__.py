@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .bridge import Bridge
+from .discovery_plan import discovery_plan
 from .protocol import MAX_BYTES, BridgeError, canonical, loads, validate
 from .store import REPORTS
 
@@ -64,6 +65,13 @@ def _parser():
     sub.add_argument("--follow", action="append", metavar="CHOICE", help="select a choice key, repeat as needed")
     sub.add_argument("--expectations", metavar="JSON", help="external source and checks file, or - for stdin")
     sub.add_argument("--scene-only", action="store_true", help="emit only the executable scene")
+    sub = commands.add_parser("discovery-plan", help="group verified registry reads without submission")
+    sub.add_argument("task", help="completed OBSERVED task containing registry pages")
+    sub.add_argument("--archived", action="store_true", help="target the recorded environment")
+    sub.add_argument("--namespace", action="append", help="observed namespace, repeat to select several")
+    sub.add_argument("--map", action="append", help="exact observed GT map name for an explicit recipe read")
+    sub.add_argument("--limit", type=int, default=8, help="rows per registry query, 1..8")
+    sub.add_argument("--scene", type=int, help="emit only the chosen scenario, numbered from 1")
     sub = commands.add_parser("snapshot")
     sub.add_argument("--at", type=int, nargs=3, required=True, metavar=("X", "Y", "Z"))
     sub.add_argument("--size", type=int, nargs=3, required=True, metavar=("WIDTH", "HEIGHT", "DEPTH"))
@@ -140,6 +148,15 @@ def _execute(args):
         return bridge.wait(submitted["taskId"], args.timeout)
     if cmd == "discover":
         return bridge.discover(args.kind, args.namespace, args.offset, args.limit, args.timeout)
+    if cmd == "discovery-plan":
+        plan = discovery_plan(bridge, args.task, namespaces=args.namespace, maps=args.map,
+                              limit=args.limit, archived=args.archived)
+        if args.scene is None:
+            return plan
+        if not 1 <= args.scene <= len(plan["scenarios"]):
+            raise BridgeError("INVALID_REFERENCE", "select an available scenario numbered from 1",
+                              unavailable=plan["unavailable"])
+        return plan["scenarios"][args.scene - 1]["scenario"]
     if cmd == "explore":
         plan = bridge.plan_observation(args.namespace, args.at, offset=args.offset, limit=args.limit,
                                        source_task=args.source_task, follow=args.follow, archived=args.archived,

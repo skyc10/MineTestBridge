@@ -8,6 +8,8 @@ JSON 使用 UTF-8 无 BOM、无重复键。每个实例有独立 mtb/ 交换根�
 
 ## 交换
 
+开发分支在 1.0 动作表增加可协商的只读 `observe.clock`。请求方应先查 capabilities。每步 2 至 1201 个样本，任务内该动作的请求总量不超过 4096 且不超过 ticks 预算。可选 stopAtGapMs 取 1 至 60000 的整数，仅结束本次采样。结果和边界见[原速计时](../docs/Clock.md)。
+
 - status.json 由服务端原子更新，含 protocol, worldSession, state ("READY"/"RUNNING"/"STOPPED"), tick, heartbeatMs (epoch), bounds={min:[...],max:[...]}, limits, capabilities=[op,...], actors, adapters, mods, currentTask。每次启动生成新会话。
 - taskId = runId + "." + requestId。SDK 先原子独占写入 requests/<taskId>.json，为场景本身。规范字节为 Python json.dumps(sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode('utf-8')，无末尾换行。摘要为这些字节的 SHA-256。同号不覆盖。SDK 再原子创建 inbox/<taskId>.ready 空文件。cancel/<taskId>.cancel 空文件请求取消。路径均固定，使用安全目录。服务端终态前留存请求，写日志前不执行动作。
 - runs/<taskId>/ 下保存 scenario.json, environment.json, events.jsonl, world-diff.json, summary.json, report.md。summary.json 最后原子发布，含 taskId, runId, requestId, worldSession, protocol, state, verdict, results（按 step.id 的对象）, assertions（计数）, firstDifference（可空，含 step,code,message,xyz,field,expected,actual 中适用项）, evidence。progress.json 含 state,step,tick。事件 seq 从 1 起，含 tick, timeMs, step, op, actor, requestId, type, data。提交返回 taskId,sha256,duplicate。终态 FINISHED / REJECTED / CANCELLED / TIMED_OUT / INDETERMINATE，结论 PASS / FAIL / BLOCKED / UNSUPPORTED / NOT_RUN / OBSERVED。无断言的成功观测为 OBSERVED。
