@@ -36,10 +36,14 @@ public final class ClientAdapter implements ForgeAdapter {
     ClientAdapter(ClientRelay relay) { this.relay = relay; }
 
     static void register() {
-        Adapters.register("client", "0.2.0", ClientAdapter::new,
+        String version = "0.2.0";
+        Adapters.register("client", version, ClientAdapter::new,
                 "client.pose", "client.gui", "client.frames", "client.view", "client.capture",
                 "client.open", "client.transfer", "client.close", "client.emptyHand",
                 "client.parallel", "client.parallelChest");
+        if (Boolean.getBoolean(DisconnectAdapter.ENABLE)) {
+            Adapters.register("fault", version, DisconnectAdapter::new, "fault.disconnect");
+        }
     }
 
     @Override public JsonObject execute(ForgeContext ctx, JsonObject step) {
@@ -103,6 +107,7 @@ public final class ClientAdapter implements ForgeAdapter {
             if (at != null) verify(ctx, op, step, response, server);
             if (op.equals("client.frames")) server.addProperty("cursorOccupied", player.inventory.getItemStack() != null);
             if (op.equals("client.pose") || op.equals("client.emptyHand")) server.add("hand", HandCheck.describe(player));
+            if (op.equals("client.pose")) DisconnectAdapter.identify(player, server);
             if (op.equals("client.emptyHand")) {
                 int target = Json.integer(command.get("targetSlot"));
                 JsonObject hand = response.getAsJsonObject("hand");

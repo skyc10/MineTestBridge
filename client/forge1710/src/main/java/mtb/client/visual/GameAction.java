@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import mtb.client.ChestCheck;
+import mtb.client.DisconnectSafety;
 import mtb.client.HandCheck;
 import mtb.client.Wire;
 import mtb.client.api.ClientAction;
@@ -48,6 +49,18 @@ final class GameAction implements ClientAction {
             JsonObject data = pose(mc);
             data.add("hand", HandCheck.describe(p));
             return data;
+        }
+        // ClientProxy has already required the local allowActions opt-in. Observation only.
+        if (op.equals("client.authorizeDisconnect")) {
+            require("viewer".equals(p.getCommandSenderName()) && step.entrySet().size() == 2,
+                    "PERMISSION_DENIED", "Only the isolated viewer may authorize logout");
+            require(mc.currentScreen == null && mc.renderViewEntity == p && DisconnectSafety.idle(p)
+                    && !mc.gameSettings.keyBindAttack.getIsKeyPressed() && !mc.gameSettings.keyBindUseItem.getIsKeyPressed(),
+                    "UNSAFE_WINDOW", "Close the GUI and stop using items before logout");
+            JsonObject consent = new JsonObject();
+            consent.addProperty("authorized", true);
+            consent.addProperty("idle", true);
+            return consent;
         }
         if (op.equals("client.emptyHand")) return emptyHand(mc, p, step);
         if (ticks > 200) throw new ClientFailure("CLIENT_TIMEOUT", op

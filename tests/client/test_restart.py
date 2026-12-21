@@ -15,7 +15,7 @@ MAIN = "MineTestBridge-0.2.0.jar"
 CLIENT = "mtb_client-0.2.0.jar"
 
 
-def session(case, tag, base):
+def session(case, tag, base, *, label=None, tick=0):
     scenario = evidence.loads((evidence.TEMPLATES / (case + ".json")).read_bytes())
     scenario.update(runId=tag, worldSession=tag + "-session")
     task = tag + "." + case
@@ -27,6 +27,10 @@ def session(case, tag, base):
            "adapters": adapters, "mods": {"minetestbridge": "0.2.0", "mtb_client": "0.2.0"},
            "jarSha256": "a" * 64}
     events = [{"type": "RECEIVED", "data": {"sha256": digest}}]
+    if label is not None:
+        env["adapters"]["fault"] = "0.2.0"
+        env["capabilities"] = ["client.pose", "fault.disconnect"]
+        connection = {"actor": "viewer", "uuid": evidence.chest_timeline.UUIDS["viewer"], "connectionId": label}
     results = {}
     checks = 0
     for i, step in enumerate(scenario["steps"]):
@@ -39,11 +43,13 @@ def session(case, tag, base):
         elif step["op"].startswith("client."):
             window = int(name in ("open", "window", "take", "deposit", "hotbar"))
             client = {"clientTick": i + 30, "windowId": window}
-            server = {"tick": 2 * i + 3, "windowId": window}
+            server = {"tick": tick + 2 * i + 3, "windowId": window}
             if "at" in step:
                 server.update(confirmed=True, xyz=step["at"])
             if name == "online":
                 client["gl"] = {"renderer": "synthetic"}
+                if label is not None:
+                    server.update(connection)
             if name in ("window", "hotbar"):
                 slot = {"item": "minecraft:stone", "meta": 0, "hasNbt": False, "count": 1,
                         "player": name == "hotbar", "slot": step.get("offset", 0), "local": 8 if name == "hotbar" else 0}
@@ -56,6 +62,11 @@ def session(case, tag, base):
             if name == "close":
                 client["closed"] = True
             result = {"source": "network_client", "client": client, "server": server}
+        elif step["op"] == "fault.disconnect":
+            result = {"source": "network_client", "client": {"authorized": True, "idle": True, "clientTick": 35,
+                                                            "worldTick": tick + 4},
+                      "server": dict(connection, requestedTick=tick + 4, tick=tick + 5, onlineCount=0,
+                                     channelClosed=True, disconnected=True, confirmed=True)}
         elif name == "setup":
             result.update(kind="server_actor", networked=False)
         elif name == "seed":
@@ -65,16 +76,17 @@ def session(case, tag, base):
         actor = "alice" if name in ("setup", "seed") else "viewer"
         row = {"actor": actor, "actorKind": "server_actor" if actor == "alice" else "real_client",
                "op": step["op"], "step": name}
-        events.extend((dict(row, type="INTENT"), dict(row, type="CONFIRMED", data=result)))
+        events.extend((dict(row, type="INTENT", data={"mode": "fault" if name == "drop" else "observe"}),
+                       dict(row, type="CONFIRMED", data=result)))
         results[name] = result
     events.append({"type": "FINISHED", "data": {"verdict": "PASS", "firstDifference": None}})
     for seq, event in enumerate(events, 1):
-        event.update(seq=seq, tick=seq, runId=tag, requestId=case)
+        event.update(seq=seq, tick=tick + seq, runId=tag, requestId=case)
     receipt = {"taskId": task, "worldSession": env["worldSession"], "state": "FINISHED", "verdict": "PASS",
                "firstDifference": None, "assertions": checks, "elapsedMs": 500, "sha256": digest}
     summary = dict(receipt, runId=tag, requestId=case, startedMs=base + 1000, protocol="1.0", results=results,
                    completed=len(results), actor="viewer", actorKind="real_client", mode="real_ticks",
-                   startedTick=1, endedTick=len(events))
+                   startedTick=tick + 1, endedTick=tick + len(events))
     lab = {"instance": env["instance"], "worldSession": env["worldSession"], "profile": env["profile"],
            "runId": tag, "startedMs": base, "serverReadyMs": base + 100, "loginMs": base + 800,
            "clientLogin": {"viewer": {"ms": base + 300, "attempt": 2}}, "endedMs": base + 2000,
@@ -84,6 +96,15 @@ def session(case, tag, base):
     return scenario, env, summary, events, lab
 
 
+def write_run(root, scenario, env, summary, events, lab):
+    run = Path(root, summary["taskId"])
+    run.mkdir(exist_ok=True)
+    for name, value in (("scenario", scenario), ("environment", env), ("summary", summary)):
+        (run / (name + ".json")).write_bytes(evidence.canonical(value))
+    (run / "events.jsonl").write_bytes(b"\n".join(map(evidence.canonical, events)))
+    return run
+
+
 class RestartChecks(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -91,11 +112,7 @@ class RestartChecks(unittest.TestCase):
         self.runs, self.labs = [], []
         self.sessions = [session("chest", "first", 10000), session("relogin", "second", 20000)]
         for scenario, env, summary, events, lab in self.sessions:
-            run = Path(temp.name, summary["taskId"])
-            run.mkdir()
-            for name, value in (("scenario", scenario), ("environment", env), ("summary", summary)):
-                (run / (name + ".json")).write_bytes(evidence.canonical(value))
-            (run / "events.jsonl").write_bytes(b"\n".join(map(evidence.canonical, events)))
+            run = write_run(temp.name, scenario, env, summary, events, lab)
             path = Path(temp.name, "lab-" + lab["runId"], "lab.json")
             path.parent.mkdir()
             path.write_bytes(evidence.canonical(lab))

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import uuid
 
 import chest_timeline
 
@@ -235,10 +236,11 @@ def history(events, scene, summary):
         actor = row["actor"]
         step = requested[row["step"]]
         require(row["op"] == step["op"], "Wrong event operation")
-        if row["op"].startswith("client."):
+        paired = row["op"].startswith("client.") or row["op"] == "fault.disconnect"
+        if paired:
             require(actor == step.get("actor", scene["actor"]["id"]), "Incorrect client event actor")
         if actors[actor] != row["actorKind"]:
-            require(not row["op"].startswith("client."), "Incorrect client event actor kind")
+            require(not paired, "Incorrect client event actor kind")
             warnings.add("actorKind mismatch for " + row["step"])
         if row["type"] == "CONFIRMED":
             seen.append((row["step"], row["op"]))
@@ -327,10 +329,19 @@ def inspect(path, *, strict=False, timeline=False, allow_desync=False):
             report["gl"] = client["gl"]
         if step["op"] == "client.capture":
             report.setdefault("images", {})[step["id"]] = picture(directory, step["id"])
-    if name in ("chest", "relogin", "capture"):
+    if name in ("chest", "relogin", "rejoin", "capture"):
         slots = results["window"]["client"]
         require(slots["windowId"] == results["open"]["server"]["windowId"] and slots["slots"][0]["slot"] == 0
                 and slots["slots"][0]["count"] == 1, "Unexpected chest contents or window")
+    if name == "disconnect":
+        intents = [e for e in events if e["type"] == "INTENT" and e["op"] == "fault.disconnect"]
+        observed = [e for e in events if e["type"] == "CONFIRMED" and e["op"] == "fault.disconnect"]
+        require(len(intents) == len(observed) == 1 and intents[0]["data"]["mode"] == "fault"
+                and intents[0]["tick"] <= results["drop"]["server"]["requestedTick"]
+                and observed[0]["tick"] == results["drop"]["server"]["tick"], "Wrong intent or logout receipt")
+        report["disconnect"] = verify_disconnect(summary)
+    if name == "rejoin":
+        report["connectionId"] = viewer_identity(results["online"]["server"])
     if name == "capture":
         verify_cameras(results, report["images"])
     if name == "empty-hand":
@@ -420,7 +431,15 @@ def restart_session(lab, env, summary):
             and canonical([target[k] for k in fields]) == canonical([summary[k] for k in fields]),
             "Lab lacks a matching successful task receipt")
     restart_artifacts(lab, env)
-    results = summary["results"]
+    if summary["requestId"] != "disconnect":
+        saved_chest(summary["results"])
+    return {"task": summary["taskId"], "worldSession": lab["worldSession"], "startedMs": lab["startedMs"],
+            "serverReadyMs": lab["serverReadyMs"], "serverExit": lab["serverExit"],
+            "viewerJoinedMs": joins["viewer"]["ms"], "attempt": joins["viewer"]["attempt"],
+            "endedMs": lab["endedMs"], "clean": lab["clean"], "clientExit": lab["clientExit"]}
+
+
+def saved_chest(results):
     opened, window, closed = (results[key] for key in ("open", "window", "close"))
     slot = window["client"]["slots"][0]
     windows = [step[side]["windowId"] for step in (opened, window) for side in ("client", "server")]
@@ -429,10 +448,6 @@ def restart_session(lab, env, summary):
     require(all(type(w) is int and 0 < w <= 255 for w in windows) and len(set(windows)) == 1
             and type(closed_id) is int and closed_id == 0 and closed["client"]["closed"] is True
             and canonical({k: slot[k] for k in expected}) == canonical(expected), "Wrong window or slot after login")
-    return {"task": summary["taskId"], "worldSession": lab["worldSession"], "startedMs": lab["startedMs"],
-            "serverReadyMs": lab["serverReadyMs"], "serverExit": lab["serverExit"],
-            "viewerJoinedMs": joins["viewer"]["ms"], "attempt": joins["viewer"]["attempt"],
-            "endedMs": lab["endedMs"], "clean": lab["clean"], "clientExit": lab["clientExit"]}
 
 
 def verify_restart(rows, paths):
@@ -445,6 +460,7 @@ def verify_restart(rows, paths):
         report, env, summary = matches[0]
         reports[case] = report
         lab = loads(Path(path).read_bytes())
+        require("reconnect" not in lab, "Do not mix in-session reconnect and server restart evidence")
         sessions.append(restart_session(lab, env, summary))
         labs.append(lab)
         environments.append(env)
@@ -461,7 +477,76 @@ def verify_restart(rows, paths):
         "sessions": sessions, "artifacts": first["artifacts"], "clientArtifacts": first["clientArtifacts"]}
 
 
-def audit(paths, *, strict=False, timeline=False, allow_desync=False, restart=None):
+def viewer_identity(server):
+    label = server["connectionId"]
+    require(server["actor"] == "viewer" and server["uuid"] == chest_timeline.UUIDS["viewer"]
+            and isinstance(label, str) and str(uuid.UUID(label)) == label and uuid.UUID(label).version == 4,
+            "Expected the paired viewer with a synthetic connection label")
+    return label
+
+
+def verify_disconnect(summary):
+    before = summary["results"]["online"]
+    drop = summary["results"]["drop"]
+    client, server = drop["client"], drop["server"]
+    label = viewer_identity(server)
+    require(label == viewer_identity(before["server"]) and drop["source"] == "network_client"
+            and client["authorized"] is True and client["idle"] is True
+            and type(client["clientTick"]) is int and client["clientTick"] > before["client"]["clientTick"]
+            and type(client["worldTick"]) is int and client["worldTick"] >= 0,
+            "Unconfirmed idle client or connection changed")
+    requested, confirmed = server["requestedTick"], server["tick"]
+    require(type(requested) is int and type(confirmed) is int
+            and before["server"]["tick"] < requested < confirmed <= summary["endedTick"]
+            and confirmed - requested <= 100 and type(server["onlineCount"]) is int
+            and server["onlineCount"] == 0 and server["channelClosed"] is True
+            and server["disconnected"] is True and server["confirmed"] is True, "Missing bounded server logout proof")
+    return {"connectionId": label, "requestedTick": requested, "confirmedTick": confirmed}
+
+
+def verify_reconnect(rows, path):
+    """Require one continuous server lifetime, exactly one confirmed logout, then a different live connection."""
+    lab = loads(Path(path).read_bytes())
+    reconnect = lab["reconnect"]
+    require(set(lab["clientLogin"]) == {"viewer"} and reconnect["actor"] == "viewer"
+            and type(reconnect["clientExit"]) is int and reconnect["clientExit"] == 0
+            and reconnect.get("clientForced", False) is False
+            and reconnect["artifacts"] == lab["clientArtifacts"]["viewer"], "Wrong reconnect actor, exit or JARs")
+    records = {}
+    for case in ("chest", "disconnect", "rejoin"):
+        matches = [row for row in rows if row[2]["requestId"] == case]
+        require(len(matches) == 1, "Supply one chest, disconnect and rejoin run")
+        report, env, summary = matches[0]
+        restart_session(lab, env, summary)
+        require("fault.disconnect" in env["capabilities"] and env["adapters"]["fault"],
+                "Missing explicit disconnect capability")
+        records[case] = (report, env, summary)
+    result, world, joined = records["rejoin"]
+    chest, dropped = records["chest"][2], records["disconnect"][2]
+    require(all(env[key] == world[key] for _, env, _ in records.values()
+                for key in ("seed", "dimension", "world", "packSha256")), "Different world during reconnect")
+    order = [task["taskId"] for task in lab["tasks"]]
+    positions = [order.index(task["taskId"]) for task in (chest, dropped, joined)]
+    require(positions == sorted(positions) and chest["endedTick"] <= dropped["startedTick"]
+            and dropped["endedTick"] <= joined["startedTick"], "Incorrect lab task or server tick order")
+    second = reconnect["login"]
+    times = (chest["startedMs"] + chest["elapsedMs"], dropped["startedMs"],
+             dropped["startedMs"] + dropped["elapsedMs"], reconnect["exitedMs"], reconnect["startedMs"],
+             second["ms"], reconnect["loginMs"], joined["startedMs"])
+    require(type(second["attempt"]) is int and 1 <= second["attempt"] <= 3
+            and all(type(t) is int and t > 0 for t in times) and list(times) == sorted(times),
+            "Reconnect join, client exit or task timing differs")
+    logout = verify_disconnect(dropped)
+    old, new = (viewer_identity(task["results"]["online"]["server"]) for task in (chest, joined))
+    require(old == logout["connectionId"] and old != new, "Expected the original viewer on a different connection")
+    result["reconnect"] = {"kind": "same_server_new_client", "actor": "viewer", "worldSession": lab["worldSession"],
+                           "previousConnectionId": old, "connectionId": new, "offlineTick": logout["confirmedTick"],
+                           "firstClientExitMs": reconnect["exitedMs"], "rejoinedMs": second["ms"],
+                           "serverClean": lab["clean"], "artifacts": reconnect["artifacts"]}
+
+
+def audit(paths, *, strict=False, timeline=False, allow_desync=False, restart=None, reconnect=None):
+    require(restart is None or reconnect is None, "Select a single lifecycle check")
     rows = [inspect(path, strict=strict, timeline=timeline, allow_desync=allow_desync) for path in paths]
     for report, env, summary in rows:
         trace = report.get("paired", {}).get("timeline")
@@ -481,6 +566,8 @@ def audit(paths, *, strict=False, timeline=False, allow_desync=False, restart=No
             report["earlierChestSession"] = True
     if restart is not None:
         verify_restart(rows, restart)
+    if reconnect is not None:
+        verify_reconnect(rows, reconnect)
     return [row[0] for row in rows]
 
 
@@ -489,12 +576,16 @@ if __name__ == "__main__":
     parser.add_argument("--require-diagnostics", action="store_true", help="Require all three fields for every click")
     parser.add_argument("--require-timeline", action="store_true", help="Require complete paired chest timelines")
     parser.add_argument("--allow-desync", action="store_true", help="Audit blocked dual sync failures as BLOCKED")
-    parser.add_argument("--require-restart", nargs=2, type=Path, metavar=("BEFORE_LAB", "AFTER_LAB"),
-                        help="Check both lab.json process, join, task and JAR records for chest then relogin")
+    lifecycle = parser.add_mutually_exclusive_group()
+    lifecycle.add_argument("--require-restart", nargs=2, type=Path, metavar=("BEFORE_LAB", "AFTER_LAB"),
+                           help="Check both lab.json process, join, task and JAR records for chest then relogin")
+    lifecycle.add_argument("--require-reconnect", type=Path, metavar="LAB",
+                           help="Check one lab.json for chest, disconnect and rejoin on one server")
     parser.add_argument("runs", type=Path, nargs="+", help="One or more completed built-in client run directories")
     try:
         args = parser.parse_args()
         print(json.dumps(audit(args.runs, strict=args.require_diagnostics, timeline=args.require_timeline,
-                               allow_desync=args.allow_desync, restart=args.require_restart), indent=2))
+                               allow_desync=args.allow_desync, restart=args.require_restart,
+                               reconnect=args.require_reconnect), indent=2))
     except (OSError, ValueError, TypeError, IndexError, KeyError, BridgeError) as error:
         sys.exit(f"Client evidence mismatch: {error}")
