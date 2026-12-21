@@ -41,7 +41,7 @@ def state(row, server):
         require(type(row["chestGui"]) is bool, "invalid client GUI flag")
 
 
-def history(data, first, last, *, server=False):
+def history(data, first, last, *, server=False, world_end=False):
     """Check RLE structure without expanding ticks or assuming monotonic world clocks."""
     integer(first)
     integer(last, first)
@@ -61,8 +61,12 @@ def history(data, first, last, *, server=False):
         gap = missing if i == limit // 2 else 0
         require(begin == cursor + gap, "unaccounted interval or overlapping runs")
         cursor = end + 1
-        integer(row["worldFirst"])
-        integer(row["worldLast"])
+        if world_end and row["state"].get("unavailable") is True:
+            for key in ("worldFirst", "worldLast"):
+                require(integer(row[key], -1, -1) == -1, "unpaired clock")
+        else:
+            integer(row["worldFirst"])
+            integer(row["worldLast"])
         if begin == end:
             require(row["worldFirst"] == row["worldLast"], "inconsistent world time in one tick")
         sample = row["state"]
@@ -86,6 +90,48 @@ def at(history, tick):
         if row["first"] <= tick <= row["last"]:
             return row["state"]
     return None  # The only legal missing range was accounted for by history().
+
+
+def verify_world(data, first, last):
+    """The listener is attached at SERVER END, after the opening tick's WORLD END."""
+    checked = history(data, first + 1, last, server=True, world_end=True)
+    counters = [integer(data[k], 0, 0xffffffff) for k in ("openingCounter", "lastCounter")]
+    require((counters[1] - counters[0]) % (1 << 32) == last - first, "world/server counter mismatch")
+    gaps = data["gaps"]
+    require(isinstance(gaps, dict) and set(gaps) == {"missing", "duplicate", "mismatch", "unreadable"},
+            "unexpected world gap counters")
+    missing = sum(integer(n) for n in gaps.values())
+    require(checked["unavailableTicks"] <= missing <= checked["unavailableTicks"] + checked["omittedTicks"],
+            "wrong world gap count")
+    return dict(checked, openingCounter=counters[0], lastCounter=counters[1], gaps=gaps)
+
+
+def slot_transition(server, world, window, start, end):
+    """Locate the first directly observed adjacent 1 -> 0 pair, with no interpolation across gaps."""
+    # State can change only at an RLE boundary. Previous SERVER END shifts those boundaries by one.
+    points = {start + 1}
+    for data, offsets in ((server, (0, 1)), (world, (0,))):
+        for row in data["runs"]:
+            points.update(row["first"] + offset for offset in offsets)
+
+    def slot(sample):
+        if sample is None or sample.get("windowId") != window:
+            return None
+        return sample.get("slot0")
+
+    def brief(sample):
+        return {key: sample[key] for key in ("slot0", "cachedSlot0", "playerStone", "canClick",
+                                              "quantityOnly", "checks")}
+
+    for tick in sorted(t for t in points if start < t <= end):
+        prev, mid, curr = at(server, tick - 1), at(world, tick), at(server, tick)
+        if slot(prev) == 1 and slot(mid) == 0:
+            return {"from": "serverEnd", "fromTick": tick - 1, "to": "worldEnd", "toTick": tick,
+                    "before": brief(prev), "after": brief(mid)}
+        if slot(mid) == 1 and slot(curr) == 0:
+            return {"from": "worldEnd", "fromTick": tick, "to": "serverEnd", "toTick": tick,
+                    "before": brief(mid), "after": brief(curr)}
+    return None
 
 
 def check_window(sample, window, counts=None, *, client=False):
@@ -195,12 +241,20 @@ def verify(step, record, *, required=False, failure=None):
     if not failure:
         require(last == record["server"]["completedTick"], "server end tick differs")
     result = {"firstServerTick": first, "lastServerTick": last, "lastAgreement": data["lastAgreement"], "actors": {}}
+    with_world = ["worldEnd" in data["actors"][user] for user in UUIDS]
+    require(all(with_world) or not any(with_world), "partial world timeline")
+    counters = None
     for index, (user, uuid) in enumerate(UUIDS.items()):
         track = data["actors"][user]
         exchanges, server = track["exchanges"], track["server"]
         require(track["uuid"] == uuid and set(exchanges) == set(phases), "wrong identity or incomplete phase set")
         window = integer(stages["open"][user]["server"]["windowId"], 1, 255)
         summary = {"windowId": window, "server": history(server, first, last, server=True), "exchanges": {}}
+        if "worldEnd" in track:
+            paired = summary["worldEnd"] = verify_world(track["worldEnd"], first, last)
+            clock = (paired["openingCounter"], paired["lastCounter"])
+            require(counters is None or counters == clock, "different server counters")
+            counters = clock
         result["actors"][user] = summary
         previous = sent_after = previous_slot = None
         check_window(at(server, first), 0)
@@ -232,6 +286,10 @@ def verify(step, record, *, required=False, failure=None):
             actual = vector(record["actual"], 3)
             require(actual[2] == 0, "negative fixture was not empty")
             check_window(at(server, last), window, [actual[index], 0])
+        elif "worldEnd" in track and "click" in phases:
+            summary["slot0Transition"] = slot_transition(server, track["worldEnd"], window,
+                                                         stages["click"]["dispatchedTick"],
+                                                         stages["sync"]["completedTick"])
     if failure == "STACK_MISMATCH":
         require(data["lastAgreement"] is None, "agreement before inspection")
     else:

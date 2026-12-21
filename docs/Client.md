@@ -232,8 +232,10 @@ python -B tests/client/evidence.py --require-diagnostics --require-timeline "$S/
 | 字段 | 采样与解释 |
 | --- | --- |
 | `actors.<角色>.server` | 从 open 实际下发刻起，每次专服 END 回调推进动作之前采样。窗口号、光标占用、36 槽无标签石头总数和专服 `quantityOnly` 标志按角色分列。仅在匹配坐标的原版单箱中读取目标槽。 |
+| `actors.<角色>.worldEnd` | 从 open 下发的下一刻起，目标世界在 `WorldTickEvent.END` 的被动样本。与同刻 `ServerTickEvent.END` 根据专服内部计数器配对。两端回执各用本地刻。 |
 | `actors.<角色>.exchanges.<阶段>` | `sentTick` 是专服调用 MTB 发送接口的刻。`replyTick` 是专服主线程读到匹配 MTB 回执的刻。阶段依次为 open、inspect、可选 click 和 sync、close。 |
 | `exchanges.<阶段>.client` | 客户端 END 回调接受指令及生成回执的 `acceptedTick`、`replyTick`。对应阶段另记调用原版接口的 `openCallTick`、`clickTick`、`closeCallTick`。点击时沿用实际调用前后的 `beforeClick` 和 `afterClick`，顺序为 [玩家,箱子]。 |
+| `client.slotTrace` | [客户端原生槽变化](SlotTrace.md)，区分本机点击内外的变化。 |
 | `client.observations` | 每个客户端在 END 回调动作后采样。相邻指令间的空闲刻并入下一份回执。仅记录当前活动 GuiChest 对应的单箱，箱子坐标由专服核对。`guiInits` 是自上一采样后 Forge GuiChest 界面初始化事件次数，调整窗口尺寸也可能触发。 |
 | `slot0`、`cachedSlot0`、`canClick` | 第 0 槽实际石头数、原版 `Container.inventoryItemStacks` 同槽缓存，以及 `isPlayerNotUsingContainer` 在采样时的返回值。槽数 0 代表空，−1 代表其他栈或没有该缓存项。客户端缓存不一定跟随当前槽位。该标志不能替代 `Slot.canTakeStack`，缓存无法证明对端已收到更新。 |
 | `checks`、`canInteract`、`eventResult` | Forge 1.7.10 的 `PlayerOpenContainerEvent` 在容器持续交互检查中触发。只统计两次专服采样间匹配目标的事件，记录最后一次原始可交互值和 LOWEST 监听时看到的事件结果。单刻可能多次检查。 |
@@ -241,10 +243,12 @@ python -B tests/client/evidence.py --require-diagnostics --require-timeline "$S/
 
 三个进程各有独立游戏刻。以相同的阶段和角色配对发送与回执，不能直接比较三条时间线的数字大小。`runs` 将连续相同状态合并到含首尾的 `first..last`，`worldFirst` 和 `worldLast` 是该段两端读到的本地世界总时间。每名玩家专服最多 32 段，每次客户端回执最多 16 段，超出时保留首尾各半。`samples` 含全部采样，`omittedTicks` 明示中间删去的刻数。`unavailable` 表示当刻无法获取状态。审计 JSON 中 `changes` 的刻号是首次观察到该状态的保留样本，事件数仅累计保留段。受限回执中没有 NBT 正文、聊天、原版包内容、系统输入或任意文件。
 
+新报告用 `--require-slot-evidence` 检查两侧的槽监听和专服两个采样点。该选项拒绝不可用或截断的槽变化、世界 END 和专服 END 记录。若要分析证据缺失原因，可以去掉这个选项查看 `gaps` 和原判定。只有双人单箱的三个任务需要这项检查。
+
 例如不同步时，在下列命令输出中对照 `paired.actual`、`paired.expected`、`paired.timeline.lastAgreement` 和两端 `exchanges.sync.client.changes`。命令只显式接受 `parallel-race` 在 sync 阶段等待满 200 个客户端刻后返回的 `BLOCKED / CLIENT_DESYNC`，保留原始判定。断线、超时或证据残缺继续报错。
 
 ```powershell
-python -B tests/client/evidence.py --require-timeline --require-diagnostics --allow-desync "$S/mtb/runs/trace01.parallel-race"
+python -B tests/client/evidence.py --require-timeline --require-diagnostics --require-slot-evidence --allow-desync "$S/mtb/runs/trace01.parallel-race"
 ```
 
 审核旧版归档时可以省略 `--require-timeline`。完全缺少时间线的旧记录可继续读取，已有时间线时始终检查其完整性。新报告若拒收异常客户端诊断，会在对应回执显示 `invalidTrace`，不改动原有库存判定。逐刻样本无法观测同一刻内已经消失的变化。这里没有拦截原版网络包、添加容器同步接收者、重发交易或强制刷新库存，因此无法确定原版点击包实际处理顺序，也无法单凭这些观察归因到具体模组。

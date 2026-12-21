@@ -8,7 +8,9 @@ import mtb.forge.ForgeContext;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.world.World;
 import net.minecraftforge.event.entity.player.PlayerOpenContainerEvent;
 
 import static mtb.core.Json.obj;
@@ -16,6 +18,7 @@ import static mtb.core.Json.obj;
 /** Passive observations on the dedicated game's main thread, scoped to one pair and one chest. */
 final class ServerChestTimeline {
     private static final ThreadLocal<ServerChestTimeline> ACTIVE = new ThreadLocal<>();
+    private final World world;
     private final String[] names;
     private final EntityPlayerMP[] players;
     private final int[] at;
@@ -25,6 +28,7 @@ final class ServerChestTimeline {
 
     static final class Track {
         private final TickHistory history = new TickHistory(TickHistory.SERVER_ROWS);
+        private final WorldEndHistory worldEnd = new WorldEndHistory();
         private final JsonObject exchanges = new JsonObject();
         private int checks;
         private boolean canInteract;
@@ -61,7 +65,8 @@ final class ServerChestTimeline {
         }
     }
 
-    ServerChestTimeline(String[] names, EntityPlayerMP[] players, int[] at, ClientRelay[] relays) {
+    ServerChestTimeline(World world, String[] names, EntityPlayerMP[] players, int[] at, ClientRelay[] relays) {
+        this.world = world;
         this.names = names;
         this.players = players;
         this.at = at;
@@ -102,22 +107,45 @@ final class ServerChestTimeline {
         }
     }
 
+    private JsonObject read(int index) {
+        Track track = tracks[index];
+        EntityPlayerMP player = players[index];
+        try {
+            if (player.worldObj != world) return ChestSample.unavailable();
+            JsonObject state = ChestSample.read(player, target(player));
+            state.addProperty("quantityOnly", player.isChangingQuantityOnly);
+            state.addProperty("checks", track.checks);
+            if (track.checks > 0) {
+                state.addProperty("canInteract", track.canInteract);
+                state.addProperty("eventResult", track.result);
+            }
+            return state;
+        } catch (RuntimeException | LinkageError ignored) {
+            return ChestSample.unavailable();
+        }
+    }
+
+    // Sample only the active world. The Forge checks are cumulative since the previous server sample.
+    static void worldEnd(World source) {
+        ServerChestTimeline active = ACTIVE.get();
+        if (active == null || source != active.world) return;
+        try {
+            int counter = MinecraftServer.getServer().getTickCounter();
+            long time = source.getTotalWorldTime();
+            for (int i = 0; i < 2; i++) {
+                active.tracks[i].worldEnd.observe(counter, time, active.read(i));
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // An unpaired callback will be reported as a gap. Never stop the world's tick.
+        }
+    }
+
     void sample(ForgeContext ctx) {
+        int counter = MinecraftServer.getServer().getTickCounter();
         for (int i = 0; i < 2; i++) {
             Track track = tracks[i];
-            EntityPlayerMP player = players[i];
-            JsonObject state;
-            try {
-                state = ChestSample.read(player, target(player));
-                state.addProperty("quantityOnly", player.isChangingQuantityOnly);
-                state.addProperty("checks", track.checks);
-                if (track.checks > 0) {
-                    state.addProperty("canInteract", track.canInteract);
-                    state.addProperty("eventResult", track.result);
-                }
-            } catch (RuntimeException | LinkageError ignored) {
-                state = ChestSample.unavailable();
-            }
+            track.worldEnd.commit(ctx.tick, counter);
+            JsonObject state = read(i);
             track.checks = 0;
             track.history.add(ctx.tick, ctx.world.getTotalWorldTime(), state);
         }
@@ -145,7 +173,8 @@ final class ServerChestTimeline {
         for (int i = 0; i < 2; i++) {
             Track track = tracks[i];
             actors.add(names[i], obj("uuid", players[i].getUniqueID().toString(),
-                    "server", track.history.snapshot(), "exchanges", track.exchanges));
+                    "server", track.history.snapshot(), "worldEnd", track.worldEnd.snapshot(),
+                    "exchanges", track.exchanges));
         }
         return obj("version", 1, "xyz", Json.value(at), "actors", actors, "lastAgreement", lastAgreement);
     }

@@ -18,6 +18,7 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         sources = [SRC / "Wire.java", SRC / "HotbarPlan.java", *sorted((SRC / "api").glob("*.java")),
                    SRC / "server/ParallelChecks.java", SRC / "server/FrameBarrier.java", TESTS / "FrameBarrierChecks.java",
+                   SRC / "server/WorldEndHistory.java", TESTS / "WorldEndChecks.java",
                    SRC / "server/DisconnectPlan.java", SRC / "TickHistory.java",
                    SRC / "visual/FrameSeries.java", SRC / "visual/PngWriter.java",
                    SRC / "visual/RendererProbe.java", SRC / "visual/CaptureSession.java", TESTS / "ClientChecks.java"]

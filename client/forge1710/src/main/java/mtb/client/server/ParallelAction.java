@@ -89,7 +89,7 @@ final class ParallelAction {
         try {
             Phase before = phase;
             if (timeline == null && phase == Phase.OPEN && ctx.tick >= readyTick) {
-                timeline = new ServerChestTimeline(names, players, at, relays);
+                timeline = new ServerChestTimeline(ctx.world, names, players, at, relays);
             }
             if (timeline != null) timeline.sample(ctx);
             JsonObject result = advance(ctx);

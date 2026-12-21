@@ -563,7 +563,7 @@ def verify_reconnect(rows, path):
 
 
 def audit(paths, *, strict=False, timeline=False, allow_desync=False, restart=None, reconnect=None,
-          require_frame_sync=False, allow_no_overlap=False):
+          require_frame_sync=False, allow_no_overlap=False, require_slot_evidence=False):
     require(restart is None or reconnect is None, "Select a single lifecycle check")
     rows = [inspect(path, strict=strict, timeline=timeline, allow_desync=allow_desync,
                     allow_no_overlap=allow_no_overlap) for path in paths]
@@ -575,6 +575,16 @@ def audit(paths, *, strict=False, timeline=False, allow_desync=False, restart=No
             require(summary["startedTick"] <= sync["ready"]["dispatchedTick"]
                     < sync["frames"]["completedTick"] <= summary["endedTick"], "Frame sync outside task")
         trace = report.get("paired", {}).get("timeline")
+        if require_slot_evidence and summary["requestId"] in ("parallel-chest", "parallel-race", "parallel-empty"):
+            require(trace is not None, "Missing paired chest timeline")
+            for actor in trace["actors"].values():
+                require("worldEnd" in actor and all(
+                    not actor[key]["omittedTicks"] and not actor[key]["unavailableTicks"]
+                    for key in ("worldEnd", "server")), "Incomplete paired server observations")
+                for phase in actor["exchanges"].values():
+                    slot = phase["client"].get("slotTrace")
+                    require(slot and not slot.get("unavailable") and not slot["omittedChanges"],
+                            "Missing or incomplete client slot observations")
         if trace is not None:
             require(summary["startedTick"] <= trace["firstServerTick"] < trace["lastServerTick"] <= summary["endedTick"],
                     "Timeline outside task")
@@ -600,6 +610,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-diagnostics", action="store_true", help="Require all three fields for every click")
     parser.add_argument("--require-timeline", action="store_true", help="Require complete paired chest timelines")
+    parser.add_argument("--require-slot-evidence", action="store_true",
+                        help="Require paired WORLD/SERVER END samples and client inventory listeners")
     parser.add_argument("--require-frame-sync", action="store_true", help="Require paired frame barrier receipts")
     parser.add_argument("--allow-no-overlap", action="store_true", help="Audit parallel overlap refusals as BLOCKED")
     parser.add_argument("--allow-desync", action="store_true", help="Audit blocked dual sync failures as BLOCKED")
@@ -612,6 +624,7 @@ if __name__ == "__main__":
     try:
         args = parser.parse_args()
         print(json.dumps(audit(args.runs, strict=args.require_diagnostics, timeline=args.require_timeline,
+                               require_slot_evidence=args.require_slot_evidence,
                                require_frame_sync=args.require_frame_sync, allow_no_overlap=args.allow_no_overlap,
                                allow_desync=args.allow_desync, restart=args.require_restart,
                                reconnect=args.require_reconnect), indent=2))

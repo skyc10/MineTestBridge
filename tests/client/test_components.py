@@ -68,6 +68,16 @@ class ComponentChecks(unittest.TestCase):
             listener = z.read("mtb/client/server/ServerChestTimeline.class")
             self.assertIn(b"field_71137_h", listener, "Map EntityPlayerMP.isChangingQuantityOnly")
             self.assertIn(b"PlayerOpenContainerEvent", listener)
+            self.assertIn(b"func_71259_af", listener, "Use the native server tick counter")
+            self.assertIn(b"func_82737_E", listener, "Map the world observation clock")
+            self.assertIn(b"WorldEndHistory", listener)
+            proxy = z.read("mtb/client/server/ServerProxy.class")
+            self.assertIn(b"TickEvent$WorldTickEvent", proxy)
+            self.assertIn(b"FMLCommonHandler", proxy)
+            self.assertIn(b"isServer", proxy)
+            slots = z.read("mtb/client/visual/ClientSlotTrace.class")
+            for entry in (b"func_110134_a", b"func_110132_b", b"func_76316_a"):
+                self.assertIn(entry, slots)
             self.assertIn(b"ThreadLocal", listener)
             self.assertIn(b"remove", listener)
             hand = z.read("mtb/client/HandCheck.class")
@@ -78,7 +88,7 @@ class ComponentChecks(unittest.TestCase):
                 if not path.endswith(".class"):
                     continue
                 bytecode = z.read(path)
-                if "ChestTimeline" in path or "ChestSample" in path:
+                if any(key in path for key in ("ChestTimeline", "ChestSample", "WorldEndHistory", "ClientSlotTrace")):
                     for forbidden in (b"java/lang/reflect/", b"io/netty/", b"net/minecraft/network/play/",
                                       b"setResult", b"setCanceled", b"func_75128_a", b"func_75132_a", b"func_75142_b",
                                       b"func_75144_a", b"func_71120_a", b"func_78753_a", b"func_82869_a"):
@@ -97,7 +107,7 @@ class ComponentChecks(unittest.TestCase):
         for cls in ("ClientProxy", "ScreenReader"):
             self.assertIn("public final class mtb.client.visual." + cls, report)
         self.assertIn("public final class mtb.client.server.ServerProxy", report)
-        for method in ("onTick", "onRender", "onInit", "onDraw", "onContainerCheck"):
+        for method in ("onTick", "onRender", "onInit", "onDraw", "onContainerCheck", "onWorldEnd"):
             self.assertIn("public void " + method + "(", report)
 
 
