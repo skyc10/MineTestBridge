@@ -143,6 +143,26 @@ class LabAuditTest(unittest.TestCase):
         put(self.batch/"suite.json", {"matched":False})
         self.assertIn("LAUNCH_EVIDENCE", self.collect()["labs"][0]["issues"])
 
+    def test_jar_refusal_is_before_start_and_commit_cannot_drift(self):
+        self.launcher()
+        pin = {"release": True, "expectedVersion": audit.VERSION, "sourceCommit": self.target["commit"],
+               "status": "READY"}
+        self.lab["jarPreflight"] = pin
+        self.save()
+        self.assertEqual("CONSISTENT", self.collect()["status"])
+        pin["sourceCommit"] = "e" * 40
+        self.save()
+        self.assertIn("RELEASE_MISMATCH", self.collect()["labs"][0]["issues"])
+        self.never_started("MTB_JAR_MISMATCH")
+        self.lab.update(launcherStarted=False)
+        self.lab.pop("launcherExit")
+        pin.update(status="BLOCKED", code="MTB_JAR_MISMATCH")
+        self.save()
+        self.assertIn("LAUNCH_EVIDENCE", self.collect()["labs"][0]["issues"])
+        self.lab.pop("portCheck")
+        self.save()
+        self.assertEqual("NOT_STARTED", self.collect()["labs"][0]["state"])
+
     def test_started_launcher_and_jvm_need_separate_receipts(self):
         self.launcher()
         self.save()

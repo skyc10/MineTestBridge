@@ -157,9 +157,10 @@ public final class BlueprintOps {
             BlueprintSlice slice = timing.slice;
             MinecraftServer server = MinecraftServer.getServer();
             long[] recent = server.tickTimeArray;
-            long previous = recent[Math.floorMod(server.getTickCounter() - 1, recent.length)];
-            timing.previous(previous);
-            if (slice.enabled) slice.begin(server.getCurrentPlayerCount() == 0 ? previous : 0L);
+            int tick = server.getTickCounter();
+            long previous = recent[Math.floorMod(tick - 1, recent.length)];
+            long current = recent[Math.floorMod(tick, recent.length)];
+            timing.previous(tick, previous, current, server.getCurrentPlayerCount());
             int work = 0, previousPlaced = placed;
             long segment = start;
             int visits = 0;
@@ -330,13 +331,24 @@ public final class BlueprintOps {
         final int[] visits = new int[Phase.values().length], segments = new int[Phase.values().length];
         final long[] nanos = new long[Phase.values().length];
         int limitedByTime, limitedByWrites, limitedByVisits, previousSamples, previousBusy;
+        int priorCounter, loadSamples, busyLoad;
+        long peakLoad;
         long previousPeak;
         int slices;
         long[] samples = new long[32];
         long peakUsed;
         Timing(long start) { this.start = start; }
 
-        void previous(long ns) {
+        void previous(int counter, long ns, long current, int players) {
+            long work = slices > 0 ? samples[slices - 1] : 0L;
+            long load = BlueprintSlice.load(ns, work, current, slices > 0 && counter == priorCounter + 1, players);
+            priorCounter = counter;
+            slice.begin(load);
+            if (load > 0) {
+                loadSamples++;
+                peakLoad = Math.max(peakLoad, load);
+                if (load >= 35_000_000L) busyLoad++;
+            }
             if (ns <= 0) return;
             previousSamples++;
             previousPeak = Math.max(previousPeak, ns);
@@ -381,6 +393,8 @@ public final class BlueprintOps {
                     "peakWorkUs", samples[slices - 1] / 1000, "peakUsedHeapMiB", peakUsed / (1024 * 1024));
             result.add("priorServerTicks", obj("samples", previousSamples,
                     "atLeast50ms", previousBusy, "peakUs", previousPeak / 1000));
+            result.add("sliceLoad", obj("samples", loadSamples, "atLeast35ms", busyLoad,
+                    "peakUs", peakLoad / 1000, "missingOrIneligible", slices - loadSamples));
             return result;
         }
     }

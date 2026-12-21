@@ -20,7 +20,15 @@ final class BlueprintSlice {
         this.enabled = enabled;
     }
 
-    /** Use only the previous completed tick. Stay conservative if a sample is absent. */
+    /** Forge 1.7.10 updates tickTimeArray BEFORE ServerTickEvent.END. Account for our own END work.
+     * Other END handlers are not included. Missing or non-contiguous history never widens the slice. */
+    static long load(long previous, long lastWork, long current, boolean consecutive, int players) {
+        if (players != 0 || !consecutive || previous <= 0 || lastWork < 0 || current <= 0
+                || previous > Long.MAX_VALUE - lastWork) return 0L;
+        return Math.max(previous + lastWork, current);
+    }
+
+    /** Stay conservative if a sample is absent. */
     void begin(long previousTickNs) {
         if (!enabled) return;
         if (previousTickNs <= 0 || previousTickNs >= BUSY_NS) {

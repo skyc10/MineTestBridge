@@ -30,7 +30,7 @@ class BlueprintSliceTest(unittest.TestCase):
         for token in (b"func_147465_d", b"func_72855_b", b"func_71259_af", b"func_71233_x", b"field_71311_j",
                       b"mtb/forge/BlueprintSlice", b"PERMISSION_DENIED", b"PLACEMENT_FAILED", b"OCCUPIED"):
             self.assertIn(token, body, str(token))
-        for token in (b"mtb.blueprint.throughput", b"priorServerTicks", b"widerSlices", b"phases"):
+        for token in (b"mtb.blueprint.throughput", b"priorServerTicks", b"widerSlices", b"phases", b"sliceLoad"):
             self.assertIn(token, timing, str(token))
 
 

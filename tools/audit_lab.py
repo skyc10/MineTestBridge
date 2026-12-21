@@ -27,8 +27,10 @@ ERRORS = (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError, 
 HASH = re.compile("[0-9a-f]{64}")
 MCP_BLOCKS = {"MCP_CLIENT_UNAVAILABLE", "MCP_CLIENT_TIMEOUT", "MCP_SERVER_UNAVAILABLE",
               "MCP_SERVER_TIMEOUT", "MCP_SERVER_VERSION"}
-BLOCKS = {*PORT_EXITS, *MCP_BLOCKS, "LAUNCHER_FAILED", "MEMORY_UNKNOWN", "MEMORY_SHORTFALL"}
-LAUNCH_FIELDS = {"launchId", "launcherStarted", "launcherExit", "portCheck", "portRecheck", "mcpPreflight"}
+JAR_BLOCKS = {"MTB_JAR_SET", "MTB_RELEASE_INVALID", "MTB_JAR_MISMATCH"}
+BLOCKS = {*PORT_EXITS, *MCP_BLOCKS, *JAR_BLOCKS, "LAUNCHER_FAILED", "MEMORY_UNKNOWN", "MEMORY_SHORTFALL"}
+LAUNCH_FIELDS = {"launchId", "launcherStarted", "launcherExit", "portCheck", "portRecheck", "mcpPreflight",
+                 "jarPreflight"}
 AFTER_START = {"worldSession", "serverReadyMs", "build", "jarSha256", "adapters", "session", "reconnect",
                "serverExit", "clean", "clientExit", "peerExit", "clientForced", "clientLogin", "loginMs",
                "renderers", "gl", "frames", "suite", "mcp", "gt", "gtRuns"}
@@ -127,6 +129,17 @@ def check_launch(folder, lab):
     else:
         require("portRecheck" not in lab and (blocked not in PORT_EXITS or "portCheck" in lab)
                 and (started or lab.get("launcherExit") not in PORT_EXITS.values()), "Conflicting port result")
+    if "jarPreflight" in lab or blocked in JAR_BLOCKS:
+        jar = lab["jarPreflight"]
+        failed = blocked in JAR_BLOCKS
+        require(jar["expectedVersion"] == VERSION and type(jar["release"]) is bool
+                and jar["status"] == ("BLOCKED" if failed else "READY")
+                and jar.get("code") == (blocked if failed else None), "Invalid JAR preflight")
+        if failed:
+            require(not launcher and not {"portCheck","mcpPreflight"}.intersection(lab)
+                    and (jar["release"] or blocked == "MTB_JAR_SET"), "JAR refusal must precede launch")
+        if jar["release"] and blocked not in {"MTB_JAR_SET", "MTB_RELEASE_INVALID"}:
+            require(re.fullmatch("[0-9a-f]{40}", jar["sourceCommit"]), "Missing release pin")
     if "mcpPreflight" in lab:
         require(checks["mcp"], "Unplanned preflight")
         check_preflight(lab["mcpPreflight"], blocked)
@@ -310,7 +323,8 @@ def inspect(folder, target):
         server = lab["artifacts"]
         main = f"MineTestBridge-{VERSION}.jar"
         build = lab["build"]
-        if (lab["jarSha256"] != target["jars"][main] or server.get(main) != lab["jarSha256"]
+        if (lab.get("jarPreflight", {}).get("sourceCommit", target["commit"]) != target["commit"]
+                or lab["jarSha256"] != target["jars"][main] or server.get(main) != lab["jarSha256"]
                 or build.get("version") != VERSION or build.get("sourceCommit") != target["commit"]
                 or build.get("sourceDirty") is not False
                 or any(name not in target["jars"] or target["jars"][name] != value for name,value in server.items())):

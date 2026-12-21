@@ -119,6 +119,9 @@ class SupervisorTest(unittest.TestCase):
             (game / "mods").mkdir(parents=True)
             (game / ".mtb-isolated").write_text("c809d676-4ed8-4b97-bf6d-8059adbac" + ("100" if target=="game" else "101"))
         self.output = self.server / "supervisor/lab-trial/lab.json"
+        pin = lab.deployment_pin
+        self.enterContext(patch.object(lab, "deployment_pin", lambda _, files: pin(self.root, files)))
+        (self.server / f"mods/MineTestBridge-{lab.VERSION}.jar").write_bytes(b"fixture")
 
     def test_cloud_exact_order_and_limits(self):
         flags = ["--server-heap-mib", "1700", "--reserve-mib", "2048"]

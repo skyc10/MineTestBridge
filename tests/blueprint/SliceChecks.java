@@ -26,6 +26,18 @@ public final class SliceChecks {
     }
 
     public static void main(String[] args) {
+        expect(BlueprintSlice.load(23, 14, 5, true, 0) == 37, "previous END included");
+        expect(BlueprintSlice.load(23, 14, 42, true, 0) == 42, "react to current busy tick");
+        expect(BlueprintSlice.load(23, 14, 5, false, 0) == 0, "gap in feedback");
+        expect(BlueprintSlice.load(23, 14, 5, true, 1) == 0, "connected player");
+        expect(BlueprintSlice.load(0, 14, 5, true, 0) == 0, "missing prior tally");
+        expect(BlueprintSlice.load(5, 14, 0, true, 0) == 0, "missing current tally");
+        expect(BlueprintSlice.load(5, Long.MAX_VALUE, 5, true, 0) == 0, "invalid overflow");
+        BlueprintSlice feedback = new BlueprintSlice(true);
+        for (int i = 0; i < 5; i++) feedback.begin(BlueprintSlice.load(19_000_000, 3_000_000, 12_000_000, true, 0));
+        expect(feedback.cells == 32768, "quiet tally and END");
+        feedback.begin(BlueprintSlice.load(23_000_000, 12_000_000, 7_000_000, true, 0));
+        expect(feedback.cells == 8192 && feedback.reductions == 1, "reduce on measured combined load");
         BlueprintSlice normal = new BlueprintSlice(false);
         for (int i = 0; i < 10; i++) normal.begin(1);
         expect(normal.more(8191, 511, 2_999_999L) && !normal.more(8192, 0, 0)

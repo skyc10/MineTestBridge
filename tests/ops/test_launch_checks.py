@@ -155,6 +155,50 @@ class McpTest(unittest.TestCase):
             self.assertEqual(caught.exception.receipt[field], "99.1.0")
 
 
+class DeploymentTest(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.main = f"MineTestBridge-{lab.VERSION}.jar"
+        self.extra = f"mtb_sample-{lab.VERSION}.jar"
+        self.manifest = self.base / "RELEASE.json"
+        self.payload = {"project": "MineTestBridge", "version": lab.VERSION, "protocol": "1.0",
+                        "sourceCommit": "a" * 40,
+                        "artifacts": {f"dist/{name}-{lab.VERSION}.jar": "b" * 64 for name, _ in lab.MODS.values()}}
+        self.installed = {self.main: "b" * 64, self.extra: "b" * 64}
+
+    def test_external_mod_and_missing_or_wrong_main(self):
+        mods = self.base / "mods"
+        mods.mkdir()
+        (mods / "mtb_subject-1.jar").write_bytes(b"external")
+        (mods / "other.jar").write_bytes(b"other")
+        self.assertEqual(lab.artifacts(self.base), {})
+        for bad in ({}, {self.extra: "b" * 64}, {**self.installed, "mtb_sample-0.1.0.jar": "a" * 64}):
+            with self.assertRaisesRegex(checks.Blocked, "MTB_JAR_SET"):
+                lab.deployment_pin(self.base, bad)
+        self.assertIs(lab.deployment_pin(self.base, self.installed)["release"], False)
+
+    def test_check_full_release_and_confirm_live_commit_before_writing(self):
+        for content in ("{}", "bad manifest", json.dumps({**self.payload, "artifacts": {}})):
+            self.manifest.write_text(content)
+            with self.assertRaisesRegex(checks.Blocked, "MTB_RELEASE_INVALID"):
+                lab.deployment_pin(self.base, self.installed)
+        self.manifest.write_text(json.dumps(self.payload))
+        for key in self.installed:
+            with self.assertRaisesRegex(checks.Blocked, "MTB_JAR_MISMATCH"):
+                lab.deployment_pin(self.base, {**self.installed, key: "d" * 64})
+        pin = lab.deployment_pin(self.base, self.installed)
+        self.assertEqual(pin["sourceCommit"], "a" * 40)
+        record = {"jarPreflight": pin, "artifacts": self.installed}
+        build = {"sourceCommit": "a" * 40, "sourceDirty": False, "version": lab.VERSION}
+        status = {"build": build, "jarSha256": "b" * 64}
+        lab.verify_live_build(record, status)
+        for bad in ({"sourceDirty": True}, {"sourceDirty": 0}, {"version": "0.1.0"}, {"sourceCommit": "d" * 40}):
+            with self.assertRaises(ValueError):
+                lab.verify_live_build(record, {**status, "build": {**build, **bad}})
+        with self.assertRaises(ValueError):
+            lab.verify_live_build(record, {**status, "jarSha256": "d" * 64})
+
+
 class LifecycleTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -175,8 +219,12 @@ class LifecycleTest(unittest.TestCase):
         instance.write(self.control / "last-stop.json", self.old)
         (self.game / "mods").mkdir(parents=True)
         (self.game / ".mtb-isolated").write_text(str(uuid.uuid4()))
+        # Synthetic deployments intentionally do not claim a packaged binary.
+        pin = lab.deployment_pin
+        self.enterContext(patch.object(lab, "deployment_pin", lambda _, files: pin(root, files)))
+        (self.server / f"mods/MineTestBridge-{lab.VERSION}.jar").write_bytes(b"fixture")
         for path in (self.game, self.server):
-            (path / "mods/mtb_client-x.jar").write_bytes(b"fixture")
+            (path / f"mods/mtb_client-{lab.VERSION}.jar").write_bytes(b"fixture")
 
     def record(self):
         return json.loads((self.control / "lab-trial/lab.json").read_bytes())
@@ -200,6 +248,14 @@ class LifecycleTest(unittest.TestCase):
         self.assertEqual(lab.read(self.control / "last-stop.json"), self.old)
         self.assertFalse((self.control / "stop").exists())
         return record
+
+    def test_mixed_version_stops_before_port_and_locks(self):
+        (self.server / "mods/MineTestBridge-0.1.0.jar").write_bytes(b"old")
+        with patch.object(checks, "port_check") as port:
+            data = self.refused("MTB_JAR_SET", "--check-mcp")
+        port.assert_not_called()
+        self.assertNotIn("mcpPreflight", data)
+        self.assertEqual(data["jarPreflight"]["status"], "BLOCKED")
 
     def test_missing_outer_mcp_stops_even_server_suite_before_port_and_locks(self):
         failed = subprocess.CompletedProcess([], 1, b"", b"bad-private-path")

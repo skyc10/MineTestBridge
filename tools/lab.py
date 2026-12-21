@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import signal
 import subprocess
 import sys
@@ -16,7 +17,7 @@ import time
 import uuid
 
 from instance import BASE, instance, safe, require, settings, sha
-from build import VERSION
+from build import MODS, VERSION
 import launch_checks
 import memory_plan
 
@@ -81,8 +82,48 @@ def read(path):
 def artifacts(root):
     """Keep local MTB binaries separate from the pack. Preserve name and exact bytes."""
     mods = safe(root.absolute() / "mods")
+    prefixes = tuple(name + "-" for name, _ in MODS.values())
     return {p.name: sha(safe(p)) for p in sorted(mods.glob("*.jar"))
-            if p.name.startswith(("MineTestBridge-", "mtb_"))}
+            if p.name.startswith(prefixes)}
+
+
+def deployment_pin(folder, installed):
+    """Reject missing or mixed MTB components before occupying a JVM. External SPI mods are independent."""
+    manifest = folder / "RELEASE.json"
+    pin = {"expectedVersion": VERSION, "release": manifest.exists() or manifest.is_symlink()}
+    wanted = {f"{name}-{VERSION}.jar" for name, _ in MODS.values()}
+    main = f"MineTestBridge-{VERSION}.jar"
+    if main not in installed or not installed.keys() <= wanted:
+        raise launch_checks.Blocked("jarPreflight", pin, "MTB_JAR_SET",
+                                    "Install one matching main JAR and only matching MTB components")
+    if pin["release"]:
+        try:
+            require(safe(manifest).stat().st_size <= 16 * 1024 * 1024, "Oversized manifest")
+            data = loads(manifest.read_bytes())
+            require(data["project"] == "MineTestBridge" and data["version"] == VERSION
+                    and data["protocol"] == "1.0" and re.fullmatch("[0-9a-f]{40}", data["sourceCommit"]),
+                    "Wrong release identity")
+            expected = {name: data["artifacts"]["dist/" + name] for name in wanted}
+            require(all(re.fullmatch("[a-f0-9]{64}", digest) for digest in expected.values()),
+                    "Invalid artifact digest")
+            pin["sourceCommit"] = data["sourceCommit"]
+        except (OSError, KeyError, ValueError, TypeError, BridgeError):
+            raise launch_checks.Blocked("jarPreflight", pin, "MTB_RELEASE_INVALID",
+                                        "Check the extracted RELEASE.json and outer package") from None
+        if any(value != expected[name] for name, value in installed.items()):
+            raise launch_checks.Blocked("jarPreflight", pin, "MTB_JAR_MISMATCH",
+                                        "Installed MTB components differ from RELEASE.json")
+    return {**pin, "status": "READY"}
+
+
+def verify_live_build(record, status):
+    pin, build = record["jarPreflight"], status["build"]
+    require(build.get("version") == pin["expectedVersion"]
+            and status.get("jarSha256") == record["artifacts"][f"MineTestBridge-{VERSION}.jar"],
+            "Live server is using a different MTB JAR")
+    if pin["release"]:
+        require(build.get("sourceCommit") == pin["sourceCommit"] and build.get("sourceDirty") is False,
+                "Live build differs from the clean release")
 
 
 def verify_pairing(server, clients):
@@ -412,6 +453,8 @@ def run(args):
                 if game:
                     record["clientArtifacts"][actor] = artifacts(game)
             verify_pairing(record["artifacts"], record["clientArtifacts"])
+            record["jarPreflight"] = deployment_pin(BASE, record["artifacts"])
+            report(jarPreflight=record["jarPreflight"])
             if args.check_mcp:
                 record["mcpPreflight"] = launch_checks.mcp_check(BASE, args.installed, VERSION)
                 report(mcpPreflight=record["mcpPreflight"])
@@ -452,9 +495,8 @@ def run(args):
                     "Supervisor heap configuration differs from the memory plan")
             require(process.get("blueprintThroughput", False) is throughput,
                     "Supervisor blueprint configuration differs from the lab")
-            require([status.get("jarSha256")] == [value for name, value in record["artifacts"].items()
-                                                   if name.startswith("MineTestBridge-")],
-                    "Live server is using a different MTB JAR")
+            verify_live_build(record, status)
+            require(record["artifacts"] == artifacts(server), "Installed MTB components changed during startup")
             bridge = Bridge(server / "mtb")
             record.update(worldSession=session, serverReadyMs=int(time.time()*1000), adapters=status["adapters"],
                           build=status["build"], jarSha256=status["jarSha256"])
