@@ -7,7 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk-python"))
 
-from mtb import Bridge, loads
+from mtb import Bridge, BridgeError, canonical, loads
 
 FACES = {"DOWN": (0, -1, 0), "UP": (0, 1, 0), "NORTH": (0, 0, -1),
          "SOUTH": (0, 0, 1), "WEST": (-1, 0, 0), "EAST": (1, 0, 0)}
@@ -18,6 +18,30 @@ POSITIONS = {"furnace": [100, 120, 100], "bus": [104, 120, 100],
 def check(ok, detail):
     if not ok:
         raise RuntimeError(detail)
+
+
+def gt_environment(info):
+    return (info.get("side") == "dedicated_server" and info.get("mode") == "real_ticks"
+            and isinstance(info.get("mods"), dict) and info["mods"].get("gregtech") == "5.09.54.279"
+            and isinstance(info.get("adapters"), dict) and info["adapters"].get("gt") == "0.1.0")
+
+
+def port_events(report, events):
+    """Bind each port observation to exactly one confirmed event from the same run."""
+    seen = []
+    for event in events:
+        if event.get("type") != "CONFIRMED" or event.get("op") != "gt.ports":
+            continue
+        step = event.get("step")
+        value = event.get("data")
+        if (not isinstance(step, str) or step in seen or not isinstance(value, dict)
+                or not isinstance(report.get("results"), dict)
+                or any(event.get(k) != report.get(k) for k in ("runId", "requestId"))
+                or type(event.get("tick")) is not int or event["tick"] != value.get("tick")
+                or canonical(value) != canonical(report["results"].get(step))):
+            raise BridgeError("INVALID_REPORT", "inconsistent gt.ports confirmation")
+        seen.append(step)
+    return seen
 
 
 def check_ports(results):
@@ -111,9 +135,7 @@ def submit(bridge, status, run_id, name, verdict, *, code=None, assertions=0):
         check(set(report["results"]) == {s["id"] for s in data["steps"][:-1]},
               f"{task}: expected the exact prefix up to the denied operation")
     if name == "ports":
-        trace = [e for e in bridge.events(task) if e["type"] == "CONFIRMED" and e.get("op") == "gt.ports"]
-        check([e["step"] for e in trace] == ["furnace", "bus", "tank", "power"]
-              and all(e["data"] == report["results"][e["step"]] for e in trace),
+        check(port_events(report, bridge.events(task)) == ["furnace", "bus", "tank", "power"],
               f"{task}: inconsistent port observations")
         print(json.dumps(check_ports(report["results"])))
     if name == "fixtures":
@@ -139,9 +161,7 @@ def main():
     bridge = Bridge(args.root)
     status = bridge.status()
     check(status["ready"], "No fresh local server handshake")
-    check(status.get("side") == "dedicated_server" and status.get("mode") == "real_ticks"
-          and status.get("mods", {}).get("gregtech") == "5.09.54.279"
-          and status.get("adapters", {}).get("gt") == "0.1.0", "Unexpected server or GT adapter version")
+    check(gt_environment(status), "Unexpected server or GT adapter version")
     if args.phase == "discover":
         submit(bridge, status, args.run_id, "discovery", "OBSERVED")
     elif args.phase == "fixtures":

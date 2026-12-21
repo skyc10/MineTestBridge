@@ -77,6 +77,50 @@ python -B tools/instance.py stop runtime/gt01
 
 具体栈、配方、液体种类、覆盖板、私有禁入开关和网络连接都可能进一步限制传输。适配器不试投物品，不调用 `allowPutStack`、`canInsertItem` 或提取探针。[GT5U 的 canFill 和 canDrain](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/metatileentity/CommonMetaTileEntity.java) 会进入模拟注排路径，故一并排除。此操作不能证明机器成型、供电、产出或订单交付。真实工况须另用获授权的正式设备、前后库存、逐刻能量和订单记录验证。
 
+### 离线核对自定义角色
+
+使用 [expect_ports.py](../tests/gt/expect_ports.py) 读取已结束任务的本地归档。无需启动游戏或递交新任务。先把独立安装图、外部角色表和机器规范转换为预期，保留其版本与摘要。工具不会从本次读数生成预期，也无法替你证明预期的独立来源。
+
+前面的四机用例可直接使用 [ports-expected.json](../tests/gt/ports-expected.json)。若归档已经迁移，`--root` 指向含有 `runs/` 的目录。
+
+```powershell
+python -B tests/gt/expect_ports.py --root $env:MTB_ROOT --task gt01.ports --expect tests/gt/ports-expected.json
+```
+
+自定义用例按角色 ID 组织。键可以是中文或带点号的任意非空文本，与玩家 ID 无关。每个值绑定独立的场景步骤 `step`、预期世界坐标 `at` 和至少一个待比较字段 `expect`。下例假设安装图规定能源仓朝东、物品输入面朝南，坐标仅供演示。B3 使用前将坐标、方向、型号和槽位换成候选安装规范给出的值。将 JSON 保存为无 BOM 的 UTF-8 文件，例如 `private/port-plan.json`。
+
+```json
+{
+  "一号仓/E": {
+    "step":"probe_E", "at":[104,120,104],
+    "expect":{"facing":"EAST","tier.name":"EV","energy.inputDeclared":true,
+              "energy.inputVoltage":2048,"sides.EAST.energy.input":true,
+              "sides.EAST.energy.output":false}
+  },
+  "input.2": {
+    "step":"in2", "at":[104,120,100],
+    "expect":{"itemRules.insertFaces":["SOUTH"],"sides.SOUTH.items.slots":[0,1,2,3]}
+  },
+  "coolant": {
+    "step":"port-3", "at":[100,120,104],
+    "expect":{"sides.UP.fluids.inputDeclared":true,"sides.UP.fluids.visible.size":1,
+              "sides.UP.fluids.visible.tanks.0.capacity":16000,
+              "sides.UP.fluids.visible.tanks.0.empty":true}
+  }
+}
+```
+
+在已有场景中用相应 ID 采样。例如 `{"id":"probe_E","op":"gt.ports","at":[104,120,104]}`。采样结束后对整个任务执行一次核对。
+
+```powershell
+python -B tests/gt/expect_ports.py --root $env:MTB_ROOT --task assembly01.probes --expect private/port-plan.json
+```
+
+- 路径可以指向 `name`、三个朝向、`tier` 的等级与名义电压、`energy` 的声明和整数读数、`itemRules` 的方向与配置，或六面中的覆盖板、能量、槽号、槽数、流体声明和可见罐。罐序号为 0 至 15，可核对 `capacity`、`empty`、`fluid.fluid` 和 `fluid.amount`。方向列表按集合比较，槽号列表保留顺序。布尔值与整数严格区分。
+- 归档须保留同一任务的 `scenario.json`、`environment.json`、`summary.json` 和 `events.jsonl`。脚本核对场景字节摘要、任务与会话、GT 版本、服务端真实走刻标记、各次端口确认的顺序、tick 和数据。该检查只能发现归档内部的不一致，不能验证文件来源。原判定 `sourceVerdict` 保持不变。只核对显式列出的角色与字段。
+- 标准输出是一份 JSON，包含预期文件和场景的 SHA-256。各角色报告位置、tick 和逐字段比较。全部相符返回 `MATCH` 与退出码 0。坐标或读数明确不符时返回 `MISMATCH` 与退出码 1，同时保留其他缺项。无明确差异但有缺项时返回 `UNAVAILABLE` 与退出码 2。未知面、缺失字段、槽罐列表截断、错误单位、非完成任务、无效预期或证据不一致都不能给出匹配结论。
+- 这项核对可用于原判定为 `OBSERVED` 或 `PASS` 的归档。它不会改写原报告，也不会将端口匹配升级为供电、物料传输或业务通过。用 `python -B tests/gt/test_ports.py -v` 可离线复核合成数据上的匹配、差异与不可用路径。
+
 ### 发现语义
 
 - `machines` 枚举 `GregTechAPI.METATILEENTITIES` 注册项，包括管线。按实际机器方块注册名的命名空间过滤，例如 `gregtech`。可以用 `name` 指定内部名的前缀，例如 `basicmachine.e_furnace`。共享方块的附属机器仍会位于同一方块域。机器数字 ID 仅供本版诊断。
@@ -88,6 +132,13 @@ python -B tools/instance.py stop runtime/gt01
 ### 观察边界
 
 `gt.read`、`gt.ports` 和 `gt.timeline` 不隐式加载区块，必要时先用显式 `world.load`。`energy.stored` 取 GT 的 `getStoredEU()`，可能被容量截断。电压按每包 EU 读取，平均输入输出取 GT 自身统计。部分非电气设备的输入电压会返回哨兵值。进度以 tick 计，保留负值和零值。`progress.active` 与 `progress.allowed` 分别表示当前活动与运行许可。`inventory.slots[].valid` 区分 GT 提供的有效槽标志，虚拟配置槽不能计入物品守恒。`fluids` 只读取指定面可见的 `FluidTankInfo`，最多 16 个，单位 mB。不要跨面累加同一储罐。该插件不导出用户 UUID、完整 NBT，也不改写能量、流体、库存、订单或进度。
+
+对照 [GT5U 5.09.54.279 的底座实现](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/metatileentity/BaseMetaTileEntity.java) 解读空值和单位时，注意以下边界。
+
+- `getStoredEU()` 返回实际 EU 变量与容量的较小值。非电气设备的 `getInputVoltage()` 可能返回 `2147483647`，输出关闭时 `getOutputVoltage()` 可以是 0。电流字段取最大安培数接口。请同时查 `inputDeclared`、`outputDeclared` 和目标面的读数。单个电压数字不能证明它是能源口。
+- `gt.read` 与 `gt.timeline` 的 `avgInputEUt` 和 `avgOutputEUt` 是 GT 自身的 EU/t 滑动均值。底座跳过当前数组位置，整数除法取平均。统计数组尚未建立时可返回 0。不要将均值当作逐刻的进出量。进度来自 `getProgress()` 和 `getMaxProgress()`，可能有机器特有含义。每条 `samples[].tick` 是实际采样刻，`missedTicks` 只统计相邻采样之间的间隔。
+- `gt.read` 中的 `side` 只传给流体查询。默认的 `UNKNOWN` 是一次未指定面的查询，不能代表六面并集。库存分页覆盖完整库存，侧面可见槽号要查 `gt.ports`。库存和罐的 `empty` 取栈对象是否为 null。非空对象即使数量为 0 也保留原值。空数组表示接口返回零条，数组为 null 时报告不可用，数组中的空罐记录对象为 null 时标记该序号 `unavailable=true`。
+- `gt.read` 和 `gt.timeline` 按数据组报告不可用，时间线在各条采样中记录。六面查询按子字段标记。遇到缺项要保留原因，不把它当成空库存、零能量或关闭的端口。
 
 `gt.fixture` 提供受限的环境准备。它供应一件空设备，使用模拟角色登记归属，独立检查放置结果。它不测试材料扣除、真实网络登录、点击距离、UI、跨团队权限或真实电网。只允许下表的四个键，拒绝自定义 NBT、任意数字 ID 和其他机器。作业中断后先观察已有实体，不重新扣料或盲目再放。
 
