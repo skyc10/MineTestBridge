@@ -45,6 +45,19 @@ def vectors():
     def exchange(**fields):
         return {"op":"player.swap", "id":"a", "box":"prepare.box", "slot":26, "hotbar":8, **fields}
 
+    drop={"op":"fault.disconnect","id":"drop"}
+    viewer={"id":"viewer","kind":"real_client"}
+    for name,owner,others,steps,result in [
+        ("drop",viewer,[],[drop],"OK"),
+        ("drop_ack",viewer,[],[drop,assertion("equal",field="drop.server.confirmed",expected=True)],"OK"),
+        ("drop_actor",box["actor"],[],[drop],"REJECT"),
+        ("drop_extra",viewer,[box["actor"]],[drop],"REJECT"),
+        ("drop_again",viewer,[],[drop,{**drop,"id":"second"}],"REJECT"),
+        ("drop_target",viewer,[],[{**drop,"target":"alice"}],"REJECT"),
+        ("drop_wait",viewer,[],[drop,{"op":"wait.ticks","id":"delay","ticks":1}],"REJECT"),
+    ]:
+        yield name,{**box,"actor":owner,"actors":others,"requires":["fault.disconnect"],"steps":steps},result
+
     for name,options,verdict in [
         ("swap",{},"OK"), ("swap_same_name",{"box":"alice"},"REJECT"),
         ("swap_later",{"box":"later.box"},"REJECT"), ("swap_self",{"box":"a.box"},"REJECT"),
@@ -160,7 +173,7 @@ def run(gson, jdk):
     status = {"protocol":"1.0","worldSession":"qa-session-01",
               "capabilities":[*actions,"sample:slots","sample:burn_remaining"],
               "actors":[{"id":key,"kinds":["server_actor"],"write":key!="observer"}
-                        for key in ("alice","observer")],
+                        for key in ("alice","observer")]+[{"id":"viewer","kinds":["real_client"],"write":True}],
               "writable":["minecraft:stone"],"writes":True,"bounds":bounds,
               "limits":{"ticks":72000,"seconds":3600,"maxBlocks":4194304,"maxChunks":256}}
     cases = []

@@ -1620,6 +1620,22 @@
               "$ref": "#/$defs/id"
             },
             "op": {
+              "const": "fault.disconnect"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
               "const": "client.gui"
             },
             "offset": {
@@ -2173,6 +2189,44 @@
       "items": {
         "type": "string",
         "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "steps": {
+        "contains": {
+          "properties": {
+            "op": {
+              "const": "fault.disconnect"
+            }
+          }
+        },
+        "minContains": 1
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "actor": {
+        "properties": {
+          "kind": {
+            "const": "real_client"
+          }
+        }
+      },
+      "actors": {
+        "maxItems": 0
+      },
+      "steps": {
+        "contains": {
+          "properties": {
+            "op": {
+              "const": "fault.disconnect"
+            }
+          }
+        },
+        "maxContains": 1
       }
     }
   }

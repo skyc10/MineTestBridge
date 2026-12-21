@@ -318,12 +318,18 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
     chunks = set()
     plans = Footprints()
     series_cells = 0
+    disconnected = False
     for step in steps:
         _require(isinstance(step, dict) and valid_id(step.get("id")), "invalid step id")
         _require(step["id"] not in prior, "duplicate step id", step=step["id"])
         op = step.get("op")
         _require(isinstance(op, str) and op in _actions(), "unknown operation",
                  "UNSUPPORTED", step=step["id"])
+        _require(not disconnected or op in ASSERTIONS, "only assertions may follow a disconnect", step=step["id"])
+        if op == "fault.disconnect":
+            _require(scenario["actor"]["kind"] == "real_client" and not extras,
+                     "expected one real client", step=step["id"])
+            disconnected = True
         spec = _actions()[op]
         required, optional = spec.get("required", {}), spec.get("optional", {})
         _shape(step, {"op", "id", *required}, optional, step["id"])

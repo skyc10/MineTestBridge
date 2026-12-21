@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"sdk-python"))
 from mtb import Bridge, BridgeError, canonical, loads
 from mtb.store import Store
-from mtb.protocol import ASSERTIONS
+from mtb.protocol import ASSERTIONS, valid_id
 
 
 def check(ok, *message):
@@ -33,8 +33,15 @@ def summary(bridge,case,verdict,code=None,state="FINISHED"):
     check(result["state"]==state and result["verdict"]==verdict and (not code or diff.get("code")==code),
           task,diff)
     if verdict=="PASS":
-        count=sum(s["op"] in ASSERTIONS for s in case["steps"])
-        check(result["assertions"]==count and count>0, task,"assertion count")
+        assertions=[s["id"] for s in case["steps"] if s["op"] in ASSERTIONS]
+        check(assertions and result["assertions"]==len(assertions) and
+              all(result["results"][key]["passed"] is True for key in assertions), task,"assertion receipts")
+    if verdict in ("PASS", "OBSERVED"):
+        check(result["firstDifference"] is None and result["completed"]==len(case["steps"])
+              and set(result["results"])=={s["id"] for s in case["steps"]},task,"incomplete execution")
+        if verdict=="OBSERVED":
+            check(result["assertions"]==0 and not any(s["op"] in ASSERTIONS for s in case["steps"]),
+                  task,"observation cannot include assertions")
     if state=="FINISHED":
         check(bridge.export(task)==case, task,"recording")
     if state=="FINISHED" and code:
@@ -173,6 +180,8 @@ if __name__=="__main__":
     parser.add_argument("--restore-from",type=Path)
     parser.add_argument("--original-id",default="baseline")
     args=parser.parse_args()
+    if not valid_id(args.run_id) or not args.restore_from and not valid_id(args.run_id+"-guards"):
+        parser.error("Use a valid run ID with space for the -guards suffix")
     audit={"startedMs":int(time.time()*1000),"cases":[],"matched":False}
     with args.out.open("x",encoding="utf-8") as output:
         try:

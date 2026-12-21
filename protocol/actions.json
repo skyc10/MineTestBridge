@@ -528,6 +528,11 @@
     "required": {},
     "optional": {}
   },
+  "fault.disconnect": {
+    "mode": "fault",
+    "required": {},
+    "optional": {}
+  },
   "client.gui": {
     "mode": "observe",
     "required": {},

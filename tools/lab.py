@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 
 from instance import BASE, instance, safe, require, settings, sha
 import memory_plan
@@ -169,12 +170,12 @@ def stop_client(child, grace):
         return True
 
 
-def connect(args, actor, job, jobs, out, server_log, record):
+def connect(args, actor, job, jobs, out, server_log, record, *, log_prefix=None):
     """Retry only a failed FML handshake before joining, never any scenario action."""
     with server_log.open("rb") as feed:
         feed.seek(0,2)
         for attempt in range(1,args.login_attempts+1):
-            file = out/(job + ("" if attempt == 1 else f"-{attempt}") + ".log")
+            file = out/((log_prefix or job) + ("" if attempt == 1 else f"-{attempt}") + ".log")
             with file.open("xb") as log:
                 jobs[job] = launch_client(args,log)
                 joined = (actor+" joined the game").encode()
@@ -197,6 +198,61 @@ def connect(args, actor, job, jobs, out, server_log, record):
                 stop_client(jobs.pop(job),3)
                 report(actor=actor,code="FML_HANDSHAKE_FAILED",attempt=attempt)
         raise RuntimeError(f"{actor} did not complete the Forge handshake")
+
+
+def reconnect_cases(profile, run_id):
+    """Run one chest transfer round trip, disconnect in idle state, then only re-read the chest."""
+    sequence = ["chest", "disconnect", "rejoin"]
+    if profile == "gtnh":
+        sequence = ["empty-hand", "chest", "disconnect", "return-empty", "rejoin"]
+    for case in sequence:
+        template = "empty-hand" if case == "return-empty" else case
+        entry = load_case(str(BASE / "scenarios/client" / (template + ".json")), run_id)
+        if case == "return-empty":
+            entry[0]["requestId"] = case
+            validate(entry[0])
+        yield entry
+
+
+def connection(receipt):
+    require(receipt.get("actor") == "viewer" and receipt.get("uuid") == str(pair.USER),
+            "Expected the isolated viewer identity")
+    key = receipt.get("connectionId")
+    require(isinstance(key, str) and str(uuid.UUID(key)) == key, "Missing connection ID")
+    return key
+
+
+def reconnect(args, bridge, record, jobs, out, server_log, result, original):
+    """Do not restart the client on a lost receipt, an abrupt exit or an unconfirmed disconnect."""
+    drop = result["results"]["drop"]
+    ack = drop["server"]
+    require(result["worldSession"] == record["worldSession"] and
+            connection(result["results"]["online"]["server"]) == connection(ack) == original,
+            "The original viewer connection changed")
+    require(drop["source"] == "network_client" and drop["client"].get("authorized") is True
+            and drop["client"].get("idle") is True and ack.get("confirmed") is True
+            and ack.get("disconnected") is True and ack.get("channelClosed") is True
+            and type(ack.get("onlineCount")) is int and ack["onlineCount"] == 0
+            and type(ack.get("requestedTick")) is type(ack.get("tick")) is int
+            and 0 <= ack["requestedTick"] < ack["tick"], "No confirmed single-client disconnect")
+    event = record["reconnect"] = {"actor":"viewer", "before":original}
+    event["clientExit"] = jobs["client"].wait(timeout=90)
+    event["exitedMs"] = int(time.time() * 1000)
+    require(event["clientExit"] == 0, "Original client did not exit normally")
+    del jobs["client"]
+    def idle():
+        status = bridge.status()
+        require(status["worldSession"] == record["worldSession"] and
+                status["instance"] == record["instance"], "World changed during reconnect")
+        return status["ready"] and status["state"] == "READY" and not status.get("currentTask")
+    until(30, jobs, idle, "same running server ready for reconnect")
+    event["artifacts"] = artifacts(args.game)
+    require(event["artifacts"] == record["clientArtifacts"]["viewer"], "Client JAR changed during reconnect")
+    event["startedMs"] = int(time.time() * 1000)
+    second = {}
+    connect(args, "viewer", "client", jobs, out, server_log, second, log_prefix="rejoin")
+    event["login"] = second["clientLogin"]["viewer"]
+    event["loginMs"] = int(time.time() * 1000)
 
 
 def drain(server, jobs, record):
@@ -267,6 +323,9 @@ def run(args):
         require(len(pair.identities(policy)) == 2, "Initialize this instance with --clients 2 and pair it")
         pair.isolated(args.peer_game)
     cases = [load_case(value, args.run_id) for value in args.case]
+    if args.reconnect:
+        require(len(pair.identities(policy)) == 1, "Use a fresh single-viewer roster for --reconnect")
+        cases.extend(reconnect_cases(policy["profile"], args.run_id))
     require(args.game or cases or args.gt_phase or args.check_server or args.check_mcp or args.session_seconds,
             "Supply at least one test or a bounded session")
     if args.game:
@@ -286,6 +345,8 @@ def run(args):
         cmd.append("--writes")
     if args.gt_fixtures:
         cmd.append("--gt-fixtures")
+    if args.reconnect:
+        cmd.append("--allow-disconnect")
     with contextlib.ExitStack() as stack:
         try:
             plan = record["memoryPlan"] = memory_plan.for_lab(args, policy["profile"])
@@ -313,6 +374,8 @@ def run(args):
                 stack.callback(monitor.join,2)
                 stack.callback(done.set)
             status = until(args.timeout, jobs, lambda: ready(server, policy["instance"], prior), "fresh READY")
+            require(("fault.disconnect" in status["capabilities"]) == args.reconnect,
+                    "Disconnect capability does not match operator consent")
             session = status["worldSession"]
             require(read(control / "process.json").get("serverHeapMiB") == plan["serverHeapMiB"],
                     "Supervisor heap configuration differs from the memory plan")
@@ -330,6 +393,7 @@ def run(args):
                     suite += ["--restore-from",str(args.restore_from),"--original-id",args.original_id]
                 subprocess.run(suite,check=True,timeout=900)
                 record["suite"] = read(out/"suite.json")["matched"]
+                require(record["suite"] is True, "Missing completed server suite")
             if args.check_mcp:
                 cmd = [sys.executable,"-B",str(BASE/"tests/live/mcp_acceptance.py"),"--root",str(server/"mtb"),
                        "--run-id",args.run_id+"-mcp","--output",str(out/"mcp.json")]
@@ -337,6 +401,7 @@ def run(args):
                     cmd.extend(["--installed","--server-python",str(args.installed)])
                 subprocess.run(cmd,check=True,timeout=300)
                 record["mcp"] = read(out/"mcp.json")["verdict"]
+                require(record["mcp"] == "PASS", "Missing completed MCP acceptance record")
             for phase in args.gt_phase:
                 # The reload check refers back to the fixture run, but ports must be new per boot.
                 group = args.run_id if phase == "ports" else args.gt_id or args.run_id
@@ -354,10 +419,21 @@ def run(args):
                     peer.game,peer.actor = args.peer_game,"viewer2"
                     connect(peer,"viewer2","peer",jobs,out,server_log,record)
                 record["loginMs"] = int(time.time()*1000)
+            original = None
             for entry in cases:
                 row, result = submit(bridge, session, entry)
                 record["tasks"].append(row)
                 require(row["matched"], f"Unexpected outcome for {row['taskId']}")
+                if args.reconnect:
+                    case = entry[0]["requestId"]
+                    if case == "chest":
+                        original = connection(result["results"]["online"]["server"])
+                    elif case == "disconnect":
+                        reconnect(args, bridge, record, jobs, out, server_log, result, original)
+                    elif case == "rejoin":
+                        after = connection(result["results"]["online"]["server"])
+                        require(after != original, "No new viewer connection")
+                        record["reconnect"]["after"] = after
                 if args.game and entry is cases[0]:
                     record["gl"] = gl = result["results"]["device"]["client"]["gl"]
                     record["frames"] = result["results"]["timing"]["client"]
@@ -399,6 +475,7 @@ def arguments(argv=None):
     parser.add_argument("--server", required=True, type=Path)
     parser.add_argument("--game", type=Path)
     parser.add_argument("--peer-game", type=Path, help="Second independent game directory for viewer2")
+    parser.add_argument("--reconnect", action="store_true", help="Dedicated single-viewer disconnect/rejoin test")
     parser.add_argument("--login-attempts",type=int,choices=[1,2,3],default=2)
     parser.add_argument("--java", required=True, type=Path)
     memory_plan.options(parser)
@@ -423,6 +500,13 @@ def arguments(argv=None):
     renderer.add_argument("--vglrun", type=Path, help="Path to operator-provided VirtualGL wrapper, EGL device 0")
     renderer.add_argument("--software", action="store_true")
     args = parser.parse_args(argv)
+    require(valid_id(args.run_id) and (not args.check_mcp or valid_id(args.run_id+"-mcp"))
+            and (not args.check_server or args.restore_from or valid_id(args.run_id+"-guards")),
+            "Invalid run ID or generated suite ID")
+    require(not args.reconnect or args.game and args.allow_actions and args.writes and
+            not (args.peer_game or args.allow_capture or args.case or args.check_server or args.check_mcp
+                 or args.gt_fixtures or args.gt_phase or args.gt_id or args.session_seconds),
+            "Reconnect needs one game, --writes and --allow-actions, with no other workload")
     require(args.session_seconds == 0 or 10 <= args.session_seconds <= 3600, "Session duration must be 10..3600 s")
     require(not args.restore_from or args.check_server,"--restore-from requires --check-server")
     require(not args.installed or args.check_mcp,"--installed requires --check-mcp")

@@ -255,6 +255,12 @@ def serve(args):
     if args.gt_fixtures:
         require(gtnh and args.writes,"GT fixtures require GTNH and write opt-in")
         jvm.append("-Dmtb.gt.fixture=true")
+    if getattr(args, "allow_disconnect", False):
+        require(args.writes and not args.disabled and not args.probe and
+                [a["id"] for a in policy["actors"] if "real_client" in a["kinds"]] == ["viewer"] and
+                settings(root, policy).get("online-mode") == "false",
+                "Controlled disconnect requires one paired, private, writable viewer")
+        jvm.append("-Dmtb.client.allowDisconnect=true")
     if gtnh:
         jvm.append("@java9args.txt")
     jvm += ["-jar", launcher,"nogui"]
@@ -390,6 +396,7 @@ def main():
                    help="Measure the same bounded Forge TPS query, verify bridge isolation and stop")
     p.add_argument("--probe-samples",type=int,choices=range(1,25),default=6)
     p.add_argument("--gt-fixtures",action="store_true")
+    p.add_argument("--allow-disconnect",action="store_true",help="Opt into the isolated viewer disconnect fault")
     command("stop").add_argument("--timeout",type=float,default=200)
     command("snapshot").add_argument("output",type=Path)
     command("deploy").add_argument("jar",type=Path,nargs="+")

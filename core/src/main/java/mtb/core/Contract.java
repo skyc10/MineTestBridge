@@ -170,6 +170,7 @@ public final class Contract {
         must(steps.size() > 0 && steps.size() <= 512, "Expected 1..512 steps");
         Budget preflight = new Budget(policy, scene.getAsJsonObject("limits"));
         mtb.blueprint.BlueprintContract blueprints = new mtb.blueprint.BlueprintContract();
+        boolean disconnected = false;
         for (JsonElement raw : steps) {
             JsonObject step = object(raw);
             String stepId = name(step,"id");
@@ -177,6 +178,11 @@ public final class Contract {
                 String op = string(step.get("op"));
                 must(!prior.containsKey(stepId), "Duplicate step");
                 if (!actions.has(op)) throw new Problem("UNSUPPORTED", "Unknown action");
+                must(!disconnected || isAssertion(op), "Only assertions may follow a disconnect");
+                if ("fault.disconnect".equals(op)) {
+                    must(clients.contains(owner) && actors.size() == 1, "Expected one real client");
+                    disconnected = true;
+                }
                 if (!capabilities.contains(op)) missing.add(op);
                 JsonObject spec = actions.getAsJsonObject(op);
                 JsonObject req = spec.getAsJsonObject("required"), opt = spec.getAsJsonObject("optional");

@@ -98,6 +98,13 @@ def generate(check=False):
                   {"actors": {"type": "array", "maxItems": 15, "items": ref("actor")},
                    "requires": {"type": "array", "uniqueItems": True, "items": {
                        "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"}}})}
+    if "fault.disconnect" in actions:
+        schema.update({"if":{"properties":{"steps":{"contains":{"properties":{"op":{"const":"fault.disconnect"}}},
+                                                     "minContains":1}}},
+                       "then":{"properties":{"actor":{"properties":{"kind":{"const":"real_client"}}},
+                                             "actors":{"maxItems":0},
+                                             "steps":{"contains":{"properties":{"op":{"const":"fault.disconnect"}}},
+                                                      "maxContains":1}}}})
     dump("actions.json", actions, check)
     dump("scenario.schema.json", schema, check)
     print(f"MTB 1.0 contract: {len(actions)} operations")

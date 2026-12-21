@@ -23,12 +23,11 @@ def check(condition, message):
         raise AssertionError(message)
 
 
-async def verify(args):
+async def verify(args, audit):
     input_scene = json.loads((ROOT/"scenarios/acceptance.json").read_bytes())
-    params = StdioServerParameters(command=args.server_python, args=["-B","-m","mtb_mcp","--root",str(args.root.resolve())],
+    params = StdioServerParameters(command=args.server_python, args=["-IB" if args.installed else "-B","-m","mtb_mcp","--root",str(args.root.resolve())],
                                   env={"PYTHONUTF8":"1", **({} if args.installed else {
                                       "PYTHONPATH":os.pathsep.join(map(str,[ROOT/"sdk-python",ROOT/"mcp-server"]))})})
-    audit = {"client":"mcp", "sdkVersion":version("mcp"), "calls":[], "screenshots":0, "verdict":"NOT_RUN"}
     async with stdio_client(params) as (read, write):
         async with ClientSession(read,write) as session:
             init = await session.initialize()
@@ -39,6 +38,10 @@ async def verify(args):
 
             async def tool(tool_name, *, failure=False, **fields):
                 start = time.monotonic()
+                audit["inFlight"] = {"name":tool_name}
+                if tool_name == "mtb_run":
+                    body = fields["scenario"]
+                    audit["inFlight"]["taskId"] = body["runId"] + "." + body["requestId"]
                 response = await session.call_tool(tool_name, arguments=fields)
                 data = json.loads(response.content[0].text)
                 check(data == response.structuredContent, "MCP JSON and structured result disagree")
@@ -46,6 +49,7 @@ async def verify(args):
                                        "taskId":data.get("taskId"), "verdict":data.get("verdict"),
                                        "error":data.get("error")})
                 check(response.isError == failure, (tool_name,str(data)[:500]))
+                del audit["inFlight"]
                 return data
 
             status = await tool("mtb_status")
@@ -120,8 +124,6 @@ async def verify(args):
             check(stopped["state"]=="CANCELLED" and stopped["verdict"]=="BLOCKED","Cancellation ineffective")
             check({c["name"] for c in audit["calls"]} == set(audit["catalog"]),"Untested advertised MCP tool")
     audit["verdict"]="PASS"
-    with args.output.open("x", encoding="utf-8") as out:
-        json.dump(audit,out,ensure_ascii=False,indent=2)
     print(json.dumps(audit["scenario"],ensure_ascii=False),len(audit["catalog"]),"live MCP tools PASS")
 
 
@@ -139,23 +141,37 @@ async def verify_image(session, root, task, step, audit):
     audit["screenshots"] += 1
 
 
-async def verify_archived(args):
+async def verify_archived(args, audit):
     """Interop with a stopped instance using only the signed-off report files."""
-    audit = {"client":"mcp", "sdkVersion":version("mcp"), "calls":[], "screenshots":0, "verdict":"NOT_RUN"}
-    params = StdioServerParameters(command=args.server_python, args=["-B","-m","mtb_mcp","--root",str(args.root.resolve())],
+    params = StdioServerParameters(command=args.server_python, args=["-IB" if args.installed else "-B","-m","mtb_mcp","--root",str(args.root.resolve())],
                                    env={"PYTHONUTF8":"1",**({} if args.installed else {
                                        "PYTHONPATH":os.pathsep.join(map(str,[ROOT/"sdk-python",ROOT/"mcp-server"]))})})
     async with stdio_client(params) as (read,write):
         async with ClientSession(read,write) as session:
             init = await session.initialize()
             check(init.serverInfo.name=="MineTestBridge", "Unexpected server")
+            audit["bridgeVersion"] = init.serverInfo.version
             audit["mcpVersion"] = init.protocolVersion
             for step in args.step.split(","):
                 await verify_image(session,args.root,args.image_task,step,audit)
     audit["verdict"]="PASS"
-    with args.output.open("x", encoding="utf-8") as out:
-        json.dump(audit,out,ensure_ascii=False,indent=2)
     print(args.image_task,audit["screenshots"],"native MCP images PASS")
+
+
+async def execute(args):
+    """Reserve evidence before starting. Never repeat a game action after a transport failure."""
+    audit = {"client":"mcp", "sdkVersion":version("mcp"), "calls":[], "screenshots":0, "verdict":"NOT_RUN",
+             "installed":args.installed, "startedMs":int(time.time()*1000)}
+    with args.output.open("x", encoding="utf-8") as out:
+        try:
+            action = verify_archived if args.images_only else verify
+            await asyncio.wait_for(action(args, audit), timeout=240)
+        except BaseException as exc:
+            audit.update(verdict="BLOCKED", error=type(exc).__name__)
+            raise
+        finally:
+            audit["endedMs"] = int(time.time()*1000)
+            json.dump(audit,out,ensure_ascii=False,indent=2)
 
 
 if __name__=="__main__":
@@ -171,4 +187,4 @@ if __name__=="__main__":
     args=parser.parse_args()
     if args.images_only and not args.image_task:
         parser.error("--images-only needs --image-task")
-    asyncio.run(asyncio.wait_for((verify_archived if args.images_only else verify)(args),timeout=240))
+    asyncio.run(execute(args))

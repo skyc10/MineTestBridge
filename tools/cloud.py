@@ -26,6 +26,7 @@ def command(argv, lock, wait, preset):
             "Use two independent game directories")
     require(not cfg.peer_game or not cfg.allow_capture, "Use a separate single-user visual job")
     extra = []
+    require(not cfg.reconnect or preset == "custom", "Reconnect runs in a separate custom job")
     if preset == "server":
         require(not cfg.game and cfg.writes and not cfg.restore_from, "Fresh server regression requires --writes")
         extra = ["--check-server"]

@@ -1,5 +1,6 @@
 {
   "client.pose":     {"mode":"observe","required":{},"optional":{}},
+  "fault.disconnect":{"mode":"fault","required":{},"optional":{}},
   "client.gui":      {"mode":"observe","required":{},"optional":{"offset":"nat","limit":"positive"}},
   "client.frames":   {"mode":"observe","required":{"frames":"positive"},"optional":{}},
   "client.parallel": {"mode":"observe","required":{"peer":"id","frames":"positive"},"optional":{}},

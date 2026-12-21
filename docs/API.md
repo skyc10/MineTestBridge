@@ -26,7 +26,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 
 ## 动作索引
 
-下表共 75 项，所有步骤还需要 `id`、`op`。`pos` 是三整数 XYZ，`key` 是资源键，`nat` 非负，`positive` 正整数，`meta` 范围 0–15。`requires` 可列操作和字段。运行时只可用 `status.capabilities` 与策略允许的子集。`blueprint.*` 须二选一给出 `plan` 或前一步 `source`。观察时 `load=true` 另需写权限。详细语义见 [角色](Actors.md)、[蓝图](Blueprint.md)、[客户端](Client.md)、[Qz](Qz.md)、[GT](GT.md) 和 [GT UI](GT-Client.md)。
+下表共 76 项，所有步骤还需要 `id`、`op`。`pos` 是三整数 XYZ，`key` 是资源键，`nat` 非负，`positive` 正整数，`meta` 范围 0–15。`requires` 可列操作和字段。运行时只可用 `status.capabilities` 与策略允许的子集。`blueprint.*` 须二选一给出 `plan` 或前一步 `source`。观察时 `load=true` 另需写权限。详细语义见 [角色](Actors.md)、[蓝图](Blueprint.md)、[客户端](Client.md)、[Qz](Qz.md)、[GT](GT.md) 和 [GT UI](GT-Client.md)。
 
 | 操作 | 模式 | 必填参数与类型 | 选填参数与类型 |
 | --- | --- | --- | --- |
@@ -84,6 +84,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 | `gt.discover` | observe | `kind` str | `namespace` str、`name` str、`map` str、`offset` nat、`limit` positive |
 | `gt.fixture` | fixture | `at` pos、`machine` str | — |
 | `client.pose` | observe | — | — |
+| `fault.disconnect` | fault | — | — |
 | `client.gui` | observe | — | `offset` nat、`limit` positive |
 | `client.frames` | observe | `frames` positive | — |
 | `client.parallel` | observe | `peer` id、`frames` positive | — |
