@@ -117,6 +117,35 @@ java -Xmx384m -cp "$cp;.local/qz/transform" mtb.qz.CheckSuite .local/qz-suite
 - `--build-view auto` 对达到 400,000 格的施工先在目标机位采样投影，再让同一生存玩家到相距 192 格的观察平台。服务端用任务票据持有施工区，在正常权限下向 Qz 申请施工。建议服务端和客户端视距均为 4，当前未对更大视距调优。启用 `--samples` 或 `--capture` 时，施工完毕后才返回原机位并等待 80 tick。仅测逻辑时不返回。可选 `near` 复验现场同步压力，或 `standby` 强制分离机位。远端机位无法证明玩家在工地旁边时的直播帧率。
 - C01 和 A09 使用串联的空场扫描、正式施工、逐格净空复核三个任务。首尾分别执行一次稀疏模型扫描，不放保留格标记。宿主作业以原版逐 tick 方式执行，分段报告进度。这里不单独验证投影期间的短暂世界变化，不执行额外整图 `reviewSite`。中间任务的 PASS 只代表施工回执通过，须由 `suite.py` 或 `audit.py` 核对同一会话的前后报告。手工复验传中间任务目录，工具会读取同级 `-before`、`-after`。大卡受宿主的快照额度、票据数、网络和时间限制，测试不会自动调整这些上限。
 
+### GTNH 扩展背包与两条补料路径
+
+**Gemini 实机报告**（`2026-12-21-e583e6e999ff-progress.md`，异常 3）记录，0.1.0 候选的 GTNH 组合测试 `combined.T01-build` 完成 12 条断言后停在 `supply`，报告 `QZ_HOST_REJECTED` 和“背包槽位或数量无效”。原始 `stock.server.fixture.issuedSlots` 共 19 项，从 36 号倒序到 18 号，每栈 7 至 64 件。第一项是 36 号槽的 64 件 `minecraft:stonebrick@0`。该发料槽已超出材料页的有效范围。相同版本的精简 Forge 组合曾通过 T01 自动算料。证据没有确定 GTNH 背包数组的总长度，也不支持将原因归给出生书。
+
+核对宿主 beta3 发行 JAR 及对应源码后，已确认旧夹具的槽位选择存在缺陷。
+
+- [InstanceMaterialService.page](https://github.com/QuanhuZeYu/Qz-Architect-Minecraft/blob/bf69046893534a6c4be3a71cd634cc03343430ce/src/main/java/club/heiqi/qz_architect/platform/forge/InstanceMaterialService.java#L110-L127) 会遍历整个 `mainInventory`。[ForgeStoredItems.key](https://github.com/QuanhuZeYu/Qz-Architect-Minecraft/blob/bf69046893534a6c4be3a71cd634cc03343430ce/src/main/java/club/heiqi/qz_architect/platform/forge/instance/ForgeStoredItems.java#L24-L37) 跳过空栈和非正数量。
+- [Materials.Source](https://github.com/QuanhuZeYu/Qz-Architect/blob/756bc4764af130c1bbd10ac22359e42c8e11e048/src/main/java/club/heiqi/qz_architect/core/instance/Materials.java#L88-L93) 只接受索引 0 到 35 且数量为正的来源。旧夹具从数组末尾向下找空槽。若背包数组长度超过 36，夹具可能选到材料页无法表示的槽。自动算料和逐槽装填都会先请求同一材料页。
+- 本次修正仅在前 `min(mainInventory.length, 36)` 个槽中找空位，保留所有原有物品，分批堆叠遵循物品上限、背包上限和每栈 64 件上限。在发料前及请求材料页前只读核对扩展区。已有可识别的越界物品返回 `QZ_SOURCE_OUT_OF_RANGE`，识别异常为 `QZ_SOURCE_UNREADABLE`，空位不足为 `QZ_SOURCE_CAPACITY`。均不会移走原有物品或改用其他补料方式。
+- 两端必须使用同一修正版。客户端在实际转移前对照本批发料明细检查 Qz 材料页中的槽号、物品注册名、数据值、无额外标签和数量。不一致时返回 `QZ_SOURCE_MISMATCH`。只有显式选择逐槽路径才会发出 `fillMaterial`。转移后若回执与背包增减不符，返回 `QZ_TRANSFER_UNSETTLED` 并停止后续施工。此时可能已经扣料，不会重发或回滚。
+
+可直接从新工具检查旧证据。以下 `$task` 指向原施工任务目录，未完成时退出码非零。检查 `phases.build.lastIssue.outsideSourceWindow` 与原报告 `results.stock.server.fixture.issuedSlots`，区分本轮发出的越界槽和启动时已有的物品。没有槽清单的历史记录只能保留未知项。新报告另给出背包数组长度 `inventorySlots`、可表示槽位上限 `sourceLimit` 和当时的空位数 `freeSlots`。若错误来自宿主，`diagnostic.requestedMethod` 是原计划，`hostStage` 仅在有证据时标出被拒的材料页查询或具体转移步骤。
+
+```powershell
+python -B scenarios/qz/progress.py $task --fixtures $fixtures
+python -B -m unittest discover -s tests/qz -p test_sources.py -v
+```
+
+**本地离线复现**使用锁定的真实 `Materials.Source`、`Materials.Page` 和 9、36、37、40、54 槽合成数组。37 槽是可重现该边界的最小数组。T01、T02 原卡分别解出 979 件、53 件，按每栈最多 64 件模拟发料为 19 槽和 9 槽。T01 使用旧顺序时复现 36 至 18 号、首栈石砖 64 件、每栈 7 至 64 件，36 号被相同的上游异常拒绝。保留四个合成占用槽后，新逻辑分配 35 至 17 号，19 项通过材料页核对。此结果只覆盖槽位选择与材料页比对，修正版的 GTNH 实机结果仍待新一轮复测。
+
+对照时分别给精简 Forge 和 GTNH 组合准备**两个全新的隔离副本**，同卡、同坐标、同相机，每个副本只执行其中一种路径。以下仅导出脚本。把两份文件分别交给已授权的双端测试运行器，使用不同运行号。一次失败后保留现场，禁止在原背包或原投影上改模式补跑。
+
+```powershell
+python -B scenarios/qz/run.py T01 --fixtures $fixtures --supply-mode replenish --samples 40 --export build/qz-auto.json
+python -B scenarios/qz/run.py T01 --fixtures $fixtures --supply-mode slots --samples 40 --export build/qz-slots.json
+```
+
+每组单独运行 `audit.py` 和 `progress.py`。核对 `supply.client.method`、`checkedSlots`、`pageSources`、`supply.server.reconciled` 及逐格扫描。两条路径都应检查 19 个 T01 来源槽。只有逐槽路径才有 19 条 `deposits`。两者各自应消耗 979 件、全体 2,717 个位置匹配，未确定数量为零。`checkedSourceSlots` 是材料页输入核对数，`confirmedManualSlots` 是逐槽转移回执数。自动算料的逐槽转移回执数为 0。历史缺少输入核对凭证时不计入核对数。不同方法的同一卡片分别汇报，不能在同一候选矩阵内重复计分。
+
 ### C01 和 A09 三阶段验收
 
 使用全新且已核准的隔离空场。两张卡分开运行有利于保留失败现场。下表来自 `--samples 40` 的**离线导出**。数量是预算与独立预期，尚未据此认定施工通过。

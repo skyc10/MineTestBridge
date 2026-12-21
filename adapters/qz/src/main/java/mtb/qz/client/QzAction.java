@@ -21,6 +21,7 @@ import java.util.UUID;
 import mtb.client.api.ClientAction;
 import mtb.client.api.ClientExtensions;
 import mtb.client.api.ClientFailure;
+import mtb.qz.SourceSlots;
 
 /**
  * Runs only on the paired Minecraft client. Use the actual remote ToolSession, not
@@ -47,6 +48,8 @@ final class QzAction implements ClientAction {
     private long expectedRevision;
     private JsonArray expectedSlots, deposits;
     private Materials.Source[] sources;
+    private boolean manual;
+    private int pageSources;
     private long containerRevision, moved;
     private int depositIndex;
 
@@ -80,9 +83,11 @@ final class QzAction implements ClientAction {
         basis = JSON.fromJson(command.get("basis"), int[].class);
         transform = SpatialTransform.restore(size[0], size[1], size[2], anchor[0], anchor[1], anchor[2], basis);
         if (command.has("revision")) expectedRevision = command.get("revision").getAsLong();
-        if (command.has("issuedSlots")) {
-            expectedSlots = command.getAsJsonArray("issuedSlots");
-            require("qz.prepare".equals(op) && expectedSlots.size() > 0 && expectedSlots.size() <= 36,
+        if ("qz.prepare".equals(op)) {
+            manual = command.has("issuedSlots");
+            require(manual != command.has("checkSlots"), "Expected exactly one supply method");
+            expectedSlots = command.getAsJsonArray(manual ? "issuedSlots" : "checkSlots");
+            require((!manual || expectedSlots.size() > 0) && expectedSlots.size() <= Materials.MAX_SOURCES,
                     "Invalid physical deposit batch");
         }
     }
@@ -101,9 +106,15 @@ final class QzAction implements ClientAction {
         if (reply != null && !reply.success()) {
             // Upstream errors can contain private paths. Preserve the operation, not a local path.
             String message = reply.error;
-            if (message.contains("/") || message.contains("\\") || message.contains("\n"))
+            if (message == null || message.length() > 160 || message.contains("/")
+                    || message.contains("\\") || message.contains("\n") || message.contains("\r"))
                 message = "Host reported an error. Inspect the isolated Qz log.";
-            throw new ClientFailure("QZ_HOST_REJECTED", op + " " + message);
+            String stage = "";
+            if ("qz.prepare".equals(op) || "qz.remove".equals(op)) {
+                stage = phase == 1 ? " materials" : phase == 3 ? " fillMaterial"
+                        : "qz.remove".equals(op) ? " remove" : " replenishMaterials";
+            }
+            throw new ClientFailure("QZ_HOST_REJECTED", op + stage + " " + message);
         }
         if ("qz.project".equals(op)) return project(command);
         if ("qz.reopen".equals(op)) {
@@ -215,22 +226,15 @@ final class QzAction implements ClientAction {
             Materials.Page page = (Materials.Page) reply.value;
             require(instance.equals(page.instance) && !page.locked && page.factsRevision == expectedRevision,
                     "Material container changed or locked");
-            if (expectedSlots != null) {
-                // Only the slots named by the server fixture can be passed to the official
-                // single-slot action. Resolve all keys from this live Qz inventory snapshot.
-                sources = new Materials.Source[36];
-                for (Materials.Source source : page.sources) sources[source.slot] = source;
-                boolean[] seen = new boolean[36];
-                for (int i = 0; i < expectedSlots.size(); i++) {
-                    JsonObject row = expectedSlots.get(i).getAsJsonObject();
-                    int slot = row.get("slot").getAsInt();
-                    require(slot >= 0 && slot < 36 && !seen[slot], "Invalid or repeated fixture slot");
-                    seen[slot] = true;
-                    Materials.Source source = sources[slot];
-                    require(source != null && !source.hasTag && source.identity.equals(row.get("item").getAsString())
-                            && source.damage == row.get("meta").getAsInt()
-                            && source.available == row.get("count").getAsInt(), "Qz source differs from fixture");
+            if (!remove) {
+                try {
+                    sources = SourceSlots.match(page, expectedSlots);
+                    pageSources = page.sources.size();
+                } catch (IllegalArgumentException mismatch) {
+                    throw new ClientFailure("QZ_SOURCE_MISMATCH", mismatch.getMessage());
                 }
+            }
+            if (manual) {
                 deposits = new JsonArray();
                 containerRevision = page.containerRevision;
                 phase = 3;
@@ -264,10 +268,12 @@ final class QzAction implements ClientAction {
                 return null;
             }
             return object("method", "fillMaterial", "code", result.code.name(), "deposits", deposits,
+                    "checkedSlots", expectedSlots.size(), "pageSources", pageSources,
                     "containerRevision", containerRevision, "actualMoved", moved, "requested", moved,
                     "unresolved", 0, "reconstructionUnavailable", false);
         }
         JsonObject out = object("code", result.code.name(), "containerRevision", result.containerRevision,
+                "checkedSlots", expectedSlots.size(), "pageSources", pageSources,
                 "unresolved", result.unresolved, "reconstructionUnavailable", result.reconstructionUnavailable);
         out.addProperty("method", "replenishMaterials");
         if (result.total != null) {
