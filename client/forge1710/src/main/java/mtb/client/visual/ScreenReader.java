@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.inventory.Container;
@@ -25,6 +26,7 @@ public final class ScreenReader {
     private WeakReference<GuiScreen> screen = new WeakReference<>(null);
     private WeakReference<List<?>> buttons = new WeakReference<>(null);
     private long draws;
+    private long chestInits;
     private WeakReference<GuiScreen> lastDraw = new WeakReference<>(null);
 
     @SubscribeEvent public void onDraw(GuiScreenEvent.DrawScreenEvent.Post event) {
@@ -33,12 +35,14 @@ public final class ScreenReader {
     }
 
     long draws() { return draws; }
+    long chestInits() { return chestInits; }
 
     boolean matches(long before, GuiScreen expected) {
         return expected == null ? draws == before : draws == before + 1 && lastDraw.get() == expected;
     }
 
     @SubscribeEvent public void onInit(GuiScreenEvent.InitGuiEvent.Post event) {
+        if (event.gui instanceof GuiChest) chestInits++;
         if (event.gui instanceof GuiContainer) {
             screen = new WeakReference<>(event.gui);
             buttons = new WeakReference<List<?>>(event.buttonList);

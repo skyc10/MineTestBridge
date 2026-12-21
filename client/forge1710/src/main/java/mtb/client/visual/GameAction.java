@@ -23,6 +23,7 @@ import static mtb.client.ChestCheck.require;
 
 final class GameAction implements ClientAction {
     private final ScreenReader screens;
+    private final ClientChestTimeline timeline;
     private int ticks;
     private boolean clicked;
     private boolean slotCanTake;
@@ -32,7 +33,10 @@ final class GameAction implements ClientAction {
     private int previousSlot;
     private int hotbar;
 
-    GameAction(ScreenReader screens) { this.screens = screens; }
+    GameAction(ScreenReader screens, ClientChestTimeline timeline) {
+        this.screens = screens;
+        this.timeline = timeline;
+    }
 
     @Override public JsonObject execute(JsonObject step) {
         Minecraft mc = Minecraft.getMinecraft();
@@ -43,7 +47,6 @@ final class GameAction implements ClientAction {
         if (op.equals("client.pose")) {
             JsonObject data = pose(mc);
             data.add("hand", HandCheck.describe(p));
-            data.addProperty("screenOpen", mc.currentScreen != null);
             return data;
         }
         if (op.equals("client.emptyHand")) return emptyHand(mc, p, step);
@@ -82,6 +85,7 @@ final class GameAction implements ClientAction {
         if (op.equals("client.sharedSlot")) return sharedSlot(mc, p, c, step);
         if (op.equals("client.close")) {
             clicked = true;
+            if (timeline != null) timeline.marker("closeCallTick", ticks);
             p.closeScreen();
             return null;
         }
@@ -118,8 +122,13 @@ final class GameAction implements ClientAction {
             before = counts;
             slotCanTake = c.getSlot(0).canTakeStack(p);
             clicked = true;
+            if (timeline != null) {
+                timeline.marker("clickTick", ticks);
+                timeline.counts("beforeClick", before);
+            }
             clickReturnedStack = mc.playerController.windowClick(c.windowId, 0, 0, 1, p) != null;
             immediateCounts = ChestCheck.sharedCounts(p, false);
+            if (timeline != null) timeline.counts("afterClick", immediateCounts);
             return null;
         }
         // Return the final *observed* counts even on a timeout. The server independently
@@ -199,6 +208,7 @@ final class GameAction implements ClientAction {
         require(!ForgeEventFactory.onPlayerInteract(p, PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK, x, y, z,
                 hit.sideHit, mc.theWorld).isCanceled(), "EVENT_CANCELLED", "Client-side use was cancelled");
         clicked = true;
+        if (timeline != null) timeline.marker("openCallTick", ticks);
         if (mc.playerController.onPlayerRightClick(p, mc.theWorld, null, x, y, z, hit.sideHit, hit.hitVec)) p.swingItem();
         return null;
     }
@@ -212,6 +222,9 @@ final class GameAction implements ClientAction {
     static JsonObject pose(Minecraft mc) {
         EntityClientPlayerMP p = mc.thePlayer;
         JsonObject data = new JsonObject();
+        data.addProperty("screenOpen", mc.currentScreen != null);
+        data.addProperty("windowId", p.openContainer == null ? -1 : p.openContainer.windowId);
+        data.addProperty("cursorOccupied", p.inventory.getItemStack() != null);
         data.add("position", numbers(p.posX, p.boundingBox.minY, p.posZ));
         data.add("eye", numbers(p.posX, p.posY, p.posZ));
         data.addProperty("yaw", p.rotationYaw);

@@ -12,6 +12,7 @@ import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import mtb.client.HotbarPlan;
+import mtb.client.TickHistory;
 import mtb.client.Wire;
 import mtb.client.api.ClientAction;
 import mtb.client.api.ClientExtensions;
@@ -199,6 +200,65 @@ public final class ClientChecks {
         check(stats.get("maxMspt").getAsDouble() == 201, "largest server cost");
     }
 
+    private static void timeline() throws Exception {
+        reject(() -> new TickHistory(100000));
+        TickHistory series = new TickHistory(TickHistory.SERVER_ROWS);
+        JsonObject state = new JsonObject();
+        state.addProperty("windowId", 1);
+        check(series.latest() == null, "empty history");
+        series.add(10, 52, state);
+        JsonObject saved = series.latest();
+        for (int tick = 11; tick <= 210; tick++) {
+            JsonObject same = new JsonObject();
+            same.addProperty("windowId", 1);
+            series.add(tick, 50 + tick, same);
+        }
+        check(saved.get("last").getAsLong() == 10, "earlier progress snapshot stays detached");
+        check(series.latest().get("last").getAsLong() == 210 && series.latest().get("worldLast").getAsLong() == 260
+                && series.snapshot().getAsJsonArray("runs").size() == 1, "unchanged END ticks compress");
+        reject(() -> series.add(210, 261, state));
+        reject(() -> series.add(209, 262, state));
+        for (int max : new int[]{TickHistory.CLIENT_ROWS, TickHistory.SERVER_ROWS}) {
+            TickHistory history = new TickHistory(max);
+            long first = Long.MAX_VALUE - 1000;
+            for (int i = 0; i < 200; i++) {
+                JsonObject observation = new JsonObject();
+                observation.addProperty("windowId", 255);
+                observation.addProperty("playerStone", 2304);
+                observation.addProperty("slot0", i / 2 % 2);
+                observation.addProperty("cachedSlot0", -1);
+                observation.addProperty("cursorOccupied", false);
+                observation.addProperty("chestGui", true);
+                observation.addProperty("canClick", false);
+                observation.addProperty("guiInits", 0);
+                history.add(first + i, first - i, observation);
+            }
+            JsonObject snapshot = history.snapshot();
+            check(snapshot.get("samples").getAsInt() == 200 && snapshot.get("omittedTicks").getAsInt() == 200 - max * 2
+                    && snapshot.getAsJsonArray("runs").size() == max, "bounded alternating history");
+            check(snapshot.getAsJsonArray("runs").get(max/2 - 1).getAsJsonObject().get("last").getAsLong() == first + max - 1
+                    && snapshot.getAsJsonArray("runs").get(max/2).getAsJsonObject().get("first").getAsLong() == first + 200 - max
+                    && history.latest().get("last").getAsLong() == first + 199, "retain head and tail");
+            JsonObject trace = new JsonObject();
+            trace.addProperty("acceptedTick", first);
+            trace.addProperty("replyTick", first + 199);
+            trace.add("observations", snapshot);
+            JsonObject reply = new JsonObject();
+            reply.add("trace", trace);
+            if (max == TickHistory.CLIENT_ROWS) {
+                check(Wire.encode(reply).length < Wire.MAX_BYTES / 3, "trace leaves room for result envelope");
+                check(TickHistory.validTrace(Wire.decode(Wire.encode(reply)).get("trace")), "exact wire round trip");
+                trace.addProperty("arbitrary", 100);
+                check(!TickHistory.validTrace(trace), "reject unknown trace fields");
+                trace.remove("arbitrary");
+                trace.addProperty("replyTick", "untrusted output");
+                check(!TickHistory.validTrace(trace), "reject arbitrary text");
+                trace.addProperty("replyTick", 1.5);
+                check(!TickHistory.validTrace(trace), "reject fractional ticks");
+            } else check(!TickHistory.validTrace(trace), "refuse oversized client runs");
+        }
+    }
+
     private static void capture() throws Exception {
         TestSettings settings = new TestSettings(false, 0, 76.5F);
         JsonObject world = new JsonObject();
@@ -304,6 +364,7 @@ public final class ClientChecks {
         extensions();
         frames();
         parallel();
+        timeline();
         hotbar();
         capture();
         png(Paths.get(args[0]));

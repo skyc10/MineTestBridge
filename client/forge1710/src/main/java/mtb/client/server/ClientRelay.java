@@ -24,6 +24,7 @@ public final class ClientRelay {
     private EntityPlayerMP recipient;
     private ServerProxy.Mailbox mailbox;
     private JsonObject pending;
+    ServerChestTimeline.Track trace;
 
     public ClientRelay() { peer = null; }
     ClientRelay(String peer) { this.peer = Wire.id(peer); }
@@ -90,6 +91,7 @@ public final class ClientRelay {
             recipient = p;
             pending = command;
             ClientMod.channel.sendTo(packet, p);
+            if (trace != null) trace.sent(Wire.string(step, "tracePhase"), ctx.tick);
             return null;
         }
         JsonObject expected = pending.getAsJsonObject("step");
@@ -106,6 +108,7 @@ public final class ClientRelay {
                         || !identity.equals(Wire.string(reply, "actor"))
                         || !Wire.string(pending, "uuid").equals(Wire.string(reply, "uuid"))
                         || !Wire.string(expected, "id").equals(Wire.string(reply, "stepId"))) continue;
+                if (trace != null) trace.received(ctx.tick, reply);
                 clear();
                 if (reply.has("error")) {
                     String code = Wire.string(reply, "error");

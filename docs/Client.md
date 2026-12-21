@@ -162,6 +162,40 @@ python -B tests/client/evidence.py "$S/mtb/runs/two01.parallel" "$S/mtb/runs/two
 
 双端结果的 `identities` 保存对应角色和 UUID，`stages.<阶段>.dispatchedTick` 与 `completedTick` 保存阶段起止，`stages.<阶段>.<角色>.client` 和 `server` 为双端各自回读。帧样本以同机系统时间 `startedMs`、`endedMs` 计算重叠时长，间隔本身用单调时钟。服务端从 `MinecraftServer.tickTimeArray` 读取请求至响应之间的已完成刻，`server.tickTimes` 含样本数、平均、P95 和最大耗时，单位为毫秒。双人同箱交互的 `server.before` 和 `after` 顺序为 [主玩家,第二玩家,箱子]，仅统计无 NBT 的原版石头。每个副本的玩家原始库存可能不同，按增量核验胜者。
 
+### 同箱争抢的只读时间线
+
+使用同一版 `mtb_client` 安装在专服和两个客户端。以下命令使用上文准备的新实例，先测异常关窗，再测双方只读和争抢。三个箱子坐标都须留空。每轮使用新的 runId。执行负例前确认仍有空热键槽，也为胜者预留背包空槽。
+
+```powershell
+python -B tools/lab.py --server $S --game $A --peer-game $B --java $Java --run-id trace01 --writes --allow-actions --case 'scenarios/client/parallel-empty.json,BLOCKED,STACK_MISMATCH' --case scenarios/client/parallel-cleanup.json --case scenarios/client/parallel-chest.json --case scenarios/client/parallel-race.json
+python -B tests/client/evidence.py --require-diagnostics --require-timeline "$S/mtb/runs/trace01.parallel-empty" "$S/mtb/runs/trace01.parallel-cleanup" "$S/mtb/runs/trace01.parallel-chest" "$S/mtb/runs/trace01.parallel-race"
+```
+
+- [parallel-empty](../scenarios/client/parallel-empty.json) 让 Alice 在 [376,96,344] 放原版空箱并保留石头。两名客户端都开箱后，专服进入 inspect 并拒绝向空箱发送争抢指令。期望 `BLOCKED / STACK_MISMATCH`，报告须给出实际计数和坐标。时间线应只有 open 的交换记录。
+- [parallel-cleanup](../scenarios/client/parallel-cleanup.json) 随后只读采样 20 帧间隔，10 条断言核对客户端界面已关闭、双方客户端及专服回读的窗口号为 0、光标为空。离线联审要求同一实例、worldSession 和 runId，且已有更早的空箱拒绝或明确审查的同步失败。结果只说明复查时的状态，不能推断清理发生的准确时刻。
+
+成功结果保存在 `results.dual.timeline`。开窗阶段开始后若操作出错，可在 `firstDifference.timeline` 查阅已取得的证据。外层预算耗尽或任务取消时检查 `firstDifference.lastProgress`，其中保留最近一次发布的专服状态、最近回执和双方最后一次共同核对通过的库存。若未进入开窗阶段、连接已断或动作提前中止，时间线可能缺失或仅有单侧回执。
+
+| 字段 | 采样与解释 |
+| --- | --- |
+| `actors.<角色>.server` | 从 open 实际下发刻起，每次专服 END 回调推进动作之前采样。窗口号、光标占用、36 槽无标签石头总数和专服 `quantityOnly` 标志按角色分列。仅在匹配坐标的原版单箱中读取目标槽。 |
+| `actors.<角色>.exchanges.<阶段>` | `sentTick` 是专服调用 MTB 发送接口的刻。`replyTick` 是专服主线程读到匹配 MTB 回执的刻。阶段依次为 open、inspect、可选 click 和 sync、close。 |
+| `exchanges.<阶段>.client` | 客户端 END 回调接受指令及生成回执的 `acceptedTick`、`replyTick`。对应阶段另记调用原版接口的 `openCallTick`、`clickTick`、`closeCallTick`。点击时沿用实际调用前后的 `beforeClick` 和 `afterClick`，顺序为 [玩家,箱子]。 |
+| `client.observations` | 每个客户端在 END 回调动作后采样。相邻指令间的空闲刻并入下一份回执。仅记录当前活动 GuiChest 对应的单箱，箱子坐标由专服核对。`guiInits` 是自上一采样后 Forge GuiChest 界面初始化事件次数，调整窗口尺寸也可能触发。 |
+| `slot0`、`cachedSlot0`、`canClick` | 第 0 槽实际石头数、原版 `Container.inventoryItemStacks` 同槽缓存，以及 `isPlayerNotUsingContainer` 在采样时的返回值。槽数 0 代表空，−1 代表其他栈或没有该缓存项。客户端缓存不一定跟随当前槽位。该标志不能替代 `Slot.canTakeStack`，缓存无法证明对端已收到更新。 |
+| `checks`、`canInteract`、`eventResult` | Forge 1.7.10 的 `PlayerOpenContainerEvent` 在容器持续交互检查中触发。只统计两次专服采样间匹配目标的事件，记录最后一次原始可交互值和 LOWEST 监听时看到的事件结果。单刻可能多次检查。 |
+| `lastAgreement` | 仅在 inspect 或 sync 阶段两名玩家的回执与专服权威计数全部一致后更新。包含阶段、专服刻、两个客户端刻和 [主玩家,第二玩家,箱子]。从未共同确认时为 null。 |
+
+三个进程各有独立游戏刻。以相同的阶段和角色配对发送与回执，不能直接比较三条时间线的数字大小。`runs` 将连续相同状态合并到含首尾的 `first..last`，`worldFirst` 和 `worldLast` 是该段两端读到的本地世界总时间。每名玩家专服最多 32 段，每次客户端回执最多 16 段，超出时保留首尾各半。`samples` 含全部采样，`omittedTicks` 明示中间删去的刻数。`unavailable` 表示当刻无法获取状态。审计 JSON 中 `changes` 的刻号是首次观察到该状态的保留样本，事件数仅累计保留段。受限回执中没有 NBT 正文、聊天、原版包内容、系统输入或任意文件。
+
+例如不同步时，在下列命令输出中对照 `paired.actual`、`paired.expected`、`paired.timeline.lastAgreement` 和两端 `exchanges.sync.client.changes`。命令只显式接受 `parallel-race` 在 sync 阶段等待满 200 个客户端刻后返回的 `BLOCKED / CLIENT_DESYNC`，保留原始判定。断线、超时或证据残缺继续报错。
+
+```powershell
+python -B tests/client/evidence.py --require-timeline --require-diagnostics --allow-desync "$S/mtb/runs/trace01.parallel-race"
+```
+
+审核旧版归档时可以省略 `--require-timeline`。完全缺少时间线的旧记录可继续读取，已有时间线时始终检查其完整性。新报告若拒收异常客户端诊断，会在对应回执显示 `invalidTrace`，不改动原有库存判定。逐刻样本无法观测同一刻内已经消失的变化。这里没有拦截原版网络包、添加容器同步接收者、重发交易或强制刷新库存，因此无法确定原版点击包实际处理顺序，也无法单凭这些观察归因到具体模组。
+
 ## Linux x86_64 与直通核显
 
 专服、客户端、控制器可在同一台已获授权的 Linux 主机分进程运行，使用同一非 root 测试账户、独立交换目录和本机回环。需要足够的 CPU、内存、私有显示会话和实际工作中的 OpenGL。Forge 两端 JVM 最大堆分别为 1536 MiB 和 2 GiB，GTNH 示例分别为 5900 MiB 和 5 GiB，仍需预留堆外与系统内存。共用测试机时按主机既有调度与负载约定串行跑重任务。本工具不登录云主机、创建远程服务、开放 X11 TCP、修改显卡权限或安装驱动。

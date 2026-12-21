@@ -1,9 +1,13 @@
 package mtb.client.server;
 
 import cpw.mods.fml.common.Loader;
+import cpw.mods.fml.common.eventhandler.EventPriority;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import java.util.concurrent.ArrayBlockingQueue;
 import mtb.client.ClientMod;
 import net.minecraft.network.INetHandler;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.PlayerOpenContainerEvent;
 
 /** No client-side classes are resolved on the dedicated server. */
 public final class ServerProxy implements ClientMod.Endpoint {
@@ -11,7 +15,15 @@ public final class ServerProxy implements ClientMod.Endpoint {
     private static volatile Mailbox[] targets = new Mailbox[0];
 
     @Override public void init() {
-        if (Loader.isModLoaded("minetestbridge")) ClientAdapter.register();
+        if (Loader.isModLoaded("minetestbridge")) {
+            ClientAdapter.register();
+            MinecraftForge.EVENT_BUS.register(this);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onContainerCheck(PlayerOpenContainerEvent event) {
+        ServerChestTimeline.observe(event);
     }
 
     @Override public void receive(INetHandler connection, ClientMod.Packet message) {

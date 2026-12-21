@@ -24,6 +24,7 @@ class ComponentChecks(unittest.TestCase):
             self.assertEqual(len(methods), code.count("@SubscribeEvent"), source.name)
         self.assertIn("ScreenReader", handlers)
         self.assertIn("ClientProxy", handlers)
+        self.assertIn("ServerProxy", handlers)
 
     @unittest.skipUnless(JAR.exists(), "Build the optional JAR to inspect SRG classes")
     def test_installed_jar_side_boundaries(self):
@@ -36,6 +37,14 @@ class ComponentChecks(unittest.TestCase):
             self.assertIn(b"func_78765_e", action, "Map the vanilla updateController synchronization path")
             self.assertIn(b"field_70461_c", action, "Map InventoryPlayer.currentItem")
             self.assertIn(b"client.emptyHand", z.read("mtb/client/server/ClientAdapter.class"))
+            cache = z.read("mtb/client/ChestSample.class")
+            self.assertIn(b"field_75153_a", cache, "Map Container.inventoryItemStacks")
+            self.assertIn(b"func_75129_b", cache, "Map Container.isPlayerNotUsingContainer")
+            listener = z.read("mtb/client/server/ServerChestTimeline.class")
+            self.assertIn(b"field_71137_h", listener, "Map EntityPlayerMP.isChangingQuantityOnly")
+            self.assertIn(b"PlayerOpenContainerEvent", listener)
+            self.assertIn(b"ThreadLocal", listener)
+            self.assertIn(b"remove", listener)
             hand = z.read("mtb/client/HandCheck.class")
             self.assertIn(b"hasEmptySlot", hand)
             self.assertNotIn(b"net/minecraft/nbt/", hand, "Never inspect item tags for hand diagnostics")
@@ -44,6 +53,11 @@ class ComponentChecks(unittest.TestCase):
                 if not path.endswith(".class"):
                     continue
                 bytecode = z.read(path)
+                if "ChestTimeline" in path or "ChestSample" in path:
+                    for forbidden in (b"java/lang/reflect/", b"io/netty/", b"net/minecraft/network/play/",
+                                      b"setResult", b"setCanceled", b"func_75128_a", b"func_75132_a", b"func_75142_b",
+                                      b"func_75144_a", b"func_71120_a", b"func_78753_a", b"func_82869_a"):
+                        self.assertNotIn(forbidden, bytecode, "Timeline observer must stay passive: " + path)
                 self.assertEqual(int.from_bytes(bytecode[6:8], "big"), 52, path)
                 if "/visual/" not in path:
                     self.assertNotIn(b"net/minecraft/client/", bytecode, path)
@@ -52,11 +66,13 @@ class ComponentChecks(unittest.TestCase):
                     self.assertNotIn(b"mtb/forge/", bytecode, path)
                     self.assertNotIn(b"mtb/core/", bytecode, path)
         report = subprocess.check_output(
-            ["javap", "-public", "-cp", str(JAR), "mtb.client.visual.ClientProxy", "mtb.client.visual.ScreenReader"],
+            ["javap", "-public", "-cp", str(JAR), "mtb.client.visual.ClientProxy", "mtb.client.visual.ScreenReader",
+             "mtb.client.server.ServerProxy"],
             text=True, errors="replace")
         for cls in ("ClientProxy", "ScreenReader"):
             self.assertIn("public final class mtb.client.visual." + cls, report)
-        for method in ("onTick", "onRender", "onInit", "onDraw"):
+        self.assertIn("public final class mtb.client.server.ServerProxy", report)
+        for method in ("onTick", "onRender", "onInit", "onDraw", "onContainerCheck"):
             self.assertIn("public void " + method + "(", report)
 
 
