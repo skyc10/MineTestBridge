@@ -117,6 +117,41 @@ java -Xmx384m -cp "$cp;.local/qz/transform" mtb.qz.CheckSuite .local/qz-suite
 - `--build-view auto` 对达到 400,000 格的施工先在目标机位采样投影，再让同一生存玩家到相距 192 格的观察平台。服务端用任务票据持有施工区，在正常权限下向 Qz 申请施工。建议服务端和客户端视距均为 4，当前未对更大视距调优。启用 `--samples` 或 `--capture` 时，施工完毕后才返回原机位并等待 80 tick。仅测逻辑时不返回。可选 `near` 复验现场同步压力，或 `standby` 强制分离机位。远端机位无法证明玩家在工地旁边时的直播帧率。
 - C01 和 A09 使用串联的空场扫描、正式施工、逐格净空复核三个任务。首尾分别执行一次稀疏模型扫描，不放保留格标记。宿主作业以原版逐 tick 方式执行，分段报告进度。这里不单独验证投影期间的短暂世界变化，不执行额外整图 `reviewSite`。中间任务的 PASS 只代表施工回执通过，须由 `suite.py` 或 `audit.py` 核对同一会话的前后报告。手工复验传中间任务目录，工具会读取同级 `-before`、`-after`。大卡受宿主的快照额度、票据数、网络和时间限制，测试不会自动调整这些上限。
 
+### C01 和 A09 三阶段验收
+
+使用全新且已核准的隔离空场。两张卡分开运行有利于保留失败现场。下表来自 `--samples 40` 的**离线导出**。数量是预算与独立预期，尚未据此认定施工通过。
+
+| 卡片 | 首尾各扫描格数 | 正式施工预计用料 | 批次 | 施工任务步数 | 施工格数上限 | 区块上限 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| C01 | 875,037 | 42,391 | 28 | 152 | 917,460 | 123 |
+| A09 | 3,477,969 | 202,955 | 145 | 418 | 3,680,956 | 171 |
+
+按默认旋转、默认起点和机位导出以上数字。脚本合计扫描、发料、机位、施工和复核成本，区块去重后计入照明邻区和 Qz 初始未变换角。若将 A09 的批量改为 1,024，虽然批次未超过 200，加入机位和扫描准备后会超过 512 步，导出即失败。服务端仍执行其独立的权限、越界与预算校验。
+
+```powershell
+python -B scenarios/qz/suite.py --root "$srv/mtb" --mode build --cards C01 --samples 40 --run-id large1
+python -B scenarios/qz/suite.py --root "$srv/mtb" --mode build --cards A09 --samples 40 --run-id large2
+```
+
+串联执行时，每一步都要收到本轮提交的回执。进入下一阶段前校验原请求 SHA-256、逐条事件、断言对应的真实读数、终态和独立模型。三段须使用同一任务前缀、会话、世界、角色、构建、位置、锚点、镜像和旋转，并按服务端 tick 先后排列。施工必须走真实生存投影及物资路径。空场检查需要所有格均为空气，终检需要逐格比对，含保留格净空检查。缺段、错位或材料身份不符都阻止通过。三段任务遇到原编号回执会停止，避免用过期空场授权新施工。
+
+### 只读进度和故障定位
+
+在执行期间或取回本地证据副本后，向工具提供**中间任务路径**，即便该目录尚未创建。下面的路径只是示例，使用实际任务前缀替换。只读取已存在的文件，不提交任务、不取消、不写入进度。
+
+```powershell
+$task = "$srv/mtb/runs/large1.C01-build"
+python -B scenarios/qz/progress.py $task --fixtures $fixtures --live-status
+python -B scenarios/qz/progress.py $task --fixtures $fixtures
+python -B scenarios/qz/audit.py $task --fixtures $fixtures
+```
+
+- `phases` 分列三个阶段的事件数、末次证据 tick、未决动作、进度、预算和错误。读取以打开日志时的长度为界。若正在写最后一行或恢复时保留断行，标为 `tornTail`，只认之前的完整事件。已封存的成功日志有断行会被拒绝。
+- 可选 `--live-status` 只在缺少终态时查询同一交换根的 `status.json`。当前任务相符且心跳新鲜才显示 `CURRENT`。过期、异会话或缺少心跳都无法证明当前操作已经停止。没有作业终态时，`lastProgress.elapsedTicks` 是服务端等待回执的时长。宿主施工位置样本见终态原始报告的 `results.job.client.progress`，不能从等待时长估算已放置格数。
+- `materials` 中 `issued` 是已确认发料件数，`confirmedTransferred` 是客户端与专服双边确认的实际转移件数。逐槽模式还核对材料、数据值、槽号、数量和库存修订。差额 `issuedUnconfirmed` 表示发料后未确认转移的数量，不表示背包当前仍有多少。作业未回执或消耗清单不全时，`itemsUsed`、`itemsReturned`、`itemsUncertain` 保持 `null`。已转移、实际消耗和当前库存需要分别核查。
+- 出错时先看 `stoppedPhase` 和该阶段 `diagnostic`。独立扫描差异使用 `worldDifference`，Qz 作业问题使用 `hostIssue`。两者各自保留可用坐标和材料信息。通道关闭、超时、取消和重启恢复均可能已有实物变化。保留完整冷副本和原始记录，不能根据缺失回执重新发料。
+- 进度命令仅在整卡复核成功时返回退出码 0。其余一律非零，配合 `nextAction` 区分继续观察、保留现场核账、只读复查或任务完成。所有路径的 `automaticRetry` 均为 false。缺失末段的成功施工可以用下方 `postmortem.py` 在另一会话的事发世界副本上检查净空。复查只给 OBSERVED，不能替代原会话的终检。
+
 ## 动作与证据
 
 [参数表](../protocol/qz.json) 中每个操作均有固定字段。每个任务绑定一张卡和一个实例。由服务端校验会话、权限、卡片 SHA、可写材料、世界坐标、预算及真实角色。不同任务间只允许 `qz.reopen` 只读重新关联指定身份的投影。Qz 专服的最终授权仍由其原生玩家、领地、维度、实例归属与材料规则裁决。
@@ -159,13 +194,22 @@ java -Xmx384m -cp "$cp;.local/qz/transform" mtb.qz.CheckSuite .local/qz-suite
 | qzslots1.T02-build | 33 | 官方逐槽装填路径共 3 批，20、20、13 件。逐一比对 11 个来源槽和回执，125 格无差异 |
 | qzreload3.A02-reload | 17 | 另一次重启后按原实例找回投影，原卡、变换和 464,373 格均与首轮相符 |
 
+另有两张卡来自独立测试实例的已归档报告。此次仅在本地读取归档，未启动该实例。T07 的成功记录与下节首次中断的任务分开保留。
+
+| 单卡历史任务 | 断言 | 结果 |
+| --- | ---: | --- |
+| cloud-T07.T07-build | 33 | 23 批，35,282 件，施工 1,348 tick，464,373 格全等 |
+| cloud-C02.C02-build | 33 | 25 批，35,053 件，施工 2,090 tick，521,721 格全等 |
+
+历史复核共覆盖 17/19 张卡，99 批、124,756 件实物、1,421,402 保留格、1,546,158 个世界位置、515 个断言。前 15 张与这两张虽记录相同提交号，源码和主 JAR 摘要不同。此处仅汇总独立单卡记录，不能作为同一候选通过 17 张卡的依据。C01、A09 尚缺实机三段通过记录。合成三段测试覆盖缺失记录、未决发料、断行恢复、错误定位和跨构建混用，不增加实机覆盖数。
+
 ### T07 首次施工中断
 
 `qzset3.T07-build` 使用近场机位。23 批 559 槽共装入 35,282 件。Qz 的 `ForgeLink.flush` 因连续 600 次等待分片回执而超时，专服日志报告 `closeReason=STOPPED`，当时已处理 235,243 / 464,373 格、放置 18,007 件。游戏连接仍在，旧适配器继续等待。该尝试已取消，结论为 BLOCKED，保留冷快照。无法仅从该异常判断客户端停顿的根因。
 
 新版适配器在专服 tick 直接检查宿主公开的 `ForgeLink.ready()`。游戏连接仍开但 Qz 已关闭时，未决操作返回 `QZ_CHANNEL_CLOSED`；发送前即不可用返回 `QZ_CHANNEL_UNAVAILABLE`。错误详情保留实例、发料累计、最后确认转移量和可读的当前背包。不会自行发包确认、重建投影或重试施工。
 
-若要独立检查该次失败世界，只能使用事发时冷快照的工作副本。如未准备副本，先用 `--export <新文件>` 离线生成检查脚本。原始失败任务必须保有完整摘要和输入。下列 `$incident` 指向从事发快照恢复的隔离游戏根，`$failed` 指向失败任务证据目录。禁止用新空世界代替事发副本。
+若要独立检查该次失败世界，只能使用事发时冷快照的工作副本。如未准备副本，先用 `--export <新文件>` 离线生成检查脚本。原始失败任务必须保有完整摘要和输入。若是大卡中段完成但末段缺失或断言失败，仍传中段路径。下列 `$incident` 指向从事发快照恢复的另一会话的隔离游戏根，`$failed` 指向原施工证据目录。禁止用新空世界代替事发副本。
 
 ```powershell
 python -B scenarios/qz/postmortem.py $failed --root "$incident/mtb" --fixtures $fixtures
@@ -201,6 +245,15 @@ python -B scenarios/qz/report.py --root "$srv/mtb" --run-id qzset1 qzset2 --mark
 ```
 
 `report.py` 只统计正式 `-build` 任务，默认输出 JSON，其中含每张卡的分批、耗时、性能、模组和代码版本。可追加 `--cards T00 T03` 限制核对集合，或加 `--additional-root <另一个本地 mtb 证据根>` 读取多份隔离实例报告。每张卡只能选择一次正式施工，出现重复时明确指定某一轮。没有完成或证据不全的卡不会计入通过总数，程序返回非零退出码。
+
+默认按提交号、主模组源码摘要、主 JAR 摘要、工作树状态、Minecraft、Forge、Qz、适配器版本、已记录的整合包摘要与模组版本清单摘要区分构建。每个构建单独列于 `builds`，单卡通过表示该卡证据自洽。若混入不同构建，`scope=REJECTED_MIXED_BUILD`，命令非零退出，`passed` 和 `candidatePassed` 归零。缺失、全零或错误格式的提交号不能充当共同身份。明确有未提交修改的构建也不能计入候选。旧报告可能没有工作树状态，发布验收时应加 `--require-clean`，并按待验候选的构建和发布清单指定三个摘要参数。现有环境记录没有逐个适配器二进制摘要，安装环节仍需核对发行物。
+
+```powershell
+python -B scenarios/qz/report.py --root "$srv/mtb" --run-id large1 large2 --cards C01 A09 --require-clean --expected-commit $commit --expected-source-sha256 $sourceSha --expected-jar-sha256 $jarSha
+python -B scenarios/qz/report.py --root "$srv/mtb" --additional-root $archive --run-id batch1 batch2 --cards T03 T04 T02 --historical --markdown
+```
+
+显式 `--historical` 只汇总各自通过的历史单卡，混合时标记 `HISTORICAL_MIXED`。此时 `passed` 是历史通过数，`candidatePassed` 始终为 0。任何模式的 `individuallyVerified` 与 `totalsFromVerifiedRuns` 都只统计逐卡独立复核。历史模式不能和候选锁定参数混用。
 
 ## 能力边界与卸载
 

@@ -3,49 +3,25 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import hashlib
 import json
 from pathlib import Path
+import sys
 
-
-def check(ok, reason):
-    if not ok:
-        raise ValueError(reason)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from evidence import ERRORS, check, read_phase
+from ledger import batch_totals
+from run import ROOT, fixture, validate_plan, split_required
+from qz_site import account, check_chain, check_identity, require_pass
 
 
 def read_run(folder, actor_kind="real_client"):
-    scenario_bytes = (folder / "scenario.json").read_bytes()
-    scenario = json.loads(scenario_bytes)
-    summary = json.loads((folder / "summary.json").read_bytes())
-    env = json.loads((folder / "environment.json").read_bytes())
-    check(summary["state"] == "FINISHED" and summary["verdict"] == "PASS"
-          and summary["assertions"] > 0 and summary["mode"] == env["mode"] == "real_ticks",
-          "Expected a successful, asserted real-tick run")
-    check(summary["worldSession"] == scenario["worldSession"] == env["worldSession"], "Session mismatch")
-    check(summary["actorKind"] == scenario["actor"]["kind"] == actor_kind, "Wrong execution actor")
-    check(hashlib.sha256(scenario_bytes).hexdigest() == summary["sha256"], "Scenario SHA-256 mismatch")
-    check(env["mods"]["qz_architect"] == "0.1.0-beta3" and "qz" in env["adapters"], "Unexpected Qz host")
-    results = summary["results"]
-    steps = iter(scenario["steps"])
-    last = None
-    with (folder / "events.jsonl").open(encoding="utf-8") as events:
-        for index, line in enumerate(events, 1):
-            last = json.loads(line)
-            check(index == last["seq"] and all(scenario[k] == last[k] == summary[k]
-                  for k in ("requestId", "runId")), "Event sequence or task mismatch")
-            if last["type"] == "CONFIRMED":
-                step = next(steps, None)
-                check(step and step["id"] == last["step"] and step["op"] == last["op"]
-                      and results[step["id"]] == last["data"], f"Missing or different receipt {last['step']}")
-    check(last and last["type"] == "FINISHED" and last["data"]["verdict"] == "PASS"
-          and next(steps, None) is None, "Incomplete timeline")
-    return summary
+    phase = read_phase(folder, actor_kind)
+    check(phase and phase.summary and phase.summary["verdict"] == "PASS", "Expected a completed, verified task")
+    return phase.summary
 
 
 def audit_read(folder, fixtures):
     """Compare the dedicated server's reader with the independent local model, never another world."""
-    from run import fixture, validate_plan
-
     summary = read_run(folder, actor_kind="server_actor")
     png = summary["results"]["png"]
     code = png["card"]
@@ -78,37 +54,7 @@ def materials(results, deficit, *, marker=None):
               and issue["item"] == diff["expected"].split("@")[0], "Host and world shortage locations differ")
         needed[diff["expected"]] -= 1
     count = png["solid"] - deficit
-    supplied = [0] * len(expected)
-    batches = sum(key.startswith("stock") for key in results)
-    check(batches > 0 and batches == sum(key.startswith("supply") for key in results), "Missing batch")
-    for batch in range(1, batches + 1):
-        suffix = str(batch) if batch < batches else ""
-        stock = results["stock" + suffix]["server"]["fixture"]
-        supply = results["supply" + suffix]
-        server = supply["server"]
-        check(stock["issued"] == supply["client"]["actualMoved"] == server["moved"] == sum(stock["counts"])
-              and stock["counts"] == server["before"] and not any(server["after"]) and not any(stock["before"])
-              and supply["client"]["code"] in ("OK", "PARTIAL"), "Inventory reconciliation failed")
-        supplied = [a + b for a, b in zip(supplied, stock["counts"], strict=True)]
-        if supply["client"].get("method") == "fillMaterial":
-            deposits = supply["client"]["deposits"]
-            check(stock["issuedSlots"] == deposits and len({row["slot"] for row in deposits}) == len(deposits)
-                  and sum(row["count"] for row in deposits) == stock["issued"]
-                  and all(0 <= row["slot"] < 36 and 1 <= row["count"] <= 64 for row in deposits)
-                  and supply["client"]["code"] == "OK", "Unverified Qz slot transfers")
-            totals = Counter()
-            for row in deposits:
-                totals[f"{row['item']}@{row['meta']}"] += row["count"]
-            check(totals == Counter(dict(zip(expected, stock["counts"], strict=True))), "Deposit material mismatch")
-        if batches > 1 or "batch" in server:
-            check(batch == stock["batch"] == server["batch"] and server["reconciled"]
-                  and sum(supplied) == stock["totalIssued"] == server["totalMoved"]
-                  and stock["remaining"] == server["remaining"] == count - sum(supplied), "Batch totals differ")
-            check(results["stock" + suffix]["instance"] == supply["instance"] == results["job"]["instance"],
-                  "Batch for another projection")
-    auto = supply["client"].get("method") != "fillMaterial"
-    check(supplied == list(needed.values()) and supply["client"]["code"] == ("PARTIAL" if deficit and auto else "OK"),
-          "Inventory does not match expected material demand")
+    batch_totals(results, needed, deficit)
     used = Counter()
     for row in job["materialUsage"]:
         check(row["uncertain"] == row["returned"] == 0, "Unsettled materials")
@@ -125,8 +71,10 @@ def materials(results, deficit, *, marker=None):
     check(needed == Counter(scan["observedMaterials"]), "Observed material mix differs")
 
 
-def audit(folder, built=None):
-    summary = read_run(folder)
+def audit(folder, built=None, *, fixtures=ROOT / "private/MTB-v1/fixtures", phases=None, model=None):
+    main = phases["build"] if phases else read_phase(folder)
+    require_pass(main)
+    summary = main.summary
     results = summary["results"]
     p, png = results["project"], results["png"]
     mode = summary["requestId"].rsplit("-", 1)[-1]
@@ -151,24 +99,28 @@ def audit(folder, built=None):
             comparison = "full_baseline"
         return {"taskId": summary["taskId"], "assertions": summary["assertions"], "cells": volume,
                 "comparison": comparison, "audit": "PASS"}
-    if mode == "build" and "scan" not in results:
-        # A detached construction summary never establishes a whole-site verdict.
-        first = read_run(folder.with_name(folder.name + "-before"))
-        last = read_run(folder.with_name(folder.name + "-after"))
-        for task, suffix in ((first, "-before"), (last, "-after")):
-            check(task["taskId"] == summary["taskId"] + suffix and task["worldSession"] == summary["worldSession"]
-                  and task["results"]["scan"]["origin"] == p["server"]["min"]
-                  and task["results"]["scan"]["sourceSha256"] == png["sha256"]
-                  and task["results"]["scan"]["scanned"] == volume, "Wrong companion task")
-        scan = last["results"]["scan"]
-        check(first["endedTick"] <= summary["startedTick"] <= summary["endedTick"] <= last["startedTick"]
-              and first["results"]["scan"]["nonAir"] == 0 and scan["comparison"] == "clearance"
-              and scan["matched"] == volume and scan["total"] == 0 and results["job"]["instance"] == p["instance"],
-              "Incorrect before/after scan")
-        materials({**results, "scan": scan}, 0, marker=0)
-        return {"taskId": summary["taskId"], "assertions": sum(r["assertions"] for r in (first, summary, last)),
-                "cells": volume, "matched": scan["matched"], "comparison": "separate_empty_and_clearance",
-                "audit": "PASS"}
+    if mode == "build":
+        code = summary["requestId"][:-6]
+        model = model if model is not None else fixture(fixtures, code)
+        stats = validate_plan(model)
+        split = split_required(stats) or "scan" not in results
+        if phases is None:
+            phases = {"build": main}
+            if split:
+                for name in ("before", "after"):
+                    phases[name] = read_phase(folder.with_name(folder.name + "-" + name))
+        check_identity(fixtures, code, png)
+        check_chain(phases, model, code)
+        account(main, stats)
+        if split:
+            for name in ("before", "after"):
+                require_pass(phases[name])
+            check("scan" not in results and "before" not in results, "Unexpected embedded scan")
+            scan = phases["after"].results["scan"]
+            materials({**results, "scan": scan}, 0, marker=0)
+            return {"taskId": summary["taskId"], "assertions": sum(r.summary["assertions"] for r in phases.values()),
+                    "cells": volume, "matched": scan["matched"], "comparison": "separate_empty_and_clearance",
+                    "audit": "PASS"}
     scan = results["scan"]
     check(p["instance"] == results["review"]["instance"], "Review for another projection")
     check(results["still"]["comparison"] == "unchanged" and results["still"]["matched"] == volume
@@ -183,7 +135,7 @@ def audit(folder, built=None):
         previous = prior["results"]
         old_scan = previous.get("scan")
         if old_scan is None:
-            audit(built)
+            audit(built, fixtures=fixtures)
             old_scan = read_run(built.with_name(built.name + "-after"))["results"]["scan"]
         check(prior["worldSession"] != summary["worldSession"] and prior["requestId"].endswith("-build")
               and all(previous["project"]["client"][field] == p["client"][field]
@@ -218,7 +170,7 @@ if __name__ == "__main__":
                         help="Independent handoff model for a read-only experiment")
     args = parser.parse_args()
     try:
-        result = audit_read(args.folder, args.fixtures) if args.folder.name.endswith("-read") else audit(args.folder, args.built)
+        result = audit_read(args.folder, args.fixtures) if args.folder.name.endswith("-read") else audit(args.folder, args.built, fixtures=args.fixtures)
         print(json.dumps(result))
-    except (ValueError, KeyError, TypeError, OSError) as exc:
+    except ERRORS as exc:
         parser.exit(1, json.dumps({"audit": "BLOCKED", "reason": str(exc)}) + "\n")
