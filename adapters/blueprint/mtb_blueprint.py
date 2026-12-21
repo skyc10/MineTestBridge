@@ -19,6 +19,7 @@ if (_sdk / "mtb" / "blueprint.py").is_file():
 from mtb.blueprint import Placement, validate_plan
 from mtb.protocol import MAX_BYTES, MAX_LIMITS, valid_id
 
+V1_MANIFEST = "ac0347cd7c46375db3f79b653846f4678016ab143bbf3a7098295a2636142496"
 _MODES = ("native", "verify", "preserve", "obstruct", "repair", "missing", "shortage")
 
 

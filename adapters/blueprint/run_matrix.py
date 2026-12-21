@@ -1,4 +1,4 @@
-"""Plan or sequentially run the v1 native matrix. Without --execute this never contacts the bridge."""
+"""Plan or run the v1 native matrix. Use audit_matrix.py to inspect closed archives offline."""
 from __future__ import annotations
 
 import argparse

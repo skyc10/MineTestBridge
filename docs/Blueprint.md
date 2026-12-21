@@ -49,6 +49,27 @@ python -B adapters/blueprint/run_matrix.py --run-id native01 --all --verify --ex
 
 复核会显式加载区块，读取世界并断言，不会再次放块。若只建过 T01 和 T02，把 `--all` 改为 `--cards T01 T02`。再次重启复核要换新的运行标识。每个任务的原始证据在 `MTB_ROOT/runs/<taskId>/`，私有场景含完整模型，不能随工具公开。
 
+## 离线核查原生矩阵与冷恢复
+
+[audit_matrix.py](../adapters/blueprint/audit_matrix.py) 读取已结束的两个隔离实例、冷快照和候选主 JAR。它不依赖在线握手，不会启动游戏、发送任务或重写世界。下面的路径表示一组归档。使用 `tools/instance.py snapshot` 保存第一实例后，在新实例中以 `--restore` 恢复并执行矩阵的 `--verify`。原地重启读回可作功能观察，缺少独立的冷恢复链。
+
+```powershell
+python -B adapters/blueprint/audit_matrix.py --build-root runtime/one/mtb --run-id native01 --verify-root runtime/two/mtb --verify-run-id restored --snapshot runtime/cold --jar dist/MineTestBridge-0.1.0.jar --out private/native-audit.json
+```
+
+默认核查全部 19 张。加 `--cards T02` 可只核查一张，仍使用全量矩阵的固定槽位。`--verify-run-id` 省略时沿用 `--run-id`。若建造时改变了原点、角色或样本位置，应同时传入对应的 `--at X Y Z`、`--actor` 或 `--fixtures`。如保留了两次 `run_matrix.py --out` 的汇总文件，可加 `--build-report private/build.json --verify-report private/verify.json`，逐项比对选中的卡。独立归档可以位于不同磁盘。`--out` 只创建输入目录以外的新文件，省略则输出 JSON 到标准输出。
+
+| 字段 | 判断范围 |
+| --- | --- |
+| `build.cards`、`verify.cards` | `reported` 保留服务端原始判定，`check` 给出离线核查结果。缺少任务或终态摘要时为 `NOT_RUN`。已宣告完成但证据缺失、矛盾或任务失败时为 `FAIL`，查看 `issue`、`firstDifference`。预期检出的故障另记入 `expectedFault`。 |
+| `contentVerdict` | 固定 v1 清单，按原卡、模型、槽位和变换重建请求，校验原始字节摘要。交叉检查实际环境、步骤和断言、事件顺序、材料、扫描格数、差异与首末探针。T01 缺块、T02 障碍必须在预期坐标检出且最终清理。复查脚本只加载和观察，不能再放块。 |
+| `coldRestore` | 要求不同会话、不同隔离实例及一致世界种子。核对建造与停服时间、正常保存、全部快照文件摘要、涉及的区域文件、源实例和恢复策略。新档应有 `binding=environment_and_policy`。仅恢复策略能关联旧档时标为 `legacy_policy_only`。 |
+| `artifact` | 比对两轮主 JAR、源码和整合包摘要、模组及适配器环境，再核对指定候选 JAR 的实际摘要与内嵌构建信息。`changes` 列出变更字段。即使版本号、Git 提交号相同，JAR 变化、工作树清洁状态未知或旧档来源不完整也会阻止同成品验收。 |
+
+顶层 `verdict=PASS` 且 `allCards=true` 才覆盖整套矩阵、冷恢复与指定成品。单卡成功只覆盖所选卡。未传 `--jar` 或 `--snapshot` 时对应核查无法完成。退出码 0 表示所选范围全部通过，1 表示报告中有失败、阻塞或未执行，2 表示输入或输出错误。
+
+此工具核查已有服务端逐格扫描的计数、明细、事件和快照来源。它不解析区域文件里的每一格，也无法证明整份归档未经协同改写。历史数据依然是对应版本的观察，当前交付验收应使用实际候选 JAR 重新运行两轮。
+
 ## 生成单份场景
 
 ```powershell
