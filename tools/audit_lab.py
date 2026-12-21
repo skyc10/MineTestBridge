@@ -7,13 +7,16 @@ import json
 from pathlib import Path
 import re
 import sys
+import uuid
 
 from build import MODS, ROOT, VERSION
 from instance import require, safe
 from lab import verify_pairing
+from launch_checks import PORT_EXITS, REFERENCE_MCP
 
 sys.path.insert(0, str(ROOT / "sdk-python"))
 from mtb import Bridge, BridgeError, canonical, loads
+from mtb.bridge import TERMINAL, VERDICTS
 from mtb.protocol import ASSERTIONS, check_task_id, digest, valid_id
 from mtb.store import Store
 
@@ -21,6 +24,14 @@ GT = {"discover":("discovery",), "fixtures":("fixtures","occupied","forbidden"),
       "reload":("reload",), "ports":("ports","ports-missing")}
 ERRORS = (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError, BridgeError)
 HASH = re.compile("[0-9a-f]{64}")
+MCP_BLOCKS = {"MCP_CLIENT_UNAVAILABLE", "MCP_CLIENT_TIMEOUT", "MCP_SERVER_UNAVAILABLE",
+              "MCP_SERVER_TIMEOUT", "MCP_SERVER_VERSION"}
+BLOCKS = {*PORT_EXITS, *MCP_BLOCKS, "LAUNCHER_FAILED", "MEMORY_UNKNOWN", "MEMORY_SHORTFALL"}
+LAUNCH_FIELDS = {"launchId", "launcherStarted", "launcherExit", "portCheck", "portRecheck", "mcpPreflight"}
+AFTER_START = {"worldSession", "serverReadyMs", "build", "jarSha256", "adapters", "session", "reconnect",
+               "serverExit", "clean", "clientExit", "peerExit", "clientForced", "clientLogin", "loginMs",
+               "renderers", "gl", "frames", "suite", "mcp", "gt", "gtRuns"}
+PACKAGE = re.compile(r"[0-9][a-zA-Z0-9.+_-]{0,63}")
 
 
 def read(path):
@@ -41,35 +52,165 @@ def release_info(path):
     return {"commit":meta["sourceCommit"], "jars":jars}
 
 
-def linked_records(folder, lab):
-    """Include auxiliary suite, installed MCP and GT tasks, not just direct --case arguments."""
+def check_port(port, blocked):
+    busy = blocked in PORT_EXITS
+    require(port["host"] == "127.0.0.1" and type(port["port"]) is int and 1024 <= port["port"] <= 65535
+            and type(port["waitSeconds"]) is int and 0 <= port["waitSeconds"] <= 120
+            and type(port["attempts"]) is int and 1 <= port["attempts"] <= 1 + port["waitSeconds"]
+            and type(port["waitMs"]) is int and port["waitMs"] >= 0
+            and port["status"] == ("BLOCKED" if busy else "AVAILABLE")
+            and port.get("code") == (blocked if busy else None), "Invalid port check")
+
+
+def check_preflight(data, blocked):
+    failed = blocked in MCP_BLOCKS
+    fields = ("bridgeVersion","packageVersion","serverVersion")
+    require(type(data["installed"]) is bool and data["expectedVersion"] == VERSION
+            and data["status"] == ("BLOCKED" if failed else "READY")
+            and data.get("code") == (blocked if failed else None), "Invalid MCP preflight")
+    if failed and blocked.startswith("MCP_CLIENT_"):
+        require(not {"sdkVersion","warning","referenceVersion",*fields}.intersection(data),
+                "Client check failed before version detection")
+        return
+    require(PACKAGE.fullmatch(data["sdkVersion"]), "No official SDK version")
+    if data["sdkVersion"] != REFERENCE_MCP:
+        require(data["warning"] == "MCP_SDK_NOT_REFERENCE" and data["referenceVersion"] == REFERENCE_MCP,
+                "Missing compatibility note")
+    if not failed or blocked == "MCP_SERVER_VERSION":
+        versions = [data[k] for k in fields]
+        require(all(PACKAGE.fullmatch(v) for v in versions) and any(v != VERSION for v in versions) == failed,
+                "MCP preflight version conflict")
+    else:
+        require(not set(fields).intersection(data), "Server probe failed before version detection")
+
+
+def check_launch(folder, lab):
+    """Only explicit, uncontradicted pre-launch stops can be indexed as NOT_STARTED."""
+    started = lab["serverStarted"]
+    blocked = lab.get("blocked")
     checks = lab["checks"]
+    require(type(started) is bool and type(checks["mcp"]) is bool and type(checks["suite"]) is bool
+            and isinstance(checks["gt"], list) and all(phase in GT for phase in checks["gt"])
+            and len(set(checks["gt"])) == len(checks["gt"]), "Invalid launch plan")
+    if not started:
+        require(lab["matched"] is False and lab["tasks"] == [] and not AFTER_START.intersection(lab)
+                and not lab.get("memory", {}).get("maxRss")
+                and not any((folder / name).exists() for name in ("suite.json","mcp.json")),
+                "Conflicting server activity")
+    else:
+        require("blocked" not in lab, "Started after a refusal")
+    if blocked in ("MEMORY_UNKNOWN", "MEMORY_SHORTFALL") and "memoryPlan" in lab:
+        require(lab["memoryPlan"]["enforced"] is True and blocked == "MEMORY_" + lab["memoryPlan"]["decision"],
+                "Conflicting memory refusal")
+    if not LAUNCH_FIELDS.intersection(lab):
+        require(blocked in (None, "MEMORY_UNKNOWN", "MEMORY_SHORTFALL"), "Missing launch evidence")
+        return  # Pre-launcher records did not distinguish the supervisor from its child.
+    launcher = lab["launcherStarted"]
+    require(type(launcher) is bool and str(uuid.UUID(lab["launchId"])) == lab["launchId"]
+            and (blocked is None or blocked in BLOCKS), "Invalid launcher receipt")
+    if launcher:
+        require(type(lab.get("launcherExit")) is int and "portCheck" in lab,
+                "Missing launcher exit or binding receipt")
+        if not started:
+            require(blocked in PORT_EXITS or blocked == "LAUNCHER_FAILED" and lab["launcherExit"] != 0,
+                    "No cause for absent JVM")
+    else:
+        require(not started and "launcherExit" not in lab and (blocked != "LAUNCHER_FAILED" or "portCheck" in lab),
+                "Launcher was never created")
+    if "portCheck" in lab:
+        check_port(lab["portCheck"], None if launcher else blocked)
+    if launcher and blocked in PORT_EXITS:
+        require(lab["launcherExit"] == PORT_EXITS[blocked] and lab["portRecheck"]["status"] == "BLOCKED"
+                and lab["portRecheck"]["code"] == blocked and type(lab["portRecheck"]["waitSeconds"]) is int
+                and lab["portRecheck"]["waitSeconds"] == 0, "Invalid child port recheck")
+    else:
+        require("portRecheck" not in lab and (blocked not in PORT_EXITS or "portCheck" in lab)
+                and (started or lab.get("launcherExit") not in PORT_EXITS.values()), "Conflicting port result")
+    if "mcpPreflight" in lab:
+        require(checks["mcp"], "Unplanned preflight")
+        check_preflight(lab["mcpPreflight"], blocked)
+    require(blocked not in MCP_BLOCKS or "mcpPreflight" in lab and "portCheck" not in lab,
+            "MCP refusal must precede the port check")
+    require(not checks["mcp"] or "portCheck" not in lab or "mcpPreflight" in lab, "Skipped MCP preflight")
+
+
+def linked_records(folder, lab, row):
+    """Keep independently linked, completed prefixes even when a later check failed."""
+    checks = lab.get("checks", {})
     rows = list(lab["tasks"])
-    if checks["suite"]:
-        suite = read(folder / "suite.json")
-        require(lab["suite"] is True and suite["matched"] is True and suite["cases"]
-                and all(suite[k] == lab[k] for k in ("worldSession","jarSha256","adapters")),
-                "Incomplete suite")
-        for group in ("cases","guards","rejected"):
-            rows.extend(suite.get(group, []))
-        if "replayed" in suite:
-            rows.append(suite["replayed"])
-    if checks["mcp"]:
-        audit = read(folder / "mcp.json")
-        require(lab["mcp"] == audit["verdict"] == "PASS" and audit["bridgeVersion"] == VERSION
-                and all(audit["environment"][key] == lab[key] for key in ("worldSession","jarSha256")),
-                "Incomplete MCP check")
-        rows.append(audit["scenario"])
-        for call in audit["calls"]:
-            if call.get("taskId"):
-                ref = {"taskId":call["taskId"]}
-                if call.get("verdict"):
-                    ref["verdict"] = call["verdict"]
+    if not isinstance(checks, dict):
+        row["issues"].append("MISSING_AUXILIARY_CHECK")
+        return rows
+
+    def incomplete(name):
+        if "MISSING_AUXILIARY_CHECK" not in row["issues"]:
+            row["issues"].append("MISSING_AUXILIARY_CHECK")
+        if name not in row["missingChecks"]:
+            row["missingChecks"].append(name)
+
+    def add(name, records, *, calls=False):
+        if not isinstance(records, list):
+            incomplete(name)
+            return
+        for ref in records:
+            try:
+                # Status, denied calls, and many paged reads do not submit new tasks.
+                if calls and ref.get("taskId") is None:
+                    continue
+                task = check_task_id(ref["taskId"])
+                if calls:
+                    ref = {"taskId": task, **({"verdict": ref["verdict"]} if ref.get("verdict") else {})}
                 rows.append(ref)
-    require(checks["gt"] == lab.get("gt", []), "Missing GT phase")
-    for phase in checks["gt"]:
-        for request in GT[phase]:
-            rows.append({"taskId":lab["gtRuns"][phase] + "." + request})
+            except ERRORS:
+                incomplete(name)
+
+    if checks.get("suite") is True:
+        try:
+            suite = read(folder / "suite.json")
+            require(all(suite[k] == lab[k] for k in ("worldSession","jarSha256","adapters")), "Other suite")
+            for group in ("cases","guards","rejected"):
+                add("suite", suite.get(group, []))
+            if "replayed" in suite:
+                add("suite", [suite["replayed"]])
+            require(lab["suite"] is True and suite["matched"] is True and suite["cases"], "Incomplete suite")
+        except ERRORS:
+            incomplete("suite")
+    elif "suite" in lab or (folder / "suite.json").exists():
+        row["issues"].append("UNPLANNED_SUITE")
+
+    if checks.get("mcp") is True:
+        try:
+            audit = read(folder / "mcp.json")
+            require(all(audit["environment"][k] == lab[k] for k in ("worldSession","jarSha256")), "Other MCP run")
+            if "scenario" in audit:
+                add("mcp", [audit["scenario"]])
+            add("mcp", audit.get("calls"), calls=True)
+            require(lab["mcp"] == audit["verdict"] == "PASS" and "scenario" in audit
+                    and audit["bridgeVersion"] == VERSION, "Incomplete MCP check")
+            if "mcpPreflight" in lab:
+                preflight = lab["mcpPreflight"]
+                require(preflight["sdkVersion"] == audit["sdkVersion"]
+                        and preflight["installed"] is audit["installed"], "Different MCP installation")
+        except ERRORS:
+            incomplete("mcp")
+    elif "mcp" in lab or (folder / "mcp.json").exists():
+        row["issues"].append("UNPLANNED_MCP")
+
+    # lab.py records a GT group only after that phase returns. Never infer a missing --gt-id.
+    planned, completed, groups = checks.get("gt", []), lab.get("gt", []), lab.get("gtRuns", {})
+    if not isinstance(planned, list) or not all(isinstance(p, str) and p in GT for p in planned):
+        row["issues"].append("GT_PHASE_MISMATCH")
+        return rows
+    if not isinstance(completed, list) or not isinstance(groups, dict):
+        completed, groups = [], {}
+        row["issues"].append("GT_PHASE_MISMATCH")
+    elif completed != planned[:len(completed)] or set(groups) != set(completed):
+        row["issues"].append("GT_PHASE_MISMATCH")
+    for phase in planned:
+        if phase not in completed or not valid_id(groups.get(phase)):
+            incomplete("gt:" + phase)
+            continue
+        rows.extend({"taskId": groups[phase] + "." + request} for request in GT[phase])
     return rows
 
 
@@ -80,6 +221,7 @@ def task_summary(root, task, lab):
     summary = bridge.report(task)
     env = bridge.report(task, "environment.json")
     raw = Store(root).recording(task)
+    require(summary["state"] in TERMINAL and summary["verdict"] in VERDICTS, "Unknown task outcome")
     require(raw is not None and digest(raw) == summary["sha256"]
             and task == summary["taskId"] == summary["runId"] + "." + summary["requestId"],
             "Mismatched recording")
@@ -106,9 +248,21 @@ def task_summary(root, task, lab):
     return result
 
 
+def same_receipt(ref, item):
+    keys = ("state", "verdict", "sha256", "assertions", "elapsedMs", "code", "step", "xyz")
+    if any(k in ref and canonical(ref[k]) != canonical(item.get(k)) for k in keys):
+        return False
+    if "firstDifference" in ref:
+        diff = {} if ref["firstDifference"] is None else ref["firstDifference"]
+        return isinstance(diff, dict) and all(canonical(diff.get(k)) == canonical(item.get(k))
+                                              for k in ("step", "code", "xyz"))
+    return True
+
+
 def inspect(folder, target):
     tag = folder.name.removeprefix("lab-")
-    row = {"runId":tag if valid_id(tag) else "invalid", "state":"REVIEW", "tasks":[], "issues":[]}
+    row = {"runId":tag if valid_id(tag) else "invalid", "state":"REVIEW", "tasks":[], "issues":[],
+           "missing":[], "missingChecks":[], "notReached":[]}
     issue = row["issues"].append
     try:
         require(valid_id(tag), "Unknown run ID")
@@ -116,14 +270,23 @@ def inspect(folder, target):
         require(lab["runId"] == tag, "Lab name mismatch")
         row.update({k:lab.get(k) for k in ("profile","worldSession","matched","clean","serverExit","clientExit",
                                          "peerExit","serverStarted","memoryPlan","blocked","artifacts","clientArtifacts")})
+        row.update({k:lab[k] for k in sorted(LAUNCH_FIELDS) if k in lab})
         planned = {check_task_id(r["taskId"]):r for r in lab["planned"]}
         require(len(planned) == len(lab["planned"]), "Duplicate planned case")
-        actual = [r["taskId"] for r in lab["tasks"]]
-        row["missing"] = sorted(set(planned) - set(actual))
+        actual = [check_task_id(r["taskId"]) for r in lab["tasks"]]
+        submitted = set(actual)
+        row["missing"] = [name for name in planned if name not in submitted]
+        try:
+            check_launch(folder, lab)
+        except ERRORS:
+            issue("LAUNCH_EVIDENCE")
         if lab["serverStarted"] is not True:
-            row["state"] = "NOT_STARTED"
-            issue("SERVER_NOT_STARTED")
-            return row
+            if not row["issues"]:
+                row["state"] = "NOT_STARTED"
+                issue("SERVER_NOT_STARTED")
+                return row
+            if not valid_id(lab.get("worldSession")):
+                return row
         require(valid_id(lab.get("worldSession")), "Missing session")
         if (list(planned) != actual or not all(r.get("matched") is True and r.get("worldSession") == lab["worldSession"]
                                                 and r["taskId"].startswith(tag + ".") for r in lab["tasks"])):
@@ -132,6 +295,8 @@ def inspect(folder, target):
             issue("BATCH_INCOMPLETE")
         clients = lab["clientArtifacts"]
         exits = ["serverExit"] + [{"viewer":"clientExit","viewer2":"peerExit"}[actor] for actor in clients]
+        if LAUNCH_FIELDS.intersection(lab):
+            exits.append("launcherExit")
         if set(clients) != set(lab.get("clientLogin", {})) or any(
                 type(lab.get(key)) is not int or lab[key] != 0 for key in exits):
             issue("PROCESS_EVIDENCE")
@@ -147,12 +312,8 @@ def inspect(folder, target):
             verify_pairing(server, clients)
         except ValueError:
             issue("CLIENT_JAR_MISMATCH")
-        try:
-            records = linked_records(folder, lab)
-        except ERRORS:
-            issue("MISSING_AUXILIARY_CHECK")
-            records = lab["tasks"]
-        tasks = {}
+        records = linked_records(folder, lab, row)
+        tasks, unexpected, mismatches = {}, set(), set()
         root = folder.parent.parent / "mtb"
         for ref in records:
             name = check_task_id(ref["taskId"])
@@ -165,18 +326,25 @@ def inspect(folder, target):
                 row["tasks"].append(item)
                 tasks[name] = item
             item = tasks[name]
-            mismatch = any(k in ref and canonical(ref[k]) != canonical(item.get(k))
-                           for k in ("state","verdict","sha256","assertions","elapsedMs","code","xyz"))
-            if "firstDifference" in ref:
-                diff = ref["firstDifference"] or {}
-                mismatch |= any(canonical(diff.get(k)) != canonical(item.get(k)) for k in ("step","code","xyz"))
-            if mismatch:
+            if name not in mismatches and not same_receipt(ref, item):
+                mismatches.add(name)
                 issue("RECEIPT_MISMATCH:" + name)
-            if name in planned:
+            if name in planned and name not in unexpected:
                 plan = planned[name]
                 if (item.get("state") != "FINISHED" or item["verdict"] != plan["expected"]
                         or plan["code"] and plan["code"] != item.get("code")):
+                    unexpected.add(name)
                     issue("UNEXPECTED_RESULT:" + name)
+        # A failed, verified direct case stops lab.py before the next submission. Missing
+        # evidence alone (e.g. a transport timeout) never establishes that a case did not run.
+        if (row["missing"] and actual and list(planned)[:len(actual)] == actual
+                and lab["matched"] is False and lab["tasks"][-1].get("matched") is False
+                and all(ref.get("matched") is True for ref in lab["tasks"][:-1])
+                and all(ref.get("worldSession") == lab["worldSession"] for ref in lab["tasks"])
+                and lab["serverStarted"] is True and "LAUNCH_EVIDENCE" not in row["issues"]
+                and unexpected == {actual[-1]} and submitted.isdisjoint(mismatches)
+                and tasks[actual[-1]]["state"] == "FINISHED" and not set(row["missing"]).intersection(tasks)):
+            row["notReached"] = row["missing"].copy()
         if not tasks:
             issue("NO_TASK_RECEIPTS")
         if not row["issues"]:
@@ -209,21 +377,80 @@ def collect(work, target, expected):
             "expected":expected,"counts":dict(totals),"labs":labs}
 
 
+def check_cell(row, key):
+    """Only specific status codes and bounded numeric fields belong in Markdown."""
+    data = row.get(key)
+    if not isinstance(data, dict):
+        return "—"
+    parts = []
+    if data.get("status") in ("READY", "AVAILABLE", "BLOCKED"):
+        parts.append(data["status"])
+    if isinstance(data.get("code"), str) and data["code"] in BLOCKS:
+        parts.append(data["code"])
+    if key == "mcpPreflight":
+        if type(data.get("installed")) is bool:
+            parts.append("wheel" if data["installed"] else "源码")
+        for field in ("sdkVersion", "bridgeVersion", "packageVersion", "serverVersion"):
+            version = data.get(field)
+            if isinstance(version, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version) and len(version) <= 32:
+                parts.append(f"{field}={version}")
+        if data.get("warning") == "MCP_SDK_NOT_REFERENCE":
+            parts.append("MCP_SDK_NOT_REFERENCE")
+    else:
+        for field in ("port", "attempts", "waitMs", "waitSeconds", "errno"):
+            if type(data.get(field)) is int and 0 <= data[field] < 2**31:
+                parts.append(f"{field}={data[field]}")
+    return " ".join(parts) or "—"
+
+
+def yes_no(value):
+    return "是" if value is True else "否" if value is False else "—"
+
+
+def process_cell(row, role):
+    value = yes_no(row.get(role+"Started"))
+    code = row.get(role+"Exit")
+    return value + (f" / {code}" if type(code) is int and -(2**31) <= code < 2**32 else "")
+
+
 def markdown(data):
     lines = ["# MTB 批次核对", "", f"提交 `{data['sourceCommit']}`，回执核对结果 `{data['status']}`。",
              "仅核对已列出批次的来源和回执。业务结论、故障预期、截图和独立审计另查。", "",
-             "| 运行号 | 核对 | 任务数 | 正常停服 | 待查 |", "| --- | --- | ---: | --- | --- |"]
+             "| 运行号 | 核对 | 任务数 | 启动器 / 退出码 | JVM / 退出码 | 正常停服 | 启动阻塞 | 待查 |",
+             "| --- | --- | ---: | --- | --- | --- | --- | --- |"]
+    # Run IDs, issues and missing task IDs below were validated or generated by collect().
     for row in data["labs"]:
         notes = "、".join(row["issues"]) or "—"
-        clean = "是" if row.get("clean") is True else "否" if row.get("clean") is False else "—"
-        lines.append(f"| {row['runId']} | {row['state']} | {len(row['tasks'])} | {clean} | {notes} |")
-    lines += ["", "| 任务 | 终态 | 原结论 | 断言 | 偏差码 | 坐标 |", "| --- | --- | --- | ---: | --- | --- |"]
+        blocked = row.get("blocked")
+        if not isinstance(blocked, str) or blocked not in BLOCKS:
+            blocked = "—"
+        lines.append(f"| {row['runId']} | {row['state']} | {len(row['tasks'])} | {process_cell(row,'launcher')} "
+                     f"| {process_cell(row,'server')} | {yes_no(row.get('clean'))} | {blocked} | {notes} |")
+    checks = ("portCheck", "portRecheck", "mcpPreflight")
+    with_checks = [row for row in data["labs"] if any(key in row for key in checks)]
+    if with_checks:
+        lines += ["", "| 运行号 | portCheck | portRecheck | mcpPreflight |", "| --- | --- | --- | --- |"]
+        for row in with_checks:
+            lines.append(f"| {row['runId']} | " + " | ".join(check_cell(row, k) for k in checks) + " |")
+    gaps = [row for row in data["labs"] if row.get("missing") or row.get("missingChecks")]
+    if gaps:
+        lines += ["", "| 运行号 | 缺少直接回执 missing | 确认未进入 notReached | 未完成检查 missingChecks |",
+                  "| --- | --- | --- | --- |"]
+        for row in gaps:
+            cells = ["、".join(row[k]) or "—" for k in ("missing","notReached","missingChecks")]
+            lines.append(f"| {row['runId']} | " + " | ".join(cells) + " |")
+    lines += ["", "| 任务 | 终态 | 原结论 | 断言 | 首错步骤 | 偏差码 | 坐标 |",
+              "| --- | --- | --- | ---: | --- | --- | --- |"]
     for row in data["labs"]:
         for task in row["tasks"]:
-            def cell(key):
-                text = str(task.get(key))
-                return text if re.fullmatch(r"[a-zA-Z0-9_.\[\] ,\-]{1,140}", text) and text != "None" else "—"
-            lines.append("| " + " | ".join(cell(k) for k in ("taskId","state","verdict","assertions","code","xyz")) + " |")
+            assertions, step, code, xyz = (task.get(k) for k in ("assertions","step","code","xyz"))
+            fields = [task["taskId"], task["state"], task["verdict"] or "—",
+                      str(assertions) if type(assertions) is int and 0 <= assertions < 2**31 else "—",
+                      step if valid_id(step) else "—",
+                      code if isinstance(code, str) and re.fullmatch("[A-Z][A-Z0-9_]{0,63}", code) else "—",
+                      str(xyz) if isinstance(xyz, list) and len(xyz) == 3 and
+                      all(type(v) is int and -(2**31) <= v < 2**31 for v in xyz) else "—"]
+            lines.append("| " + " | ".join(fields) + " |")
     return "\n".join(lines) + "\n"
 
 
