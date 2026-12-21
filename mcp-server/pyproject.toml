@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "minetestbridge-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "MineTestBridge local MCP stdio tools"
 requires-python = ">=3.11"
-dependencies = ["minetestbridge==0.2.0"]
+dependencies = ["minetestbridge==0.2.1"]
 
 [project.scripts]
 mtb-mcp = "mtb_mcp.__main__:main"

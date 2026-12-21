@@ -7,7 +7,7 @@ import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 
 /** Separate optional JAR. A missing host must not prevent ordinary MTB scenarios. */
-@Mod(modid = "mtb_qz", name = "MineTestBridge Qz", version = "0.2.0",
+@Mod(modid = "mtb_qz", name = "MineTestBridge Qz", version = "0.2.1",
         dependencies = "after:minetestbridge;after:mtb_client;after:qz_architect", acceptableRemoteVersions = "*")
 public final class QzMod {
     @SidedProxy(clientSide = "mtb.qz.client.ClientSide", serverSide = "mtb.qz.ServerSide")

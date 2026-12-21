@@ -161,13 +161,14 @@ def audit(root, task, expected):
     if raw is None or digest(raw) != report.get("sha256"):
         raise BridgeError("INVALID_REPORT", "missing or changed recorded scenario")
     scene = loads(raw)
-    if (not isinstance(scene, dict) or not gt_environment(env)
+    if (not isinstance(scene, dict) or not gt_environment(env, archive=True)
             or not valid_id(report.get("worldSession")) or env.get("worldSession") != report["worldSession"]
             or env.get("protocol") != PROTOCOL or scene.get("protocol") != PROTOCOL
             or report.get("mode") != "real_ticks" or task != f"{report.get('runId')}.{report.get('requestId')}"
             or any(scene.get(k) != report.get(k) for k in ("worldSession", "runId", "requestId"))):
         raise BridgeError("INVALID_REPORT", "unexpected GT version, scenario, mode or session")
     result = dict(taskId=task, worldSession=report["worldSession"], sourceVerdict=report["verdict"],
+                  gtAdapterVersion=env["adapters"]["gt"],
                   scenarioSha256=report["sha256"], expectationsSha256=digest(expected), transfer="NOT_TESTED")
     if report["state"] != "FINISHED" or report["verdict"] not in ("OBSERVED", "PASS"):
         return dict(result, status="UNAVAILABLE", reason="INCOMPLETE_RUN", firstDifference=report.get("firstDifference"))

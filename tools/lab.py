@@ -31,6 +31,22 @@ def report(**info):
     print(json.dumps(info, ensure_ascii=False), flush=True)
 
 
+class PhaseClock:
+    """Disjoint intervals inside the lab process, including interrupted attempts and cleanup."""
+    def __init__(self, record):
+        self.started = self.last = time.monotonic_ns()
+        self.phase = "preflight"
+        self.totals = record["phaseMs"] = {}
+
+    def switch(self, phase):
+        now = time.monotonic_ns()
+        # Round relative boundaries once so totals add up even after hundreds of short calls.
+        elapsed = (now - self.started) // 1_000_000 - (self.last - self.started) // 1_000_000
+        self.totals[self.phase] = self.totals.get(self.phase, 0) + elapsed
+        self.last = now
+        self.phase = phase
+
+
 def memory(jobs, server, record, done):
     """Measure only our children. RSS includes shared pages and is not additive."""
     data = record.setdefault("memory", {"unit":"KiB","samples":0,"maxRss":{}})
@@ -346,6 +362,8 @@ def run(args):
     server, policy = instance(args.server)
     settings(server, policy)
     require(valid_id(args.run_id), "Invalid run ID")
+    throughput = getattr(args, "blueprint_throughput", False)
+    require(not throughput or not args.game, "Use --blueprint-throughput only for server-side native work")
     require(not args.gt_fixtures or policy["profile"] == "gtnh" and args.writes, "GT opt-in requires GTNH and writes")
     require(args.game or not (args.allow_capture or args.allow_actions or args.renderer or args.vglrun or args.peer_game),
             "Client flags require --game")
@@ -373,12 +391,15 @@ def run(args):
                            "code":code} for scene,expected,code in cases],
               "checks":{"suite":args.check_server, "mcp":args.check_mcp, "gt":args.gt_phase},
               "artifacts": {}, "clientArtifacts": {}, "launcherStarted": False, "serverStarted": False,
-              "launchId": str(uuid.uuid4())}
+              "launchId": str(uuid.uuid4()), "blueprintThroughput": throughput}
+    clock = PhaseClock(record)
     jobs = {}
     cmd = [sys.executable, "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java),
            "--port-wait", "0", "--launch-id", record["launchId"]]
     if args.writes:
         cmd.append("--writes")
+    if throughput:
+        cmd.append("--blueprint-throughput")
     if args.gt_fixtures:
         cmd.append("--gt-fixtures")
     if args.reconnect:
@@ -407,6 +428,7 @@ def run(args):
                 guard = lock.open("xb")
                 stack.callback(lock.unlink)
                 stack.callback(guard.close)
+            clock.switch("startup")
             try:
                 jobs["server"] = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
             except OSError:
@@ -428,6 +450,8 @@ def run(args):
             session = status["worldSession"]
             require(process.get("serverHeapMiB") == plan["serverHeapMiB"],
                     "Supervisor heap configuration differs from the memory plan")
+            require(process.get("blueprintThroughput", False) is throughput,
+                    "Supervisor blueprint configuration differs from the lab")
             require([status.get("jarSha256")] == [value for name, value in record["artifacts"].items()
                                                    if name.startswith("MineTestBridge-")],
                     "Live server is using a different MTB JAR")
@@ -437,6 +461,7 @@ def run(args):
             server_log = control / process["log"]
             report(ready=session, profile=policy["profile"], adapters=status["adapters"])
             if args.check_server:
+                clock.switch("serverSuite")
                 suite = [sys.executable,"-B",str(BASE/"tests/live/server_suite.py"),"--root",str(server/"mtb"),
                          "--run-id",args.run_id,"--out",str(out/"suite.json")]
                 if args.restore_from:
@@ -445,6 +470,7 @@ def run(args):
                 record["suite"] = read(out/"suite.json")["matched"]
                 require(record["suite"] is True, "Missing completed server suite")
             if args.check_mcp:
+                clock.switch("mcp")
                 cmd = [sys.executable,"-B",str(BASE/"tests/live/mcp_acceptance.py"),"--root",str(server/"mtb"),
                        "--run-id",args.run_id+"-mcp","--output",str(out/"mcp.json")]
                 if args.installed:
@@ -453,6 +479,7 @@ def run(args):
                 record["mcp"] = read(out/"mcp.json")["verdict"]
                 require(record["mcp"] == "PASS", "Missing completed MCP acceptance record")
             for phase in args.gt_phase:
+                clock.switch("gt")
                 # The reload check refers back to the fixture run, but ports must be new per boot.
                 group = args.run_id if phase == "ports" else args.gt_id or args.run_id
                 subprocess.run([sys.executable, "-B", str(BASE/"tests/gt/live.py"), "--root", str(server/"mtb"),
@@ -463,14 +490,17 @@ def run(args):
             if args.game:
                 # The client launcher will independently verify the live instance and roster.
                 args.actor = "viewer"
+                clock.switch("login")
                 connect(args,"viewer","client",jobs,out,server_log,record)
                 if args.peer_game:
+                    clock.switch("peerLogin")
                     peer = copy.copy(args)
                     peer.game,peer.actor = args.peer_game,"viewer2"
                     connect(peer,"viewer2","peer",jobs,out,server_log,record)
                 record["loginMs"] = int(time.time()*1000)
             original = None
             for entry in cases:
+                clock.switch("cases")
                 row, result = submit(bridge, session, entry)
                 record["tasks"].append(row)
                 require(row["matched"], f"Unexpected outcome for {row['taskId']}")
@@ -479,6 +509,7 @@ def run(args):
                     if case == "chest":
                         original = connection(result["results"]["online"]["server"])
                     elif case == "disconnect":
+                        clock.switch("reconnect")
                         reconnect(args, bridge, record, jobs, out, server_log, result, original)
                     elif case == "rejoin":
                         after = connection(result["results"]["online"]["server"])
@@ -501,6 +532,7 @@ def run(args):
                                     "GPU not confirmed for "+actor)
                         record.setdefault("renderers", {})[actor] = sample["start"]["gl"]
             if args.session_seconds:
+                clock.switch("interactive")
                 interactive(args, bridge, session, jobs, record, out)
             record["matched"] = True
         except BaseException as exc:
@@ -511,9 +543,11 @@ def run(args):
             record["error"] = str(exc)[:512]
             raise
         finally:
+            clock.switch("cleanup")
             try:
                 drain(server, jobs, record)
             finally:
+                clock.switch(None)
                 record["endedMs"] = int(time.time()*1000)
                 record["matched"] &= bool(record.get("clean") and record.get("clientExit", 0) == 0
                                           and record.get("peerExit", 0) == 0
@@ -538,6 +572,8 @@ def arguments(argv=None):
     parser.add_argument("--case", action="append", default=[], metavar="FILE[,VERDICT[,CODE]]")
     parser.add_argument("--timeout", type=int, default=900, help="Each startup deadline in seconds")
     launch_checks.port_option(parser)
+    parser.add_argument("--blueprint-throughput", action="store_true",
+                        help="Enable adaptive native blueprint slices for server-only runs")
     parser.add_argument("--session-seconds", type=int, default=0,
                         help="After checks, allow a separate local SDK or stdio MCP session for 10..3600 seconds")
     parser.add_argument("--writes", action="store_true")

@@ -92,6 +92,22 @@ class LabAuditTest(unittest.TestCase):
         return {**{k:summary[k] for k in ("taskId","worldSession","state","verdict","sha256",
                                           "assertions","firstDifference")}, "matched":not diff}
 
+    def test_phase_timing_review_preserves_task_receipts(self):
+        self.lab["phaseMs"] = {"preflight": 10, "startup": 50, "cases": 20, "cleanup": 7}
+        self.save()
+        row, = self.collect()["labs"]
+        self.assertEqual(row["phaseMs"], self.lab["phaseMs"])
+        self.assertEqual(row["state"], "CONSISTENT")
+        for key, value in (("unexpected", 1), ("startup", False), ("cleanup", -1)):
+            self.lab["phaseMs"][key] = value
+            self.save()
+            row, = self.collect()["labs"]
+            self.assertNotIn("phaseMs", row)
+            self.assertEqual(row["state"], "REVIEW")
+            self.assertEqual(row["issues"], ["TIMING_EVIDENCE"])
+            self.assertEqual(row["tasks"][0]["verdict"], "PASS")
+            del self.lab["phaseMs"][key]
+
     def test_receipt_consistency_is_not_gameplay_acceptance(self):
         data = self.collect()
         self.assertEqual("CONSISTENT", data["status"])

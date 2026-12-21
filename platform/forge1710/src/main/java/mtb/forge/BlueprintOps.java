@@ -13,6 +13,7 @@ import java.util.Map;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.AxisAlignedBB;
 import mtb.blueprint.BlueprintContract;
 import mtb.blueprint.DifferenceLog;
@@ -22,8 +23,6 @@ import mtb.core.Problem;
 
 /** One instance per task. Handles native fixture writes and independent, tick-sliced world scans. */
 public final class BlueprintOps {
-    private static final long SLICE_NS = 3_000_000L;
-    private static final int READ_LIMIT = 8192, WRITE_LIMIT = 512;
     private final Map<String, Placement> inputs = new HashMap<>();
     private final Map<String, int[]> captures = new HashMap<>();
     private BlueprintPalette palette;
@@ -38,7 +37,8 @@ public final class BlueprintOps {
             job.work(ctx, start);
         } catch (Problem p) {
             p.details.add("progress", obj("phase", job.phase.name(), "processed", job.position,
-                    "placed", job.placed, "firstTick", job.firstTick, "lastTick", ctx.tick));
+                    "placed", job.placed, "firstTick", job.firstTick, "lastTick", ctx.tick,
+                    "throughputRequested", job.timing.slice.enabled, "sliceTargetUs", job.timing.slice.limitNs / 1000));
             throw p;
         }
         job.timing.record(System.nanoTime() - start);
@@ -154,8 +154,19 @@ public final class BlueprintOps {
         }
 
         void work(ForgeContext ctx, long start) {
+            BlueprintSlice slice = timing.slice;
+            MinecraftServer server = MinecraftServer.getServer();
+            long[] recent = server.tickTimeArray;
+            long previous = recent[Math.floorMod(server.getTickCounter() - 1, recent.length)];
+            timing.previous(previous);
+            if (slice.enabled) slice.begin(server.getCurrentPlayerCount() == 0 ? previous : 0L);
             int work = 0, previousPlaced = placed;
+            long segment = start;
+            int visits = 0;
+            long now;
+            boolean more;
             do {
+                Phase active = phase;
                 switch (phase) {
                     case DECODE:
                         decoder.advance();
@@ -186,11 +197,21 @@ public final class BlueprintOps {
                         break;
                     default: throw new IllegalStateException("Finished blueprint job");
                 }
-            } while (phase != Phase.DONE && ++work < READ_LIMIT && placed - previousPlaced < WRITE_LIMIT
-                    && System.nanoTime() - start < SLICE_NS);
+                work++;
+                visits++;
+                now = System.nanoTime();
+                more = phase != Phase.DONE && slice.more(work, placed - previousPlaced, now - start);
+                if (active != phase || !more) {
+                    timing.segment(active, visits, now - segment);
+                    visits = 0;
+                    segment = now;
+                }
+            } while (more);
+            timing.finish(work, placed - previousPlaced, now - start, phase == Phase.DONE);
             if (phase != Phase.DONE && (lastProgress < 0 || placed != previousPlaced || timing.slices % 10 == 0)) {
                 int total = phase == Phase.DECODE ? decoder.size() : phase == Phase.LOAD ? chunks : targetCells;
-                ctx.progress(obj("phase", phase.name(), "processed", position, "total", total, "placed", placed));
+                ctx.progress(obj("phase", phase.name(), "processed", position, "total", total, "placed", placed,
+                        "throughputRequested", slice.enabled, "sliceTargetUs", slice.limitNs / 1000));
                 lastProgress = position;
             }
         }
@@ -305,10 +326,35 @@ public final class BlueprintOps {
     /** Timing covers this action's work, not whole server ticks or client frame times. */
     private static final class Timing {
         final long start;
+        final BlueprintSlice slice = new BlueprintSlice(Boolean.getBoolean(BlueprintSlice.PROPERTY));
+        final int[] visits = new int[Phase.values().length], segments = new int[Phase.values().length];
+        final long[] nanos = new long[Phase.values().length];
+        int limitedByTime, limitedByWrites, limitedByVisits, previousSamples, previousBusy;
+        long previousPeak;
         int slices;
         long[] samples = new long[32];
         long peakUsed;
         Timing(long start) { this.start = start; }
+
+        void previous(long ns) {
+            if (ns <= 0) return;
+            previousSamples++;
+            previousPeak = Math.max(previousPeak, ns);
+            if (ns >= 50_000_000L) previousBusy++;
+        }
+
+        void segment(Phase phase, int count, long elapsed) {
+            visits[phase.ordinal()] += count;
+            segments[phase.ordinal()]++;
+            nanos[phase.ordinal()] += elapsed;
+        }
+
+        void finish(int work, int writes, long elapsed, boolean done) {
+            if (done) return;
+            if (work >= slice.cells) limitedByVisits++;
+            if (writes >= BlueprintSlice.WRITE_LIMIT) limitedByWrites++;
+            if (elapsed >= slice.limitNs) limitedByTime++;
+        }
 
         void record(long elapsed) {
             if (slices == samples.length) samples = Arrays.copyOf(samples, slices * 2);
@@ -319,10 +365,23 @@ public final class BlueprintOps {
 
         JsonObject summary() {
             Arrays.sort(samples, 0, slices);
-            return obj("slices", slices, "wallMs", (System.nanoTime() - start) / 1000000,
+            JsonObject phases = new JsonObject();
+            for (Phase phase : Phase.values()) {
+                int i = phase.ordinal();
+                if (segments[i] > 0) phases.add(phase.name(), obj("segments", segments[i],
+                        "visits", visits[i], "workUs", nanos[i] / 1000));
+            }
+            JsonObject result = obj("slices", slices, "wallMs", (System.nanoTime() - start) / 1000000,
+                    "throughputRequested", slice.enabled, "widerSlices", slice.widerTicks,
+                    "defaultSlices", slices - slice.widerTicks, "reductions", slice.reductions,
+                    "limitedByTime", limitedByTime, "limitedByWrites", limitedByWrites,
+                    "limitedByVisits", limitedByVisits, "phases", phases,
                     "workP50us", samples[(slices - 1) / 2] / 1000,
                     "workP95us", samples[(slices * 95 - 1) / 100] / 1000,
                     "peakWorkUs", samples[slices - 1] / 1000, "peakUsedHeapMiB", peakUsed / (1024 * 1024));
+            result.add("priorServerTicks", obj("samples", previousSamples,
+                    "atLeast50ms", previousBusy, "peakUs", previousPeak / 1000));
+            return result;
         }
     }
 }

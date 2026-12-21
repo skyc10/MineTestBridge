@@ -298,10 +298,11 @@ class LifecycleTest(unittest.TestCase):
         (self.server / instance.FORGE).touch()
         token = str(uuid.uuid4())
         argv = ["instance.py", "serve", str(self.server), "--java", sys.executable, "--launch-id", token,
-                "--port-wait", "0"]
+                "--port-wait", "0", "--blueprint-throughput"]
         jvm = Mock(pid=456, returncode=0)
         jvm.poll.side_effect = [None, 0, 0]
         def fake_jvm(command, **kwargs):
+            self.assertIn("-Dmtb.blueprint.throughput=true", command)
             kwargs["stdout"].write(b"Stopping server\nSaving chunks\n")
             kwargs["stdout"].flush()
             (self.control / "stop").touch()
@@ -315,6 +316,8 @@ class LifecycleTest(unittest.TestCase):
         self.assertEqual(port.call_args.args[:2], (25402, 0))
         jvm.stdin.write.assert_called_once_with(b"save-all\nstop\n")
         live, stopped = [json.loads(line) for line in out.getvalue().splitlines()[-2:]]
+        self.assertIs(live["blueprintThroughput"], True)
+        self.assertIs(stopped["blueprintThroughput"], True)
         owner = Mock(pid=os.getpid())
         owner.poll.return_value = owner.wait.return_value = 0
         record = {"instance": self.identity, "launchId": token, "serverStarted": False}
@@ -335,11 +338,12 @@ class LifecycleTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), patch.object(sys, "argv", argv), \
              patch.object(instance, "lock", return_value=contextlib.nullcontext()), \
              patch.object(checks, "port_check", return_value={"status": "AVAILABLE"}), \
-             patch.object(subprocess, "Popen", return_value=jvm), \
+             patch.object(subprocess, "Popen", return_value=jvm) as popen, \
              patch.object(instance, "write", side_effect=[OSError("receipt"), None]), \
              self.assertRaisesRegex(OSError, "receipt"):
             instance.main()
         jvm.stdin.write.assert_called_once_with(b"stop\n")
+        self.assertNotIn("-Dmtb.blueprint.throughput=true", popen.call_args.args[0])
         jvm.wait.assert_called_once_with(120)
         jvm.terminate.assert_not_called()
 

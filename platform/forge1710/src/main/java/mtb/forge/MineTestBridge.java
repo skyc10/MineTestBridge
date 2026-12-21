@@ -17,7 +17,7 @@ import org.apache.logging.log4j.*;
 
 import static mtb.core.Json.*;
 
-@Mod(modid = "minetestbridge", name = "MineTestBridge", version = "0.2.0", acceptableRemoteVersions = "*",
+@Mod(modid = "minetestbridge", name = "MineTestBridge", version = "0.2.1", acceptableRemoteVersions = "*",
      acceptedMinecraftVersions = "[1.7.10]")
 public final class MineTestBridge {
     private static final Logger LOG = LogManager.getLogger("MineTestBridge");

@@ -187,6 +187,22 @@ class SupervisorTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lab.verify_pairing(changed, {"viewer": client})
 
+    def test_throughput_requires_no_paired_client_and_is_explicit(self):
+        args = lab.arguments(self.argv + self.one + ["--blueprint-throughput"])
+        with patch.object(subprocess, "Popen") as start, self.assertRaisesRegex(ValueError, "server-side native"):
+            lab.run(args)
+        start.assert_not_called()
+        args = lab.arguments(self.argv + ["--case", str(ROOT / "scenarios/blueprint/small.json"),
+                                         "--blueprint-throughput"])
+        with patch.object(lab.launch_checks, "port_check", return_value={"attempts": 1}), \
+             patch.object(subprocess, "Popen", side_effect=OSError("test stop")) as start, \
+             contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(OSError, "test stop"):
+            lab.run(args)
+        self.assertIn("--blueprint-throughput", start.call_args.args[0])
+        record = json.loads(self.output.read_bytes())
+        self.assertIs(record["blueprintThroughput"], True)
+        self.assertEqual(set(record["phaseMs"]), {"preflight", "startup", "cleanup"})
+
     def test_advisory_passes_exact_heap_limit_and_releases_guards(self):
         args = lab.arguments(self.argv + ["--check-server", "--server-heap-mib", "1312"])
         with patch.object(memory, "measure", return_value={"available": 1}), \
@@ -195,6 +211,7 @@ class SupervisorTest(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(OSError, "test stop"):
             lab.run(args)
         command = start.call_args.args[0]
+        self.assertNotIn("--blueprint-throughput", command)
         self.assertEqual("1312", command[command.index("--server-heap-mib") + 1])
         data = json.loads(self.output.read_bytes())
         self.assertEqual("SHORTFALL", data["memoryPlan"]["decision"])

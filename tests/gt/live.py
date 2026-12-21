@@ -20,10 +20,12 @@ def check(ok, detail):
         raise RuntimeError(detail)
 
 
-def gt_environment(info):
+def gt_environment(info, *, archive=False):
+    allowed = ("0.2.0", "0.2.1") if archive else ("0.2.1",)
     return (info.get("side") == "dedicated_server" and info.get("mode") == "real_ticks"
             and isinstance(info.get("mods"), dict) and info["mods"].get("gregtech") == "5.09.54.279"
-            and isinstance(info.get("adapters"), dict) and info["adapters"].get("gt") == "0.2.0")
+            and isinstance(info.get("adapters"), dict) and info["adapters"].get("gt") in allowed
+            and ("minetestbridge" not in info["mods"] or info["mods"]["minetestbridge"] == info["adapters"]["gt"]))
 
 
 def port_events(report, events):

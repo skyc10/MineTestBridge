@@ -3,7 +3,7 @@
     "modid": "mtb_gt",
     "name": "MineTestBridge GregTech",
     "description": "Optional dedicated server inspection and isolated fixtures for GT5U 5.09.54.279.",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "mcversion": "1.7.10",
     "authorList": ["MineTestBridge"]
   }

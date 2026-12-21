@@ -13,6 +13,7 @@ from build import MODS, ROOT, VERSION
 from instance import require, safe
 from lab import verify_pairing
 from launch_checks import PORT_EXITS, REFERENCE_MCP
+from timings import durations
 
 sys.path.insert(0, str(ROOT / "sdk-python"))
 from mtb import Bridge, BridgeError, canonical, loads
@@ -269,8 +270,14 @@ def inspect(folder, target):
         lab = read(safe(folder) / "lab.json")
         require(lab["runId"] == tag, "Lab name mismatch")
         row.update({k:lab.get(k) for k in ("profile","worldSession","matched","clean","serverExit","clientExit",
-                                         "peerExit","serverStarted","memoryPlan","blocked","artifacts","clientArtifacts")})
+                                         "peerExit","serverStarted","memoryPlan","blocked","artifacts","clientArtifacts",
+                                         "blueprintThroughput")})
         row.update({k:lab[k] for k in sorted(LAUNCH_FIELDS) if k in lab})
+        if "phaseMs" in lab:
+            try:
+                row["phaseMs"] = durations([lab])[0]["phaseMs"]
+            except ERRORS:
+                issue("TIMING_EVIDENCE")
         planned = {check_task_id(r["taskId"]):r for r in lab["planned"]}
         require(len(planned) == len(lab["planned"]), "Duplicate planned case")
         actual = [check_task_id(r["taskId"]) for r in lab["tasks"]]

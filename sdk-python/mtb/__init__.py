@@ -6,6 +6,6 @@ from .capture import Capture
 from .protocol import PROTOCOL, BridgeError, canonical, loads, validate
 from .reproduction import Reproduction
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = ["Bridge", "BridgeError", "Capture", "PROTOCOL", "Reproduction",
            "camera_angles", "camera_scenario", "canonical", "loads", "scenario", "validate"]

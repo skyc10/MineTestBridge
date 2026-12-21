@@ -226,6 +226,9 @@ def snapshot(args):
 def serve(args):
     root, policy = instance(args.instance)
     settings(root,policy)
+    throughput = getattr(args, "blueprint_throughput", False)
+    if throughput:
+        require(not args.disabled and not args.probe, "Blueprint throughput requires an active non-probe server")
     if args.writes:
         require(policy["writes"] and not args.disabled, "Writes require both initialization and startup opt-in")
     gtnh = policy["profile"] == "gtnh"
@@ -252,6 +255,8 @@ def serve(args):
         jvm.append("-Dmtb.enabled=true")
     if args.writes:
         jvm.append("-Dmtb.writes=true")
+    if throughput:
+        jvm.append("-Dmtb.blueprint.throughput=true")
     if args.gt_fixtures:
         require(gtnh and args.writes,"GT fixtures require GTNH and write opt-in")
         jvm.append("-Dmtb.gt.fixture=true")
@@ -282,7 +287,8 @@ def serve(args):
             process = subprocess.Popen(jvm,cwd=root,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,
                                        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             meta = {"pid":process.pid,"log":log.name,"instance":policy["instance"],"startMs":int(time.time()*1000),
-                    "serverHeapMiB":maximum, "launchId":launch_id, "supervisorPid":os.getpid(), "portCheck":check}
+                    "serverHeapMiB":maximum, "launchId":launch_id, "supervisorPid":os.getpid(), "portCheck":check,
+                    "blueprintThroughput":throughput}
             requested,deadline = False,None
             try:
                 # A failed receipt or broken output pipe must not orphan the JVM.
@@ -398,6 +404,8 @@ def main():
     p.add_argument("--java",required=True)
     launch_checks.port_option(p)
     p.add_argument("--launch-id", type=uuid.UUID, help=argparse.SUPPRESS)
+    p.add_argument("--blueprint-throughput", action="store_true",
+                   help="Allow larger native blueprint work slices on a quiet server without connected players")
     p.add_argument("--server-heap-mib",type=int,help="Server maximum heap in MiB")
     p.add_argument("--writes",action="store_true")
     p.add_argument("--disabled",action="store_true")
