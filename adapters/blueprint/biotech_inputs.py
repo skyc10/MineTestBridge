@@ -19,7 +19,7 @@ else:
 from mtb import BridgeError, canonical, validate
 
 DEFAULT_FIXTURES = Path(__file__).resolve().parents[2] / "private/MTB-v1/fixtures"
-V1_MANIFEST = "ac0347cd7c46375db3f79b653846f4678016ab143bbf3a7098295a2636142496"
+V1_MANIFEST = bp.V1_MANIFEST
 ROTATION = {"south": 0, "west": 90, "north": 180, "east": 270}
 BODY = [5, 5, 5]
 LOCAL_K = [2, 0, 4]
