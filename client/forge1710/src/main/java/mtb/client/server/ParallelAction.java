@@ -44,6 +44,7 @@ final class ParallelAction {
     private int lastTick;
     private boolean opening;
     private int participant = -1;
+    private ServerChestTimeline timeline;
 
     ParallelAction(ForgeContext ctx, JsonObject step) {
         id = Wire.string(step, "id");
@@ -86,7 +87,18 @@ final class ParallelAction {
 
     JsonObject tick(ForgeContext ctx) {
         try {
-            return advance(ctx);
+            Phase before = phase;
+            if (timeline == null && phase == Phase.OPEN && ctx.tick >= readyTick) {
+                timeline = new ServerChestTimeline(names, players, at, relays);
+            }
+            if (timeline != null) timeline.sample(ctx);
+            JsonObject result = advance(ctx);
+            if (timeline != null) {
+                if (result != null) result.add("timeline", timeline.snapshot());
+                else timeline.progress(ctx, before.name().toLowerCase(java.util.Locale.ROOT),
+                        before != phase || dispatchTick == ctx.tick);
+            }
+            return result;
         } catch (Problem error) {
             throw diagnostic(error);
         } catch (ClientFailure error) {
@@ -101,8 +113,9 @@ final class ParallelAction {
         if (participant >= 0) problem.details.addProperty("participant", names[participant]);
         if (initial != null) problem.details.add("before", Json.value(initial));
         if (expected != null) problem.details.add("serverCounts", Json.value(expected));
+        if (timeline != null) problem.details.add("timeline", timeline.snapshot());
         // Keep only the bounded stages relevant to an inventory discrepancy.
-        for (String key : new String[]{"inspect", "click", "sync"}) {
+        for (String key : new String[]{"open", "inspect", "click", "sync"}) {
             if (stages.has(key)) problem.details.add(key, stages.get(key));
         }
         return problem;
@@ -124,7 +137,10 @@ final class ParallelAction {
         if (commands[0] == null) {
             dispatchTick = ctx.tick;
             prepare(ctx);
-            for (int i = 0; i < 2; i++) commands[i] = command(i);
+            for (int i = 0; i < 2; i++) {
+                commands[i] = command(i);
+                if (timeline != null) commands[i].addProperty("tracePhase", phase.name().toLowerCase(java.util.Locale.ROOT));
+            }
         }
         for (int i = 0; i < 2; i++) {
             if (replies[i] != null) continue;
@@ -163,7 +179,11 @@ final class ParallelAction {
         if (!shared()) return;
         int[] counts = authoritative(ctx);
         if (phase == Phase.INSPECT) {
-            require(counts[2] == 1, "STACK_MISMATCH", "One untagged stone required in shared slot zero");
+            if (counts[2] != 1) {
+                Problem error = new Problem("STACK_MISMATCH", "One untagged stone required in shared slot zero", at);
+                error.details.add("actual", Json.value(counts));
+                throw error;
+            }
             initial = counts;
             server.add("before", Json.value(initial));
         } else if (phase == Phase.CLICK) {
@@ -258,6 +278,7 @@ final class ParallelAction {
                     participant = -1;
                 }
                 server.addProperty("sameChest", true);
+                timeline.agreed(phase.name().toLowerCase(java.util.Locale.ROOT), ctx.tick, expected, replies);
                 if (phase == Phase.INSPECT && race) {
                     phase = Phase.CLICK;
                 } else {
@@ -301,6 +322,10 @@ final class ParallelAction {
     }
 
     void close(ForgeContext ctx) {
+        if (timeline != null) {
+            timeline.close();
+            for (ClientRelay relay : relays) relay.trace = null;
+        }
         try {
             adapters[0].close(ctx);
         } finally {

@@ -1,0 +1,12 @@
+{
+  "protocol":"1.0", "runId":"pair", "requestId":"parallel-empty", "worldSession":"qa-session-01",
+  "requires":["client.parallelChest","fixture.box","world.set"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "actors":[{"id":"viewer2","kind":"real_client"},{"id":"alice","kind":"server_actor"}],
+  "limits":{"ticks":2400,"seconds":180,"maxBlocks":120,"maxChunks":1},
+  "steps":[
+    {"id":"setup","op":"fixture.box","actor":"alice","at":[376,96,344],"item":"minecraft:stone","count":1,"byPlayer":true},
+    {"id":"north","op":"world.set","at":[376,95,342],"block":"minecraft:stone"},
+    {"id":"dual","op":"client.parallelChest","peer":"viewer2","at":[376,96,344],"race":true}
+  ]
+}

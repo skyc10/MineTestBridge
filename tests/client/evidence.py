@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import sys
 
+import chest_timeline
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk-python"))
 from mtb import Bridge, BridgeError, canonical, loads, validate
@@ -100,13 +102,12 @@ def verify_click(client, *, strict=False, shared=False):
     return True
 
 
-def verify_dual(step, result, *, strict=False):
+def verify_dual(step, result, *, strict=False, timeline=False):
     who = ["viewer", "viewer2"]
     users = result["identities"]
     require(result["source"] == "paired_network_clients" and set(users) == set(who)
             and all(users[user]["kind"] == "real_client" for user in who)
-            and [users[user]["uuid"] for user in who] == ["5c600f7e-4923-3064-94cd-f39f84421167",
-                                                          "5ede89eb-1582-345c-8203-5af477fff4bd"],
+            and all(users[user]["uuid"] == chest_timeline.UUIDS[user] for user in who),
             "Missing independent local client identities")
     server, stages = result["server"], result["stages"]
     timing = server["tickTimes"]
@@ -159,7 +160,7 @@ def verify_dual(step, result, *, strict=False):
             require(entry["server"]["windowId"] == client["windowId"] == window and client["slot"] == 0,
                     "Unexpected shared chest slot")
             if phase == "click":
-                diagnostics.append(verify_click(client, strict=strict, shared=True))
+                diagnostics.append(verify_click(client, strict=strict or "timeline" in result, shared=True))
                 both_saw_stack &= not client["sourceAlreadyEmpty"]
             elif phase == "inspect":
                 require(client["item"] == "minecraft:stone" and client["counts"] == [before[index], 1],
@@ -176,7 +177,42 @@ def verify_dual(step, result, *, strict=False):
     if race:
         require(diagnostics[0] == diagnostics[1], "Different click schemas on the two clients")
         receipt.update(clickDiagnostics=all(diagnostics), bothSawStackAtClick=both_saw_stack)
+    if "timeline" in result or timeline:
+        receipt["timeline"] = chest_timeline.verify(step, result, required=timeline)
     return receipt
+
+
+def verify_dual_failure(step, difference, *, empty=False, strict=False, timeline=False):
+    """Audit the expected empty-box refusal or an explicitly requested historical sync failure."""
+    code = "STACK_MISMATCH" if empty else "CLIENT_DESYNC"
+    require(difference["step"] == "dual" and difference["xyz"] == step["at"] and difference["code"] == code
+            and difference["phase"] == ("inspect" if empty else "sync"), "Unexpected paired failure")
+    report = {"code": code, "xyz": difference["xyz"], "phase": difference["phase"], "actual": difference["actual"]}
+    if empty:
+        require(not {"inspect", "click", "sync", "close"}.intersection(difference), "Empty fixture proceeded to click")
+    else:
+        before = chest_timeline.vector(difference["before"], 3)
+        after = chest_timeline.vector(difference["serverCounts"], 3)
+        require(before[2] == 1 and [a - b for a, b in zip(after, before)] in ([1, 0, -1], [0, 1, -1]),
+                "Unexpected authoritative inventory change")
+        mismatches, diagnostics = [], []
+        for i, user in enumerate(chest_timeline.UUIDS):
+            inspect = difference["inspect"][user]["client"]
+            click = difference["click"][user]["client"]
+            sync = difference["sync"][user]["client"]
+            require(inspect["counts"] == [before[i], 1] and inspect["item"] == "minecraft:stone"
+                    and inspect["windowId"] == click["windowId"] == sync["windowId"] > 0
+                    and inspect["slot"] == click["slot"] == sync["slot"] == 0, "Inconsistent pre-click state")
+            diagnostics.append(verify_click(click, strict=strict or "timeline" in difference, shared=True))
+            if chest_timeline.vector(sync["counts"], 2) != [after[i], 0]:
+                require(sync["elapsedClientTicks"] == 200, "Missing 200-tick final mismatch")
+                mismatches.append((user, sync["counts"], [after[i], 0]))
+        require(mismatches and mismatches[0] == (difference["participant"], difference["actual"], difference["expected"])
+                and diagnostics[0] == diagnostics[1], "Wrong failed participant or counts")
+        report.update(participant=difference["participant"], serverCounts=after, before=before,
+                      expected=difference["expected"], clickDiagnostics=all(diagnostics))
+    report["timeline"] = chest_timeline.verify(step, difference, required=timeline or empty, failure=code)
+    return report
 
 
 def history(events, scene, summary):
@@ -212,7 +248,7 @@ def history(events, scene, summary):
     return sorted(warnings)
 
 
-def inspect(path, *, strict=False):
+def inspect(path, *, strict=False, timeline=False, allow_desync=False):
     directory = Path(path).resolve(strict=True)
     env = loads((directory / "environment.json").read_bytes())
     summary = loads((directory / "summary.json").read_bytes())
@@ -235,8 +271,23 @@ def inspect(path, *, strict=False):
     report = {"task": summary["taskId"], "verdict": summary["verdict"], "assertions": summary["assertions"],
               "warnings": warnings}
     checks = [step for step in template["steps"] if step["op"] == "assert.equal"]
-    require(summary["state"] == "FINISHED" and summary["assertions"] == len(checks), "Unexpected terminal state")
     results = summary["results"]
+    require(summary["state"] == "FINISHED", "Unexpected terminal state")
+    if name == "parallel-empty" or (name == "parallel-race" and allow_desync and summary["verdict"] == "BLOCKED"):
+        empty = name == "parallel-empty"
+        dual = next(step for step in template["steps"] if step["id"] == "dual")
+        previous = template["steps"][:template["steps"].index(dual)]
+        require(summary["verdict"] == "BLOCKED" and summary["assertions"] == (0 if empty else 1)
+                and summary["completed"] == len(previous) and set(results) == {s["id"] for s in previous}
+                and [event["step"] for event in events if event["type"] == "ERROR"] == ["dual"]
+                and not (directory / "visual").exists(), "Expected dedicated shared-chest failure")
+        if not empty:
+            require(results["seed"]["accepted"] is True and results["seeded"]["passed"] is True,
+                    "Unconfirmed seed transfer")
+        report["paired"] = verify_dual_failure(dual, summary["firstDifference"], empty=empty,
+                                               strict=strict, timeline=timeline)
+        return report, env, summary
+    require(summary["assertions"] == len(checks), "Unexpected assertion count")
     if name in ("reject-actor", "reject-gui"):
         expected = ("wrongIdentity", "PERMISSION_DENIED") if name == "reject-actor" else ("noWindow", "CAPTURE_PRIVATE")
         require(not results and summary["verdict"] == "BLOCKED" and summary["completed"] == 0
@@ -264,7 +315,7 @@ def inspect(path, *, strict=False):
             continue
         result = results[step["id"]]
         if step["op"] in ("client.parallel", "client.parallelChest"):
-            report["paired"] = verify_dual(step, result, strict=strict)
+            report["paired"] = verify_dual(step, result, strict=strict, timeline=timeline)
             continue
         client, server = result["client"], result["server"]
         require(result["source"] == "network_client" and client["clientTick"] > 0
@@ -306,9 +357,19 @@ def inspect(path, *, strict=False):
     return report, env, summary
 
 
-def audit(paths, *, strict=False):
-    rows = [inspect(path, strict=strict) for path in paths]
+def audit(paths, *, strict=False, timeline=False, allow_desync=False):
+    rows = [inspect(path, strict=strict, timeline=timeline, allow_desync=allow_desync) for path in paths]
     for report, env, summary in rows:
+        trace = report.get("paired", {}).get("timeline")
+        if trace is not None:
+            require(summary["startedTick"] <= trace["firstServerTick"] < trace["lastServerTick"] <= summary["endedTick"],
+                    "Timeline outside task")
+        if summary["requestId"] == "parallel-cleanup":
+            require(any(e["instance"] == env["instance"] and e["worldSession"] == env["worldSession"]
+                        and s["requestId"] in ("parallel-empty", "parallel-race") and s["verdict"] == "BLOCKED"
+                        and s["runId"] == summary["runId"] and s["endedTick"] <= summary["startedTick"]
+                        for _, e, s in rows), "Supply the earlier blocked paired run from the same world session")
+            report["readbackAfterFailure"] = True
         if summary["requestId"] == "relogin":
             require(any(e["instance"] == env["instance"] and e["worldSession"] != env["worldSession"]
                         and s["requestId"] == "chest" and s["startedMs"] + s["elapsedMs"] < summary["startedMs"]
@@ -320,9 +381,12 @@ def audit(paths, *, strict=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-diagnostics", action="store_true", help="Require all three fields for every click")
+    parser.add_argument("--require-timeline", action="store_true", help="Require complete paired chest timelines")
+    parser.add_argument("--allow-desync", action="store_true", help="Audit blocked dual sync failures as BLOCKED")
     parser.add_argument("runs", type=Path, nargs="+", help="One or more completed built-in client run directories")
     try:
         args = parser.parse_args()
-        print(json.dumps(audit(args.runs, strict=args.require_diagnostics), indent=2))
+        print(json.dumps(audit(args.runs, strict=args.require_diagnostics, timeline=args.require_timeline,
+                               allow_desync=args.allow_desync), indent=2))
     except (OSError, ValueError, TypeError, IndexError, KeyError, BridgeError) as error:
         sys.exit(f"Client evidence mismatch: {error}")

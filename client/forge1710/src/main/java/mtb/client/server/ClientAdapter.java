@@ -101,6 +101,7 @@ public final class ClientAdapter implements ForgeAdapter {
                     "position", new double[]{player.posX, player.boundingBox.minY, player.posZ},
                     "yaw", player.rotationYaw, "pitch", player.rotationPitch);
             if (at != null) verify(ctx, op, step, response, server);
+            if (op.equals("client.frames")) server.addProperty("cursorOccupied", player.inventory.getItemStack() != null);
             if (op.equals("client.pose") || op.equals("client.emptyHand")) server.add("hand", HandCheck.describe(player));
             if (op.equals("client.emptyHand")) {
                 int target = Json.integer(command.get("targetSlot"));

@@ -1,0 +1,20 @@
+{
+  "protocol":"1.0", "runId":"pair", "requestId":"parallel-cleanup", "worldSession":"qa-session-01",
+  "requires":["client.parallel","client.frames"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "actors":[{"id":"viewer2","kind":"real_client"}],
+  "limits":{"ticks":2400,"seconds":180,"maxBlocks":1,"maxChunks":1},
+  "steps":[
+    {"id":"sample","op":"client.parallel","peer":"viewer2","frames":20},
+    {"id":"serverA","op":"assert.equal","field":"sample.stages.frames.viewer.server.windowId","expected":0},
+    {"id":"serverB","op":"assert.equal","field":"sample.stages.frames.viewer2.server.windowId","expected":0},
+    {"id":"heldA","op":"assert.equal","field":"sample.stages.frames.viewer.server.cursorOccupied","expected":false},
+    {"id":"heldB","op":"assert.equal","field":"sample.stages.frames.viewer2.server.cursorOccupied","expected":false},
+    {"id":"windowA","op":"assert.equal","field":"sample.stages.frames.viewer.client.end.windowId","expected":0},
+    {"id":"windowB","op":"assert.equal","field":"sample.stages.frames.viewer2.client.end.windowId","expected":0},
+    {"id":"screenA","op":"assert.equal","field":"sample.stages.frames.viewer.client.end.screenOpen","expected":false},
+    {"id":"screenB","op":"assert.equal","field":"sample.stages.frames.viewer2.client.end.screenOpen","expected":false},
+    {"id":"cursorA","op":"assert.equal","field":"sample.stages.frames.viewer.client.end.cursorOccupied","expected":false},
+    {"id":"cursorB","op":"assert.equal","field":"sample.stages.frames.viewer2.client.end.cursorOccupied","expected":false}
+  ]
+}

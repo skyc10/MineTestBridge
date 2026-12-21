@@ -53,6 +53,7 @@ public final class ClientProxy implements ClientMod.Endpoint {
     private ClientAction action;
     private JsonObject command;
     private INetHandler connection;
+    private ClientChestTimeline timeline;
 
     @Override public void init() {
         if (!Boolean.getBoolean("mtb.client.enabled")) return;
@@ -136,6 +137,7 @@ public final class ClientProxy implements ClientMod.Endpoint {
         }
         if (!live(mc)) {
             inbox.clear();
+            timeline = null;
             reset();
             if (paired && Boolean.getBoolean("mtb.client.exitOnDisconnect") && mc.getNetHandler() == null) {
                 paired = false;
@@ -144,6 +146,7 @@ public final class ClientProxy implements ClientMod.Endpoint {
             return;
         }
         if (connection != null && connection != mc.getNetHandler()) reset();
+        if (timeline != null && !timeline.active(mc)) timeline = null;
         Incoming incoming;
         while ((incoming = inbox.poll()) != null) {
             if (incoming.connection != mc.getNetHandler()) continue;
@@ -155,12 +158,16 @@ public final class ClientProxy implements ClientMod.Endpoint {
                 fail(new ClientFailure("CLIENT_PROTOCOL", "Malformed or unsupported client request"));
             }
         }
-        if (action == null) return;
+        if (action == null) {
+            if (timeline != null) timeline.sample(mc, screens, tick);
+            return;
+        }
         try {
             if (System.currentTimeMillis() > command.get("expires").getAsLong()) {
                 throw new ClientFailure("CLIENT_TIMEOUT", "Client action exceeded the wall-clock budget");
             }
             JsonObject data = action.execute(command.getAsJsonObject("step"));
+            if (timeline != null) timeline.sample(mc, screens, tick);
             if (data != null) {
                 data.addProperty("clientTick", tick);
                 data.addProperty("worldTick", mc.theWorld.getTotalWorldTime());
@@ -182,7 +189,10 @@ public final class ClientProxy implements ClientMod.Endpoint {
     private void accept(Minecraft mc, JsonObject request) {
         if (!session.equals(Wire.string(request, "worldSession"))) return;
         if (request.has("cancel")) {
-            if (command != null && Wire.string(command, "nonce").equals(Wire.string(request, "cancel"))) reset();
+            if (command != null && Wire.string(command, "nonce").equals(Wire.string(request, "cancel"))) {
+                timeline = null;
+                reset();
+            }
             return;
         }
         if (!"1.0".equals(Wire.string(request, "protocol")) || !actor.equals(Wire.string(request, "actor"))
@@ -200,6 +210,8 @@ public final class ClientProxy implements ClientMod.Endpoint {
         paired = true;
         command = request;
         connection = mc.getNetHandler();
+        String key = task + "." + stepId;
+        if (timeline != null && (!step.has("tracePhase") || !timeline.matches(key))) timeline = null;
         if (!actions && !("client.gui".equals(op) || "client.pose".equals(op)
                 || "client.frames".equals(op) || "client.capture".equals(op))) {
             throw new ClientFailure("PERMISSION_DENIED", "Actions are disabled on this client");
@@ -207,7 +219,11 @@ public final class ClientProxy implements ClientMod.Endpoint {
         if (op.equals("client.capture") || op.equals("client.frames")) {
             action = new RenderAction(step, bridge, task, stepId, capture, screens);
         } else if (op.startsWith("client.")) {
-            action = new GameAction(screens);
+            if (op.equals("client.open") && step.has("tracePhase") && "open".equals(Wire.string(step, "tracePhase"))) {
+                timeline = new ClientChestTimeline(key, connection, request.get("expires").getAsLong(), screens);
+            }
+            if (timeline != null) timeline.begin(tick);
+            action = new GameAction(screens, timeline);
         } else {
             action = ClientExtensions.create(op);
         }
@@ -249,6 +265,13 @@ public final class ClientProxy implements ClientMod.Endpoint {
     }
 
     private void send(JsonObject reply) {
+        if (timeline != null) {
+            timeline.sample(Minecraft.getMinecraft(), screens, tick);
+            timeline.finish(reply, tick);
+            if (reply.has("error") || "client.close".equals(Wire.string(command.getAsJsonObject("step"), "op"))) {
+                timeline = null;
+            }
+        }
         ClientMod.Reply packet = new ClientMod.Reply(reply);
         try {
             Minecraft mc = Minecraft.getMinecraft();
