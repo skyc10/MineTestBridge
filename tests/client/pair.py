@@ -17,6 +17,9 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, build_opener
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from memory_plan import heap_mib
+
 LOCK = json.loads(Path(__file__).with_name("libraries.json").read_bytes())
 GTNH_ZIP = "dab0362d995f99834b8a08ab97a5de416cb28e091acab49fd4defc2ac84581a1"
 PREFIX = "GT New Horizons 2.9.3/"
@@ -389,7 +392,8 @@ def launch_spec(args):
     require(any(p.name.lower().endswith(".jar") and has_endpoint(p) for p in (game / "mods").iterdir()),
             "Install the mtb_client JAR on the client")
     java = args.java.resolve(strict=True)
-    command = [str(java), "-Xms512m", "-Xmx" + ("5G" if mode == "gtnh" else "2G"),
+    maximum = heap_mib(mode, "client", getattr(args, "client_heap_mib", None))
+    command = [str(java), "-Xms512m", f"-Xmx{maximum}m",
                "-XX:ActiveProcessorCount=3", "-Dfile.encoding=UTF-8", "-Dfml.noGrab=true",
                "-Dfml.readTimeout=180", "-Dlog4j2.formatMsgNoLookups=true",
                "-Dhttp.proxyHost=127.0.0.1", "-Dhttp.proxyPort=1", "-Dhttps.proxyHost=127.0.0.1", "-Dhttps.proxyPort=1",
@@ -465,6 +469,7 @@ def main():
     run.add_argument("--game", required=True, type=Path)
     run.add_argument("--server", required=True, type=Path)
     run.add_argument("--java", required=True, type=Path, help="Java 8 for Forge, Java 17+ for GTNH 2.9.3")
+    run.add_argument("--client-heap-mib", type=int, help="Client maximum heap in MiB")
     run.add_argument("--actor", choices=PLAYERS, default=PLAYER, help="A viewer enabled by this server's private policy")
     run.add_argument("--allow-actions", action="store_true")
     run.add_argument("--allow-capture", action="store_true")

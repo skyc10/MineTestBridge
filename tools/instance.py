@@ -20,6 +20,8 @@ import time
 import uuid
 import zipfile
 
+from memory_plan import heap_mib
+
 WORLD = "MTB_Test"
 FORGE = "forge-1.7.10-10.13.4.1614-1.7.10-universal.jar"
 MC = "minecraft_server.1.7.10.jar"
@@ -241,7 +243,8 @@ def serve(args):
     safe(root/launcher)
     if gtnh:
         safe(root/"java9args.txt")
-    jvm = [java,"-Xms256m","-Xmx"+("5900m" if gtnh else "1536m"),"-XX:ActiveProcessorCount=4",
+    maximum = heap_mib(policy["profile"], "server", getattr(args, "server_heap_mib", None))
+    jvm = [java,"-Xms256m",f"-Xmx{maximum}m","-XX:ActiveProcessorCount=4",
            "-Duser.language=en","-Dfile.encoding=UTF-8","-Dlog4j2.formatMsgNoLookups=true",
            f"-Duser.home={root/'home'}",f"-Djava.io.tmpdir={root/'tmp'}",
            "-Dfml.readTimeout=180","-Dmtb.instance="+(str(uuid.uuid4()) if args.probe=="refused" else policy["instance"])]
@@ -266,7 +269,8 @@ def serve(args):
         with log.open("xb") as f:
             process = subprocess.Popen(jvm,cwd=root,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,
                                        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-            meta = {"pid":process.pid,"log":log.name,"instance":policy["instance"],"startMs":int(time.time()*1000)}
+            meta = {"pid":process.pid,"log":log.name,"instance":policy["instance"],"startMs":int(time.time()*1000),
+                    "serverHeapMiB":maximum}
             write(control/"process.json",meta)
             print(json.dumps(meta),flush=True)
             requested,deadline = False,None
@@ -379,6 +383,7 @@ def main():
     p.add_argument("--restore",type=Path)
     p = command("serve")
     p.add_argument("--java",required=True)
+    p.add_argument("--server-heap-mib",type=int,help="Server maximum heap in MiB")
     p.add_argument("--writes",action="store_true")
     p.add_argument("--disabled",action="store_true")
     p.add_argument("--probe",choices=["disabled","active","uninstalled","refused"],

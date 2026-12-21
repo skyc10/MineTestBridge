@@ -74,7 +74,7 @@ def main():
             if "skipped=" in text:
                 row["skips"]=sum(map(int,re.findall(r"skipped=(\d+)",text)))
             details=[line for line in text.splitlines() if re.search(
-                r"Core assertions|contract vectors|Actor checks OK|transformed cells|checks passed|checks:|PASS|checks OK|^OK|^Ran ",line)]
+                r"Core assertions|contract vectors|Actor checks OK|transformed cells|checks passed|checks:|PASS|checks OK|^OK|^Ran |^Packaged contract OK",line)]
             if details:
                 row["details"]=[line[:200] for line in details[-12:] if ":\\" not in line and "/home/" not in line]
             if result.returncode:
@@ -122,7 +122,13 @@ def main():
                         "--out",tmp/f"{version}.json")
                 cp=[DIST/f"mtb_qz-{VERSION}.jar",DIST/f"MineTestBridge-{VERSION}.jar",host,DEPS/"gson-2.2.4.jar"]
                 run("transform-compile","javac","--release","8","-encoding","UTF-8","-proc:none","-cp",classpath(cp),
-                    "-d",tmp,"tests/qz/CheckTransforms.java")
+                    "-d",tmp,"tests/qz/CheckTransforms.java","tests/qz/CheckSuite.java")
+                suite=tmp/"qz"
+                exported=run("qz-export",py,"-B","scenarios/qz/suite.py","--export",suite,"--samples",40)
+                check(json.loads(exported)=={"cards":19,"tasks":23},"Incomplete Qz export")
+                text=run("qz-contract","java","-Xmx384m","-cp",classpath([tmp,*cp]),"mtb.qz.CheckSuite",suite,cwd=tmp)
+                check("23 tasks" in text,"Wrong Qz task count")
+                audit["qzExport"]={"cards":19,"tasks":23}
                 vec=[value for row in records for value in (folder/row["id"]/"original.png",row["sha256"])]
                 text=run("transforms","java","-Xmx384m","-cp",classpath([tmp,*cp]),"mtb.qz.CheckTransforms",*vec,cwd=tmp)
                 check("141579936 transformed cells" in text,"Wrong fixture version")

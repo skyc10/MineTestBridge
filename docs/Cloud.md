@@ -19,6 +19,27 @@
 - 已有 Forge Java 8 和 GTNH Java 21 的 P630 记录。默认 1024×640、视距 4、上限 60 FPS。GTNH 两客户端加专服的堆上限合计接近 16 GiB，另有堆外与显存共享开销。按任务分配 0、1 或 2 个客户端，先看当前余量，不并发跑多个重任务。`lab.json` 的进程 RSS 峰值包括共享页面，各自峰值不能相加当作同刻内存占用。
 - 每台客户端用各自独立的资源、home、临时目录、配置和测试名。GTNH 2.9.3 的 Forge 1614 快速回环登录先初始化 Forge 登录闩锁，再用 GuiConnecting 完成正常本地握手。只允许在入服前的已知握手竞争上重试，场景动作不自动重做。
 
+### 启动前估算
+
+在云端以实际测试账户运行。下列命令只读取 Linux 可见计数，不分配内存、申请调度锁或启动 JVM。
+
+```bash
+python3 -B tools/memory_plan.py --profile forge --clients 0
+python3 -B tools/memory_plan.py --profile gtnh --clients 1
+python3 -B tools/memory_plan.py --profile gtnh --clients 2
+```
+
+| 配置 | 专服上限 MiB | 每端上限 MiB | 一端合计 MiB | 双端合计 MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Forge | 1,536 | 2,048 | 3,584 | 5,632 |
+| GTNH | 5,900 | 5,120 | 11,020 | 16,140 |
+
+`measurement.available` 取可见 `MemAvailable` 与当前 cgroup v2 及其可见父级 `memory.max - memory.current` 的最小值，不加交换空间，不预扣可回收缓存。可见有限上限无法读取用量时返回 `UNKNOWN`。没有内存计数的平台也返回 `UNKNOWN`。这次读取受容器命名空间限制，不能说明宿主一定有余量。堆上限既不含堆外、图形与系统开销，也不代表实际常驻量。
+
+`FITS` 表示当时可见余量达到堆上限总和及指定预留，`SHORTFALL` 表示不足。默认只提示。给 `memory_plan.py`、`cloud.py` 或 `lab.py` 显式传 `--reserve-mib 1536` 后，只有 `FITS` 才继续。1536 是示例预留，须结合实际负载调整。估算工具拒绝时退出 3。运行器拿到共享锁后再测，拒绝时在 `supervisor/lab-<运行号>/lab.json` 留下 `memoryPlan`、`blocked` 和 `serverStarted=false`，不会启动 JVM、创建客户端锁或请求停服。重新排队要用新批次号。缺少内存时先做专服和单端，双端保留未测并说明原因。
+
+`--server-heap-mib` 与 `--client-heap-mib` 分别调整专服及每个客户端的最大堆，单位是整数 MiB。默认值如表。不能给纯专服任务指定客户端堆。更改堆上限后需单独验证启动、GC、帧时、峰值及退出。不要为通过预检盲目调小。配对任务还会逐端核对 `mtb_client`、`mtb_qz`、`mtb_gtclient` 的名称与 SHA-256。保留原始发行文件名，专服独有的主包、GT 和 sample 不放进客户端。`lab.json` 分别保存 `artifacts` 和 `clientArtifacts`。真实重登取证见 [客户端检查](Client.md)。
+
 ## 交互调试
 
 在已初始化、停机且未占用的专服上启动下列受控窗口。另一个同机终端设置 `MTB_ROOT="$S/mtb"` 后使用安装版 SDK、CLI 或 [Codex MCP](SDK.md)。按 `interactive` 回执获取本次会话，先查状态。用完可提前创建该批次的 `supervisor/lab-debug01/finish` 空标记。到期时运行器请求取消当前任务并正常停服。不要在临近到期时提交长任务。

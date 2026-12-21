@@ -15,6 +15,7 @@ import threading
 import time
 
 from instance import BASE, instance, safe, require, settings, sha
+import memory_plan
 
 sys.path.insert(0, str(BASE / "sdk-python"))
 sys.path.insert(0, str(BASE / "tests/client"))
@@ -56,6 +57,26 @@ def read(path):
         return json.loads(path.read_bytes())
     except (FileNotFoundError, ValueError):
         return {}
+
+
+def artifacts(root):
+    """Keep local MTB binaries separate from the pack. Preserve name and exact bytes."""
+    mods = safe(root.absolute() / "mods")
+    return {p.name: sha(safe(p)) for p in sorted(mods.glob("*.jar"))
+            if p.name.startswith(("MineTestBridge-", "mtb_"))}
+
+
+def verify_pairing(server, clients):
+    if not clients:
+        return
+    expected = {name: digest for name, digest in server.items()
+                if name.startswith(("mtb_client-", "mtb_gtclient-", "mtb_qz-"))}
+    for prefix in ("mtb_client-", "mtb_gtclient-", "mtb_qz-"):
+        count = sum(name.startswith(prefix) for name in expected)
+        require(count == 1 if prefix == "mtb_client-" else count <= 1,
+                "Check paired JAR count for " + prefix)
+    for actor, installed in clients.items():
+        require(installed == expected, "MTB client/server JAR mismatch for " + actor)
 
 
 def until(timeout, processes, test, what):
@@ -258,8 +279,7 @@ def run(args):
     out.mkdir(mode=0o700)
     record = {"instance": policy["instance"], "profile": policy["profile"], "runId": args.run_id,
               "tasks": [], "startedMs": int(time.time()*1000), "matched": False,
-              "artifacts": {p.name: sha(p) for p in (server / "mods").glob("*.jar")
-                            if p.name.startswith(("MineTestBridge-", "mtb_"))}}
+              "artifacts": {}, "clientArtifacts": {}, "serverStarted": False}
     jobs = {}
     cmd = [sys.executable, "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java)]
     if args.writes:
@@ -268,12 +288,24 @@ def run(args):
         cmd.append("--gt-fixtures")
     with contextlib.ExitStack() as stack:
         try:
+            plan = record["memoryPlan"] = memory_plan.for_lab(args, policy["profile"])
+            report(memoryPlan=plan)
+            if plan["enforced"] and plan["decision"] != "FITS":
+                record["blocked"] = "MEMORY_" + plan["decision"]
+                raise ValueError(record["blocked"] + ": check heap limits and available memory")
+            cmd.extend(["--server-heap-mib", str(plan["serverHeapMiB"])])
+            record["artifacts"] = artifacts(server)
+            for actor, game in (("viewer", args.game), ("viewer2", args.peer_game)):
+                if game:
+                    record["clientArtifacts"][actor] = artifacts(game)
+            verify_pairing(record["artifacts"], record["clientArtifacts"])
             for game in filter(None,[args.game,args.peer_game]):
                 lock = game / ".mtb-client.lock"
                 guard = lock.open("xb")
                 stack.callback(lock.unlink)
                 stack.callback(guard.close)
             jobs["server"] = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
+            record["serverStarted"] = True
             if sys.platform.startswith("linux"):
                 done = threading.Event()
                 monitor = threading.Thread(target=memory,args=(jobs,server,record,done),daemon=True)
@@ -282,6 +314,11 @@ def run(args):
                 stack.callback(done.set)
             status = until(args.timeout, jobs, lambda: ready(server, policy["instance"], prior), "fresh READY")
             session = status["worldSession"]
+            require(read(control / "process.json").get("serverHeapMiB") == plan["serverHeapMiB"],
+                    "Supervisor heap configuration differs from the memory plan")
+            require(status.get("jarSha256") in [value for name, value in record["artifacts"].items()
+                                                if name.startswith("MineTestBridge-")],
+                    "Live server is using a different MTB JAR")
             bridge = Bridge(server / "mtb")
             record.update(worldSession=session, serverReadyMs=int(time.time()*1000), adapters=status["adapters"])
             server_log = control / read(control / "process.json")["log"]
@@ -301,10 +338,13 @@ def run(args):
                 subprocess.run(cmd,check=True,timeout=300)
                 record["mcp"] = read(out/"mcp.json")["verdict"]
             for phase in args.gt_phase:
+                # The reload check refers back to the fixture run, but ports must be new per boot.
+                group = args.run_id if phase == "ports" else args.gt_id or args.run_id
                 subprocess.run([sys.executable, "-B", str(BASE/"tests/gt/live.py"), "--root", str(server/"mtb"),
-                                "--run-id", args.gt_id or args.run_id, "--phase", phase],
+                                "--run-id", group, "--phase", phase],
                                timeout=args.timeout, check=True)
                 record.setdefault("gt", []).append(phase)
+                record.setdefault("gtRuns", {})[phase] = group
             if args.game:
                 # The client launcher will independently verify the live instance and roster.
                 args.actor = "viewer"
@@ -361,6 +401,7 @@ def arguments(argv=None):
     parser.add_argument("--peer-game", type=Path, help="Second independent game directory for viewer2")
     parser.add_argument("--login-attempts",type=int,choices=[1,2,3],default=2)
     parser.add_argument("--java", required=True, type=Path)
+    memory_plan.options(parser)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--case", action="append", default=[], metavar="FILE[,VERDICT[,CODE]]")
     parser.add_argument("--timeout", type=int, default=900, help="Each startup deadline in seconds")
@@ -370,8 +411,8 @@ def arguments(argv=None):
     parser.add_argument("--allow-actions", action="store_true")
     parser.add_argument("--allow-capture", action="store_true")
     parser.add_argument("--gt-fixtures", action="store_true")
-    parser.add_argument("--gt-phase", choices=["discover","fixtures","reload"], action="append", default=[])
-    parser.add_argument("--gt-id", help="Same fixture group ID before and after reload")
+    parser.add_argument("--gt-phase", choices=["discover","fixtures","reload","ports"], action="append", default=[])
+    parser.add_argument("--gt-id", help="Shared GT group ID across reloads. Ports always use --run-id")
     parser.add_argument("--check-server",action="store_true",help="Run the fresh-world server regression")
     parser.add_argument("--restore-from",type=Path,help="Exchange root of the stopped server before restore")
     parser.add_argument("--original-id",default="baseline",help="Original run ID for restored repro check")
@@ -388,6 +429,7 @@ def arguments(argv=None):
     require(not args.software or not args.renderer, "Conflicting renderer requirements")
     if args.gt_id:
         require(valid_id(args.gt_id), "Invalid fixture group ID")
+    require(len(set(args.gt_phase)) == len(args.gt_phase), "Duplicate GT phase")
     return args
 
 

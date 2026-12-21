@@ -225,12 +225,20 @@ OpenGL version string: 4.6
                 (game / ".mtb-platform").write_text(system, encoding="ascii")
                 _, target, command, _ = pair.launch_spec(args)
                 self.assertEqual(target, system)
+                self.assertIn("-Xmx2048m", command)
                 self.assertEqual(command[command.index("--server") + 1], "127.0.0.1")
                 self.assertEqual(command[command.index("--port") + 1], "25399")
                 self.assertIn("-Dmtb.client.allowActions=false", command)
                 self.assertIn("-Dmtb.client.allowCapture=false", command)
                 self.assertIn("-Dmtb.client.session=dry-run", command)
                 pair.launch(args)
+            args.client_heap_mib = 2688
+            _, _, command, _ = pair.launch_spec(args)
+            self.assertEqual(["-Xmx2688m"], [arg for arg in command if arg.startswith("-Xmx")])
+            args.client_heap_mib = 511
+            with self.assertRaises(ValueError):
+                pair.launch_spec(args)
+            args.client_heap_mib = None
             for key, bad in [("port", 24981), ("instance", "other"), ("world", "other"),
                              ("worldSession", "../escape"), ("state", "STOPPED"), ("heartbeatMs", 0)]:
                 path.write_text(json.dumps({**status, key: bad}), encoding="ascii")
