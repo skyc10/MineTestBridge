@@ -1,0 +1,17 @@
+{
+  "protocol":"1.0", "runId":"viewer", "requestId":"disconnect", "worldSession":"qa-session-01",
+  "requires":["client.pose","fault.disconnect"],
+  "actor":{"id":"viewer","kind":"real_client"},
+  "limits":{"ticks":400,"seconds":45,"maxBlocks":1,"maxChunks":1},
+  "steps":[
+    {"id":"online","op":"client.pose"},
+    {"id":"drop","op":"fault.disconnect"},
+    {"id":"viewer","op":"assert.equal","field":"drop.server.actor","expected":"viewer"},
+    {"id":"consent","op":"assert.equal","field":"drop.client.authorized","expected":true},
+    {"id":"idle","op":"assert.equal","field":"drop.client.idle","expected":true},
+    {"id":"closed","op":"assert.equal","field":"drop.server.channelClosed","expected":true},
+    {"id":"left","op":"assert.equal","field":"drop.server.disconnected","expected":true},
+    {"id":"alone","op":"assert.equal","field":"drop.server.onlineCount","expected":0},
+    {"id":"confirmed","op":"assert.equal","field":"drop.server.confirmed","expected":true}
+  ]
+}

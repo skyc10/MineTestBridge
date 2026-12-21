@@ -26,6 +26,17 @@ class ComponentChecks(unittest.TestCase):
         self.assertIn("ClientProxy", handlers)
         self.assertIn("ServerProxy", handlers)
 
+    def test_disconnect_opt_in_only(self):
+        registration = (SRC / "server/ClientAdapter.java").read_text(encoding="utf-8")
+        self.assertRegex(registration, r'if \(Boolean\.getBoolean\(DisconnectAdapter\.ENABLE\)\) \{\s*'
+                                       r'Adapters\.register\("fault", [^;]*"fault\.disconnect"\);')
+        route = (SRC / "visual/ClientProxy.java").read_text(encoding="utf-8")
+        self.assertNotIn("authorizeDisconnect", route, "Internal consent must use the allowActions route")
+        adapter = (SRC / "server/DisconnectAdapter.java").read_text(encoding="utf-8")
+        self.assertEqual(adapter.count(".kickPlayerFromServer("), 1)
+        self.assertLess(adapter.index("plan.authorize("), adapter.index(".kickPlayerFromServer("))
+        self.assertNotIn("kickPlayerFromServer", adapter.split("void close(")[-1])
+
     @unittest.skipUnless(JAR.exists(), "Build the optional JAR to inspect SRG classes")
     def test_installed_jar_side_boundaries(self):
         with zipfile.ZipFile(JAR) as z:
@@ -37,6 +48,15 @@ class ComponentChecks(unittest.TestCase):
             self.assertIn(b"func_78765_e", action, "Map the vanilla updateController synchronization path")
             self.assertIn(b"field_70461_c", action, "Map InventoryPlayer.currentItem")
             self.assertIn(b"client.emptyHand", z.read("mtb/client/server/ClientAdapter.class"))
+            fault = z.read("mtb/client/server/DisconnectAdapter.class")
+            for entry in (b"mtb.client.allowDisconnect", b"client.authorizeDisconnect", b"func_147360_c",
+                          b"func_150724_d", b"func_152612_a", b"func_152685_a", b"func_71233_x", b"pendingConfirmation"):
+                self.assertIn(entry, fault)
+            for entry in (b"java/lang/reflect/", b"io/netty/", b"net/minecraft/network/play/",
+                          b"java/lang/Process", b"func_72367_e", b"func_150718_a"):
+                self.assertNotIn(entry, fault)
+            self.assertIn(b"client.authorizeDisconnect", action)
+            self.assertNotIn(b"func_147360_c", action)
             cache = z.read("mtb/client/ChestSample.class")
             self.assertIn(b"field_75153_a", cache, "Map Container.inventoryItemStacks")
             self.assertIn(b"func_75129_b", cache, "Map Container.isPlayerNotUsingContainer")

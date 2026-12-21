@@ -105,6 +105,23 @@ python -B tests/client/evidence.py --require-diagnostics --require-restart "$S/s
 
 此检查依赖本机生成的启动器记录和场景证据。它核验记录之间的一致性，无法排除整套记录被一同改写，或两轮之间存在其他操作。它只覆盖专服与客户端正常退出并重新启动，不证明同一专服进程运行期间的断网重连、原连接恢复或登录服务认证。
 
+### 同一专服持续运行时断开并重进
+
+使用单人白名单、离线合成身份 `viewer`、本机回环和单个隔离客户端目录。为本轮使用新建的空闲测试副本，不沿用已放好箱子的副本。启动器显式选择 `--reconnect` 时，专服 JVM 单独启用 `-Dmtb.client.allowDisconnect=true`。默认专服不注册 `fault.disconnect`。动作需要服务端写授权及客户端 `allowActions`。即使启用故障开关，也拒绝其他角色、多用户白名单、第二名在线玩家和非回环连接。
+
+```powershell
+python -B tools/lab.py --server $S --game $C --java $Java --run-id join01 --writes --allow-actions --reconnect
+if ($LASTEXITCODE -ne 0) { throw 'Reconnect run failed' }
+python -B tests/client/evidence.py --require-diagnostics --require-reconnect "$S/supervisor/lab-join01/lab.json" "$S/mtb/runs/join01.chest" "$S/mtb/runs/join01.disconnect" "$S/mtb/runs/join01.rejoin"
+```
+
+1. 首次连接完成 [chest](../scenarios/client/chest.json)，将一块石头放回 [296,96,296] 的原箱并关窗。`client.pose` 的 `server.connectionId` 是服务端按当前连接分配的随机 UUID。只有固定测试身份 `viewer` 会另附 `actor` 和测试 `uuid`。该标签只用于离线对照，不能作为动作参数。
+2. [disconnect](../scenarios/client/disconnect.json) 先读取当前姿态，再执行 `{"id":"drop","op":"fault.disconnect"}`。它没有用户参数，不接受目标、消息或命令。只允许一个真实测试角色，断线后只可使用 `assert.equal`、`assert.range`、`assert.delta`、`assert.total`。两侧分别检查无容器、空光标、未使用物品或挥手、非潜行、未骑乘和未睡眠。客户端另检查无界面、视角属于本人、攻击与使用键均释放，只回报授权与空闲状态。
+3. 专服在匹配授权后重新检查同一连接和权限，调用一次原版 `kickPlayerFromServer`，由原版处理通知、保存和退出。客户端确认与退出确认各有 100 专服刻的等待上限，任务本身仍受总预算约束。只有在后续刻读到原连接已关闭、玩家已从名单移除且人数为零才返回确认。对照 `results.drop.server.requestedTick` 与 `tick`。中途取消、掉线或超时时视为未确认，检查 `firstDifference` 和 `lastProgress` 中的 `pendingConfirmation`，先核实现场，禁止自动重发。
+4. 启动器等待第一个客户端正常退出，再以同一身份和游戏目录启动新的客户端进程。[rejoin](../scenarios/client/rejoin.json) 通过原连接以外的新连接重读原箱第 0 槽的一块无标签石头，随后关窗。该场景不重新建箱、不重复转移。独立运行它只能验证当前身份与读数。
+
+严格审计使用一份最终 `lab.json` 和三份任务目录。核对专服始终处于同一个 `worldSession`、原连接标识在断开前保持一致、新旧连接标识不同、两次加入的角色相同、首次客户端退出早于再次启动，且 MTB 组件清单一致。通过后才在 rejoin 报告增加 `reconnect.kind=same_server_new_client`。此结果覆盖原版主动断开和同服重新登录。它不覆盖物理断网、保留原客户端进程的重连、恢复原 TCP 连接或官方账号认证。专服也重启的对照使用上一节的 `--require-restart`。
+
 ### GTNH 初始物品与开窗排障
 
 GTNH 或其他整合包可能在登录时发放指南书等物品。先读 `client.pose` 的 `client.hand` 和 `server.hand`，对照 `selected`（0 到 8）、`empty`、`count`、物品注册名 `item`（仅持物时）、`hasEmptySlot`、`cursorOccupied`、`sneaking`、`usingItem` 和 `containerOpen`。客户端另报告 `client.screenOpen`。不读取书页、物品显示名、提示文本或 NBT。
@@ -249,7 +266,8 @@ xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp +extension GLX" python3 -B t
 
 | 动作 | 参数和结果 |
 | --- | --- |
-| client.pose | 无参数。返回脚部与眼部坐标、偏航俯仰、视场角、分辨率、视距、GL 信息、双端手持状态和客户端是否打开界面。 |
+| client.pose | 无参数。返回脚部与眼部坐标、偏航俯仰、视场角、分辨率、视距、GL 信息、双端手持状态、客户端是否打开界面和测试连接标识。 |
+| fault.disconnect | 无参数。仅显式启用的单人隔离专服可用，断开本人后等待确认。仅返回客户端授权和专服断开回读，重启客户端由启动器负责。 |
 | client.emptyHand | 无参数。通过真实客户端选择空热键槽，返回 previousSlot、client.changed、client.method、双端 hand 和 server.confirmed。 |
 | client.gui | 可选 offset、limit，默认 0 和 32，最多 64 槽。读取 GuiContainer 的窗口号、原版箱子或背包标题、Forge InitGuiEvent 可见的按钮列表上限 24、槽位坐标与物品键。未知窗口明确报告缺失。非容器界面不读取聊天、表单或任意输入。ModularUI 自绘文本和自绘按钮需要独立适配。 |
 | client.view | 夹具动作。at 为脚部整数 XYZ，yaw 为 −360..360，pitch 为 −90..90。需实心承托和两格净空。客户端先同意定位，专服调用 setPlayerLocation，再等待客户端同步回读。这是机位准备，未覆盖玩家行走。 |

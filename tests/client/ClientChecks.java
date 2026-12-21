@@ -18,6 +18,7 @@ import mtb.client.api.ClientAction;
 import mtb.client.api.ClientExtensions;
 import mtb.client.api.ClientFailure;
 import mtb.client.server.ParallelChecks;
+import mtb.client.server.DisconnectPlan;
 
 /** No Minecraft or GL classes are present. These tests do not imply a paired game passed. */
 public final class ClientChecks {
@@ -200,6 +201,65 @@ public final class ClientChecks {
         check(stats.get("maxMspt").getAsDouble() == 201, "largest server cost");
     }
 
+    private static void disconnect() throws Exception {
+        for (String op : new String[]{"assert.equal", "assert.range", "assert.total", "assert.delta"}) {
+            check(DisconnectPlan.allowedAfter(op), "read-only check after logout");
+        }
+        for (String op : new String[]{"assert.unknown", "client.pose", "fault.disconnect", "world.set"}) {
+            check(!DisconnectPlan.allowedAfter(op), "reject additional world or client work after logout");
+        }
+        Object first = new Object();
+        String label = DisconnectPlan.label(first);
+        check(label.equals(DisconnectPlan.label(first)) && !label.equals(DisconnectPlan.label(new Object())),
+                "labels follow connections, not player names");
+        check(java.util.UUID.fromString(label).version() == 4, "synthetic observation label");
+        reject(() -> DisconnectPlan.label(null));
+        String uuid = "5c600f7e-4923-3064-94cd-f39f84421167";
+        String[] roster = {"viewer"};
+        DisconnectPlan.owner("viewer", uuid, true, roster, 1);
+        refuse("PERMISSION_DENIED", () -> DisconnectPlan.owner("viewer2", uuid, true, roster, 1));
+        refuse("PERMISSION_DENIED", () -> DisconnectPlan.owner("viewer", label, true, roster, 1));
+        refuse("PERMISSION_DENIED", () -> DisconnectPlan.owner("viewer", uuid, false, roster, 1));
+        refuse("PERMISSION_DENIED", () -> DisconnectPlan.owner("viewer", uuid, true, new String[]{"viewer2"}, 1));
+        refuse("PERMISSION_DENIED", () -> DisconnectPlan.owner("viewer", uuid, true, new String[]{"viewer","viewer2"}, 1));
+        refuse("PERMISSION_DENIED", () -> DisconnectPlan.owner("viewer", uuid, true, roster, 0));
+        refuse("PERMISSION_DENIED", () -> DisconnectPlan.owner("viewer", uuid, true, roster, 2));
+        JsonObject consent = new JsonObject();
+        consent.addProperty("authorized", true);
+        consent.addProperty("clientTick", 33);
+        consent.addProperty("worldTick", 97);
+        DisconnectPlan plan = new DisconnectPlan(50);
+        refuse("CLIENT_SEQUENCE", () -> plan.observe(51, false, false, 0, true));
+        refuse("PERMISSION_DENIED", () -> plan.authorize(51, null));
+        refuse("PERMISSION_DENIED", () -> plan.authorize(51, consent));
+        consent.addProperty("idle", "true");
+        refuse("PERMISSION_DENIED", () -> plan.authorize(51, consent));
+        consent.addProperty("idle", true);
+        consent.addProperty("authorized", 1);
+        refuse("PERMISSION_DENIED", () -> plan.authorize(51, consent));
+        consent.addProperty("authorized", true);
+        consent.addProperty("worldTick", 3.5);
+        refuse("CLIENT_PROTOCOL", () -> plan.authorize(51, consent));
+        consent.addProperty("worldTick", 97);
+        consent.addProperty("ignored", "do not retain");
+        refuse("CLIENT_TIMEOUT", () -> new DisconnectPlan(50).authorize(150, consent));
+        refuse("PERMISSION_DENIED", () -> plan.authorize(50, consent));
+        check(plan.requestedTick() == -1, "refused authorizations leave no disconnect intent");
+        check(!plan.authorize(51, consent).has("ignored") && plan.requestedTick() == 51,
+                "bounded disconnect receipt");
+        refuse("CLIENT_SEQUENCE", () -> plan.authorize(52, consent));
+        refuse("CLIENT_SEQUENCE", () -> plan.observe(51, false, false, 0, true));
+        check(!plan.observe(52, true, false, 1, true), "closed channel alone is insufficient");
+        check(!plan.observe(53, false, false, 0, false), "absence alone is insufficient");
+        check(plan.observe(54, false, false, 0, true), "confirmed leave");
+        refuse("CLIENT_SEQUENCE", () -> plan.observe(55, false, false, 0, true));
+        DisconnectPlan stale = new DisconnectPlan(50);
+        stale.authorize(51, consent);
+        refuse("CLIENT_RECONNECTED", () -> stale.observe(52, false, true, 1, true));
+        refuse("CLIENT_RECONNECTED", () -> stale.observe(53, false, false, 1, true));
+        refuse("DISCONNECT_UNCONFIRMED", () -> stale.observe(152, false, false, 0, true));
+    }
+
     private static void timeline() throws Exception {
         reject(() -> new TickHistory(100000));
         TickHistory series = new TickHistory(TickHistory.SERVER_ROWS);
@@ -364,6 +424,7 @@ public final class ClientChecks {
         extensions();
         frames();
         parallel();
+        disconnect();
         timeline();
         hotbar();
         capture();
