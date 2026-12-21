@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import runpy
 from pathlib import Path
 import subprocess
@@ -30,6 +31,31 @@ MODS = {
 def sha(file):
     with file.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def provenance():
+    """Do not label uncommitted sources or an enclosing repository as a clean release."""
+    if (ROOT / ".git").exists():
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=ROOT, text=True, encoding="utf-8").strip()
+        return {"sourceCommit": git("rev-parse","HEAD"),
+                "sourceDirty": bool(git("status","--porcelain","--untracked-files=normal"))}
+    # The source delivered in a release may be rebuilt without any git metadata.
+    # Only give it the original commit identity if every source byte still matches.
+    manifest = ROOT / "RELEASE.json"
+    if not manifest.is_file():
+        return {"sourceCommit":"unknown","sourceDirty":True}
+    data = json.loads(manifest.read_bytes())
+    tracked = data["sources"]
+    if not tracked or not re.fullmatch(r"[a-f0-9]{40}", data["sourceCommit"]):
+        raise ValueError("Invalid source release")
+    for name,digest in tracked.items():
+        p = ROOT / name
+        if (p.resolve() != p or not p.is_relative_to(ROOT) or not p.is_file() or sha(p) != digest):
+            return {"sourceCommit":data["sourceCommit"],"sourceDirty":True}
+    actual = {f.relative_to(ROOT).as_posix() for _, folders in MODS.values()
+              for folder in folders for f in (ROOT / folder / "src/main").rglob("*") if f.is_file()}
+    return {"sourceCommit":data["sourceCommit"],"sourceDirty":bool(actual - set(tracked))}
 
 
 def checked(cmd):
@@ -71,7 +97,7 @@ def build(selected, work):
     libraries = [DEPS / name for name in lock if name.endswith(".jar") and not name.startswith("asm-")]
     asm = sorted(DEPS / name for name in lock if name.startswith("asm-"))
     compile_java([ROOT / "tools/Reobfuscate.java"], asm, work/"tools")
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    origin = provenance()
     for module, (filename, folders) in MODS.items():
         if module not in selected:
             continue
@@ -102,7 +128,7 @@ def build(selected, work):
             source_hash = hashlib.sha256()
             for f in sources:
                 source_hash.update(f.relative_to(ROOT).as_posix().encode() + b"\0" + f.read_bytes())
-            build_info = {"version":VERSION, "sourceCommit":commit, "sourceSha256":source_hash.hexdigest(),
+            build_info = {"version":VERSION, **origin, "sourceSha256":source_hash.hexdigest(),
                           "mappings":"stable_12","target":"1.7.10-10.13.4.1614"}
             add(z,"mtb/build.json" if module == "main" else f"mtb/{module}/build.json",build_info)
             if module == "main":

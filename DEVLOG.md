@@ -24,3 +24,7 @@ python -B private/MTB-v1/check_inputs.py --repo D:/BioTech-Dev --ref f9321bb279e
 `build/offline-check-gemini-rebuilt.json` 记录此前 49 个模板、40 个跨语言向量、19 张私有样本和 141,579,936 次位置判定。Windows 的符号链接用例跳过 1 项，Linux 曾补跑。归档 `duoforge02c` 和 `duogt04` 两轮的 5 份客户端记录分别通过新版严格审计。`duogt03` 在第 200 个客户端 tick 仍有槽位差异，见 [云端记录](docs/tests/ct112-2026-12-21.md)。未追踪原版包处理时序，撤下对具体模组和同刻因果的确定性结论。
 
 修正 `snapshot` 命令与旧成品来源说明。重新构建时必须在干净的源提交上生成新摘要。用户指定后续测试由 Gemini 执行。提供 [完整复测单](docs/tests/Gemini-复测任务.md)，此次合并不新增实机运行，不用旧结果代替新包的 M4 验收。
+
+## 2026-12-21 · 固定 M4 候选来源
+
+增加 [离线成包与校验](docs/Build.md)、[69 项 API](docs/API.md)、[云端运行说明](docs/Cloud.md) 和 [BioTech 联调单](docs/BioTech联调.md)。六个 JAR 记录来源提交和工作树状态，两个 wheel 核对源码与动作表。发行 ZIP 内的 `RELEASE.json` 和 `SHA256SUMS` 供复测方锁定同一批输入。保留旧开发版成品以便追查。CT 112 本次连接预检时可见 14 GiB，双端负载要重新评估。此处未启动游戏。
