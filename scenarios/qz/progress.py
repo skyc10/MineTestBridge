@@ -11,6 +11,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit import audit
 from evidence import ERRORS, check, fingerprint, parsed, read_phase, regular
+from ledger import describe_issue
 from mtb.protocol import check_task_id, valid_id
 from qz_site import account, check_chain, check_identity
 from run import ROOT, build_budget, fixture, split_required, validate_plan
@@ -23,6 +24,17 @@ def diagnosis(phase):
         result.update({k: phase.problem[k] for k in ("code", "step", "xyz", "pendingIntent", "unconfirmedReceipt",
                                                     "observedBackpack", "issued", "lastConfirmedMoved")
                        if k in phase.problem})
+        for key in ("inventorySlots", "sourceLimit", "freeSlots", "sourceSlot", "inventoryDelta"):
+            if type(phase.problem.get(key)) is int:
+                result[key] = phase.problem[key]
+        if phase.problem.get("code") == "QZ_HOST_REJECTED":
+            message = phase.problem.get("message", "")
+            words = message.split(" ", 2) if isinstance(message, str) else []
+            if len(words) >= 2 and words[0] in ("qz.prepare", "qz.remove") and words[1] in (
+                    "materials", "replenishMaterials", "fillMaterial", "remove"):
+                result["hostStage"] = words[1]
+        if phase.pending and phase.pending["op"] == "qz.prepare":
+            result["requestedMethod"] = "fillMaterial" if phase.pending.get("bySlot") else "replenishMaterials"
     scan = phase.results.get("scan", {})
     if scan.get("firstDifference"):
         result["worldDifference"] = {k: v for k, v in scan["firstDifference"].items()
@@ -47,6 +59,13 @@ def describe(phase):
         out.update({k: phase.summary[k] for k in ("state", "verdict", "assertions", "elapsedMs", "usage")})
     if phase.start is not None:
         out["elapsedTicks"] = phase.tick - phase.start
+    for step in reversed(phase.scenario["steps"]):
+        if step["op"] == "qz.provision" and step["id"] in phase.results:
+            fixture = phase.results[step["id"]].get("server", {}).get("fixture", {})
+            snapshot = describe_issue(fixture)
+            if snapshot:
+                out["lastIssue"] = {"step": step["id"], **snapshot}
+            break
     issue = diagnosis(phase)
     if issue:
         out["diagnostic"] = issue

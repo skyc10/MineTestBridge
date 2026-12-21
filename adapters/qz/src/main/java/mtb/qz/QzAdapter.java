@@ -1,7 +1,9 @@
 package mtb.qz;
 
 import club.heiqi.qz_architect.core.content.ContentSemantics;
+import club.heiqi.qz_architect.core.instance.Materials;
 import club.heiqi.qz_architect.platform.forge.content.ForgeVanillaStateCodec;
+import club.heiqi.qz_architect.platform.forge.instance.ForgeStoredItems;
 import club.heiqi.qz_architect.platform.forge.remote.ForgeLink;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -157,13 +159,14 @@ public final class QzAdapter implements ForgeAdapter {
         if ("qz.provision".equals(op)) {
             require(!built && batch < 200, "Cannot issue another batch after construction or the batch limit");
             int limit = Json.num(step, "batchItems", 0);
-            require(limit >= 0 && limit <= 36 * 64, "Batch exceeds the 36-slot inventory");
+            require(limit >= 0 && limit <= Materials.MAX_SOURCES * 64, "Batch exceeds the Qz source limit");
             if (issued != null) {
                 require(prepared && reconciled && remaining() > 0, "Previous batch unsettled or demand exhausted");
                 require(limit == batchItems && limit > 0 && Json.num(step, "deficit", 0) == 0,
                         "Changing the batch size or applying a second deficit is not allowed");
             }
         }
+        if ("qz.prepare".equals(op) || "qz.remove".equals(op)) checkPage(op);
         if ("qz.prepare".equals(op)) {
             require(issued != null && !prepared && !built, "Use a fresh qz.provision batch first");
             require(owner.openContainer == owner.inventoryContainer && owner.inventory.getItemStack() == null,
@@ -186,9 +189,40 @@ public final class QzAdapter implements ForgeAdapter {
                 "at", place.min, "min", place.min, "basis", place.transform.basis(), "worldAnchor", place.anchor());
         if (instance != null) command.addProperty("instance", instance);
         if (revision > 0) command.addProperty("revision", revision);
-        if ("qz.prepare".equals(op) && Json.flag(step, "bySlot")) {
-            require(issuedSlots != null && issuedSlots.size() > 0, "Manual deposit requires a non-empty batch");
-            command.add("issuedSlots", issuedSlots);
+        if ("qz.prepare".equals(op)) {
+            boolean manual = Json.flag(step, "bySlot");
+            require(issuedSlots != null && (!manual || issuedSlots.size() > 0), "Expected a physical issue receipt");
+            // Only issuedSlots authorizes fillMaterial. checkSlots never selects the manual path.
+            command.add(manual ? "issuedSlots" : "checkSlots", issuedSlots);
+        }
+    }
+
+    private Problem sourceProblem(String code, String message, String op, int slot) {
+        Problem problem = new Problem(code, message, place.min);
+        problem.details.addProperty("operation", op);
+        problem.details.addProperty("inventorySlots", owner.inventory.mainInventory.length);
+        problem.details.addProperty("sourceLimit", Materials.MAX_SOURCES);
+        problem.details.addProperty("freeSlots", SourceSlots.free(owner.inventory.mainInventory).size());
+        if (slot >= 0) problem.details.addProperty("sourceSlot", slot);
+        problem.details.addProperty("issued", totalIssued);
+        problem.details.addProperty("lastConfirmedMoved", totalMoved);
+        problem.details.addProperty("automaticRetry", false);
+        return problem;
+    }
+
+    /** Match the host's read-only material page, without exporting or moving unrelated player items. */
+    private void checkPage(String op) {
+        ItemStack[] inventory = owner.inventory.mainInventory;
+        int outside = SourceSlots.outside(inventory, slot -> {
+            try {
+                return ForgeStoredItems.key(inventory[slot]) != null;
+            } catch (IOException | RuntimeException unreadable) {
+                throw sourceProblem("QZ_SOURCE_UNREADABLE", "Qz cannot identify an extended source", op, slot);
+            }
+        });
+        if (outside >= 0) {
+            throw sourceProblem("QZ_SOURCE_OUT_OF_RANGE",
+                    "An existing source is outside the Qz material page. Preserve this inventory.", op, outside);
         }
     }
 
@@ -240,10 +274,9 @@ public final class QzAdapter implements ForgeAdapter {
     private JsonObject provision(ForgeContext ctx, JsonObject step) {
         require(owner.openContainer == owner.inventoryContainer && owner.inventory.getItemStack() == null,
                 "Close the test player's window and empty the cursor");
+        checkPage("qz.provision");
         ItemStack[] inventory = owner.inventory.mainInventory;
-        List<Integer> free = new ArrayList<>();
-        for (int slot = inventory.length - 1; slot >= 0; slot--)
-            if (inventory[slot] == null) free.add(slot);
+        List<Integer> free = SourceSlots.free(inventory);
         int[] original = counts();
         for (int existing : original) require(existing == 0, "Test player already carries building materials");
         if (outstanding == null) {
@@ -268,9 +301,12 @@ public final class QzAdapter implements ForgeAdapter {
             planned[i - 1] = left;
             Block block = Block.getBlockFromName(tile.key);
             while (left > 0) {
-                require(stacks.size() < free.size(), "Insufficient empty player slots for a single supply batch");
+                if (stacks.size() >= free.size())
+                    throw sourceProblem("QZ_SOURCE_CAPACITY", "Insufficient empty Qz source slots for this batch",
+                            "qz.provision", -1);
                 ItemStack stack = new ItemStack(block, 1, tile.meta);
-                stack.stackSize = Math.min(left, Math.min(stack.getMaxStackSize(), owner.inventory.getInventoryStackLimit()));
+                stack.stackSize = Math.min(Math.min(left, 64),
+                        Math.min(stack.getMaxStackSize(), owner.inventory.getInventoryStackLimit()));
                 require(stack.stackSize > 0, "Invalid item stack size");
                 stacks.add(stack);
                 total += stack.stackSize;
@@ -296,7 +332,8 @@ public final class QzAdapter implements ForgeAdapter {
         totalIssued += total;
         batch++;
         return obj("mode", "fixture", "before", original, "counts", issued, "issued", total, "slots", stacks.size(),
-                "batch", batch, "totalIssued", totalIssued, "remaining", remaining(), "issuedSlots", issuedSlots);
+                "batch", batch, "totalIssued", totalIssued, "remaining", remaining(), "issuedSlots", issuedSlots,
+                "inventorySlots", inventory.length, "sourceLimit", Materials.MAX_SOURCES, "freeSlots", free.size());
     }
 
     @Override public JsonObject execute(ForgeContext ctx, JsonObject step) {
@@ -310,7 +347,26 @@ public final class QzAdapter implements ForgeAdapter {
         require(owner == player && !owner.capabilities.isCreativeMode, "Use one connected survival player");
         checkHost(op);
         if (command == null) begin(ctx, step, op);
-        JsonObject receipt = relay.exchange(ctx, command);
+        JsonObject receipt;
+        try {
+            receipt = relay.exchange(ctx, command);
+        } catch (Problem failure) {
+            if ("qz.prepare".equals(op)) {
+                failure.details.addProperty("operation", op);
+                failure.details.addProperty("supplyMethod", Json.flag(step, "bySlot") ? "fillMaterial" : "replenishMaterials");
+                failure.details.addProperty("inventorySlots", owner.inventory.mainInventory.length);
+                failure.details.addProperty("sourceLimit", Materials.MAX_SOURCES);
+                failure.details.addProperty("automaticRetry", false);
+                failure.details.addProperty("issued", totalIssued);
+                failure.details.addProperty("lastConfirmedMoved", totalMoved);
+                try {
+                    failure.details.add("observedBackpack", Json.value(counts()));
+                } catch (Problem ambiguous) {
+                    failure.details.addProperty("backpackIssue", ambiguous.code);
+                }
+            }
+            throw failure;
+        }
         if (receipt == null) {
             if ((ctx.tick - started) % 40 == 0) ctx.progress(obj("awaiting", op, "elapsedTicks", ctx.tick - started));
             return null;
@@ -342,12 +398,26 @@ public final class QzAdapter implements ForgeAdapter {
                 empty &= after[i] == 0;
             }
             String code = Json.str(receipt, "code", "");
+            boolean manual = Json.flag(step, "bySlot");
+            int sources = Json.num(receipt, "pageSources", -1);
             reconciled = empty && ("OK".equals(code) || "PARTIAL".equals(code))
+                    && (manual ? "fillMaterial" : "replenishMaterials").equals(Json.str(receipt, "method", ""))
+                    && Json.num(receipt, "checkedSlots", -1) == issuedSlots.size()
+                    && sources >= issuedSlots.size() && sources <= Materials.MAX_SOURCES
                     && receipt.has("actualMoved") && receipt.get("actualMoved").getAsLong() == moved
-                    && receipt.has("unresolved") && receipt.get("unresolved").getAsLong() == 0;
-            if (Json.flag(step, "bySlot")) {
+                    && receipt.has("unresolved") && receipt.get("unresolved").getAsLong() == 0
+                    && receipt.has("reconstructionUnavailable") && !Json.flag(receipt, "reconstructionUnavailable");
+            if (manual) {
                 reconciled &= "OK".equals(code) && receipt.has("deposits")
                         && issuedSlots.equals(receipt.get("deposits"));
+            } else reconciled &= !receipt.has("deposits");
+            if (!reconciled) {
+                Problem failure = sourceProblem("QZ_TRANSFER_UNSETTLED",
+                        "Material receipt differs from the issued batch or observed backpack", op, -1);
+                failure.details.addProperty("supplyMethod", manual ? "fillMaterial" : "replenishMaterials");
+                failure.details.addProperty("inventoryDelta", moved);
+                failure.details.add("observedBackpack", Json.value(after));
+                throw failure;
             }
             totalMoved += moved;
             server.add("before", Json.value(before));

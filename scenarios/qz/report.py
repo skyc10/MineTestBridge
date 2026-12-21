@@ -38,6 +38,8 @@ def extract(snapshot, phases):
     return {"taskId": summary["taskId"], "assertions": checked["assertions"], "mode": summary["mode"],
             "batches": sum(name.startswith("stock") for name in results),
             "supplyMethod": method,
+            "checkedSourceSlots": snapshot["materials"]["checkedSourceSlots"],
+            "confirmedManualSlots": snapshot["materials"]["confirmedSlots"],
             "standby": "standby" in results, "returnedToView": "returnCamera" in results,
             "placed": job["client"]["placed"], "preserved": job["client"]["already"],
             "matched": checked["matched"], "constructionTicks": job["server"]["elapsedTicks"],
@@ -99,7 +101,7 @@ def matrix(root, fixtures, runs, cards=None, additional_roots=(), *, historical=
                                   "stoppedPhase", "nextAction") if k in snapshot})
                     if "materials" in snapshot:
                         record["progress"] = {k: snapshot["materials"][k] for k in
-                                              ("confirmedBatches", "plannedBatches", "issuedUnconfirmed",
+                                              ("confirmedBatches", "plannedBatches", "checkedSourceSlots", "issuedUnconfirmed",
                                                "confirmedTransferred", "itemsUsed")}
             except ERRORS as exc:
                 record.update(verdict="BLOCKED", reason=reason(exc))

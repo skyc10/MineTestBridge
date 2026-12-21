@@ -20,6 +20,7 @@ import progress
 import report
 import suite
 from mtb.protocol import canonical, digest, validate
+from ledger import describe_issue
 from run import Placement
 
 
@@ -236,6 +237,101 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(phase["pendingIntent"]["id"], "supply")
         self.assertEqual(phase["lastProgress"]["elapsedTicks"], 40)
         self.assertEqual(self.matrix()["cards"][0]["progress"]["issuedUnconfirmed"], 1)
+
+    def source_layout(self, manual):
+        for step in self.exp.tasks["build"]["steps"]:
+            if step["op"] == "qz.prepare":
+                step["bySlot"] = manual
+        rows = self.exp.results["build"]
+        for suffix in ("1", ""):
+            fixture = rows["stock" + suffix]["server"]["fixture"]
+            fixture.update(inventorySlots=40, sourceLimit=36, freeSlots=34)
+            client = rows["supply" + suffix]["client"]
+            client.update(checkedSlots=1, pageSources=3)
+            if not manual:
+                client.pop("deposits")
+                client["method"] = "replenishMaterials"
+        return rows
+
+    def test_supply_methods_are_separate_and_check_the_input_page(self):
+        for manual in (True, False):
+            self.source_layout(manual)
+            self.exp.write_all()
+            result = self.exp.inspect()
+            self.assertEqual(result["verdict"], "PASS")
+            issue = result["phases"]["build"]["lastIssue"]
+            self.assertEqual((issue["inventorySlots"], issue["sourceLimit"], issue["highestSlot"]), (40, 36, 35))
+            self.assertEqual(issue["outsideSourceWindow"], [])
+            summary = self.matrix()["cards"][0]
+            self.assertEqual(summary["checkedSourceSlots"], 2)
+            self.assertEqual(summary["confirmedManualSlots"], 2 if manual else 0)
+            self.assertEqual(summary["supplyMethod"], "fillMaterial" if manual else "replenishMaterials")
+
+    def test_automatic_supply_cannot_hide_invalid_source_slots(self):
+        rows = self.source_layout(False)
+        self.exp.write_all()
+        stock = rows["stock1"]["server"]["fixture"]
+        client = rows["supply1"]["client"]
+        source = stock["issuedSlots"][0]
+        for field, key, value in ((source, "slot", 36), (source, "slot", -1), (source, "count", 0),
+                                  (source, "meta", 4), (stock, "freeSlots", 0), (stock, "inventorySlots", 35),
+                                  (stock, "sourceLimit", 40), (client, "checkedSlots", 0),
+                                  (client, "pageSources", 37), (client, "method", "fillMaterial")):
+            with self.subTest(key=key):
+                old = field[key]
+                field[key] = value
+                self.exp.write("build")
+                self.assertEqual(self.exp.inspect()["verdict"], "BLOCKED")
+                field[key] = old
+        client["deposits"] = deepcopy(stock["issuedSlots"])
+        self.exp.write("build")
+        self.assertEqual(self.exp.inspect()["reason"], "UNEXPECTED_SLOT_DEPOSITS")
+
+    def test_legacy_rejected_materials_page_preserves_unconfirmed_issue(self):
+        for step in self.exp.tasks["build"]["steps"]:
+            if step["op"] == "qz.prepare":
+                step["bySlot"] = False
+        self.exp.results["build"]["stock1"]["server"]["fixture"]["issuedSlots"][0]["slot"] = 39
+        self.exp.write("before")
+        self.exp.write("build", stop="supply1", verdict="BLOCKED",
+                       problem={"code": "QZ_HOST_REJECTED", "message": "qz.prepare 背包槽位或数量无效"})
+        result = self.exp.inspect()
+        self.assertEqual(result["reason"], "QZ_HOST_REJECTED")
+        self.assertEqual(result["materials"]["issuedUnconfirmed"], 1)
+        self.assertEqual(result["materials"]["confirmedTransferred"], 0)
+        self.assertIsNone(result["materials"]["itemsUsed"])
+        phase = result["phases"]["build"]
+        self.assertEqual(phase["lastIssue"]["outsideSourceWindow"], [39])
+        self.assertEqual(phase["diagnostic"]["requestedMethod"], "replenishMaterials")
+        self.assertNotIn("hostStage", phase["diagnostic"])
+        self.assertFalse(result["automaticRetry"])
+
+    def test_t01_boundary_diagnostic_does_not_infer_backpack_length(self):
+        # Synthetic counts with the reported total and range. CheckSourceSlots decodes the real palette.
+        counts = [64, 7] + [53] * 16 + [60]
+        rows = [{"slot": 36 - i, "count": count} for i, count in enumerate(counts)]
+        self.assertEqual(sum(r["count"] for r in rows), 979)
+        info = describe_issue({"issuedSlots": rows})
+        self.assertEqual((info["listedSlots"], info["lowestSlot"], info["highestSlot"]), (19, 18, 36))
+        self.assertEqual(info["outsideSourceWindow"], [36])
+        self.assertEqual(info["invalidCounts"], 0)
+        self.assertNotIn("inventorySlots", info)
+
+    def test_extended_inventory_capacity_blocks_before_issuing(self):
+        self.exp.write("before")
+        self.exp.write("build", stop="stock1", verdict="BLOCKED",
+                       problem={"code": "QZ_SOURCE_OUT_OF_RANGE", "inventorySlots": 40,
+                                "sourceLimit": 36, "freeSlots": 32, "sourceSlot": 39})
+        result = self.exp.inspect()
+        self.assertEqual(result["materials"]["issued"], 0)
+        self.assertEqual(result["phases"]["build"]["diagnostic"]["sourceSlot"], 39)
+        self.assertEqual(result["reason"], "QZ_SOURCE_OUT_OF_RANGE")
+        self.exp.write("build", stop="supply1", verdict="BLOCKED",
+                       problem={"code": "QZ_HOST_REJECTED", "message": "qz.prepare materials private"})
+        diagnosis = self.exp.inspect()["phases"]["build"]["diagnostic"]
+        self.assertEqual(diagnosis["hostStage"], "materials")
+        self.assertEqual(diagnosis["requestedMethod"], "fillMaterial")
+        self.assertNotIn("private", json.dumps(diagnosis))
 
     def test_freshness_is_only_a_hint(self):
         self.exp.write("before")
