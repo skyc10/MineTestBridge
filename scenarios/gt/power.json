@@ -1,0 +1,31 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"gt-smoke","requestId":"power",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":1200,"seconds":100,"maxBlocks":320,"maxChunks":1},
+  "requires":["gt.powerSetup","gt.powerRead","gt.timeline"],
+  "steps":[
+    {"id":"start","op":"gt.powerSetup","at":[104,112,104]},
+    {"id":"sample","op":"gt.timeline","at":[104,112,104],"ticks":200},
+    {"id":"settle","op":"wait.ticks","ticks":160},
+    {"id":"end","op":"gt.powerRead","at":[104,112,104]},
+    {"id":"cells","op":"assert.equal","field":"start.source.occupiedSlots","expected":4},
+    {"id":"supplied","op":"assert.equal","field":"start.source.totalEU","expected":400000},
+    {"id":"empty","op":"assert.equal","field":"start.machine.rawEU","expected":0},
+    {"id":"feed","op":"assert.equal","field":"start.machine.input.item","expected":"minecraft:cobblestone"},
+    {"id":"before","op":"assert.equal","field":"start.machine.input.count","expected":1},
+    {"id":"blank","op":"assert.equal","field":"start.machine.output.count","expected":0},
+    {"id":"fullSeries","op":"assert.equal","field":"sample.count","expected":200},
+    {"id":"continuous","op":"assert.equal","field":"sample.missedTicks","expected":0},
+    {"id":"voltage","op":"assert.equal","field":"end.source.outputVoltage","expected":32},
+    {"id":"connected","op":"assert.equal","field":"end.machine.acceptsEast","expected":true},
+    {"id":"powered","op":"assert.range","field":"end.machine.rawEU","min":1,"max":2080},
+    {"id":"discharged","op":"assert.range","field":"end.source.totalEU","min":1,"max":399487},
+    {"id":"debit","op":"assert.range","field":"end.totalEU","min":390000,"max":399488},
+    {"id":"consumed","op":"assert.equal","field":"end.machine.input.count","expected":0},
+    {"id":"output","op":"assert.equal","field":"end.machine.output.item","expected":"minecraft:stone"},
+    {"id":"stone","op":"assert.equal","field":"end.machine.output.meta","expected":0},
+    {"id":"plain","op":"assert.equal","field":"end.machine.output.tagged","expected":false},
+    {"id":"yield","op":"assert.delta","before":"start.machine.input.count","after":"end.machine.output.count","expected":0},
+    {"id":"idle","op":"assert.equal","field":"end.machine.active","expected":false}
+  ]
+}

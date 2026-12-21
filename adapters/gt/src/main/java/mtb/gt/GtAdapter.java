@@ -19,14 +19,17 @@ import static mtb.core.Json.pos;
 
 final class GtAdapter implements ForgeAdapter {
     private GtDiscovery cursor;
+    private final GtPowerSetup power = new GtPowerSetup();
+    private long waitStart = -1;
     private IGregTechTileEntity tracked;
     private JsonArray samples;
     private long previousTick, missedTicks;
 
     static void register() {
         String[] ops = Boolean.getBoolean("mtb.gt.fixture")
-                ? new String[] {"gt.read", "gt.ports", "gt.timeline", "gt.discover", "gt.fixture"}
-                : new String[] {"gt.read", "gt.ports", "gt.timeline", "gt.discover"};
+                ? new String[] {"gt.read", "gt.ports", "gt.timeline", "gt.discover", "gt.fixture",
+                        "gt.powerRead", "gt.powerSetup", "gt.powerConnect", "gt.powerFeed", "gt.waitFull"}
+                : new String[] {"gt.read", "gt.ports", "gt.timeline", "gt.discover", "gt.powerRead", "gt.waitFull"};
         Adapters.register("gt", GtModule.VERSION, GtAdapter::new, ops);
     }
 
@@ -41,6 +44,26 @@ final class GtAdapter implements ForgeAdapter {
             return page;
         }
         int[] p = pos(step, "at");
+        if ("gt.powerSetup".equals(op)) return power.install(ctx, p, step);
+        if ("gt.powerConnect".equals(op) || "gt.powerFeed".equals(op))
+            return power.supply(ctx, p, "gt.powerConnect".equals(op));
+        if ("gt.waitFull".equals(op)) {
+            int limit = number(step, "ticks", 0, 1, 12000);
+            if (waitStart < 0) waitStart = ctx.tick;
+            JsonObject state = GtPower.read(ctx,p);
+            JsonObject machine = state.getAsJsonObject("machine");
+            int count = machine.getAsJsonObject("output").get("count").getAsInt();
+            long elapsed = ctx.tick - waitStart;
+            if (count == 64 && !machine.get("active").getAsBoolean()) {
+                state.addProperty("waited",elapsed);
+                waitStart = -1;
+                return state;
+            }
+            if (elapsed >= limit) throw failure("GT_WAIT_LIMIT","Full output not observed, count=" + count,p);
+            if (elapsed % 20 == 0) ctx.progress(obj("elapsed",elapsed,"count",count,"limit",limit));
+            return null;
+        }
+        if ("gt.powerRead".equals(op)) return GtPower.read(ctx, p);
         if ("gt.fixture".equals(op)) return GtFixture.install(ctx, step, p);
         if ("gt.timeline".equals(op)) return timeline(ctx, step, p);
         boolean ports = "gt.ports".equals(op);

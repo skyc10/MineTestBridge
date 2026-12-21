@@ -171,7 +171,7 @@ public final class Contract {
         Budget preflight = new Budget(policy, scene.getAsJsonObject("limits"));
         mtb.blueprint.BlueprintContract blueprints = new mtb.blueprint.BlueprintContract();
         boolean disconnected = false;
-        int clockSamples = 0;
+        int clockSamples = 0, controlled = 0, holds = 0;
         for (JsonElement raw : steps) {
             JsonObject step = object(raw);
             String stepId = name(step,"id");
@@ -206,6 +206,28 @@ public final class Contract {
                 if (op.equals("observe.machine") || op.equals("wait.machine")) {
                     String field = string(step.get("field"));
                     if (!capabilities.contains(field)) missing.add(field);
+                }
+                if (spec.has("sampling")) {
+                    JsonObject bounds = spec.getAsJsonObject("sampling");
+                    int limit = integer(step.get("ticks"));
+                    must(limit <= integer(bounds.get("maxTicks"))
+                            && limit < integer(scene.getAsJsonObject("limits").get("ticks")),
+                            "Invalid sampling window");
+                    preflight.charge(Math.multiplyExact(integer(bounds.get("positionsPerSample")),limit+1));
+                }
+                if ("time.window".equals(op)) {
+                    int count = integer(step.get("ticks")), hold = num(step,"holdMs",0);
+                    must("server_actor".equals(str(scene.getAsJsonObject("actor"),"kind","")) && actors.size()==1
+                            && count <= 1200 && integer(step.get("rate")) <= 10 && hold <= 1000,
+                            "Expected one server actor and bounded tick control");
+                    must(step.has("at")==step.has("untilBlock"), "Expected both untilBlock and at");
+                    if (step.has("at")) preflight.charge(count);
+                    controlled += count;
+                    holds += hold;
+                    JsonObject caps = scene.getAsJsonObject("limits");
+                    must(controlled < integer(caps.get("ticks")) && controlled <= 4096
+                            && holds <= 3000 && holds < integer(caps.get("seconds")) * 1000,
+                            "Time windows exceed the task limit");
                 }
                 if (op.equals("observe.clock")) {
                     int count = integer(step.get("ticks"));

@@ -1,0 +1,22 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"gt-smoke","requestId":"power-reload",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":300,"seconds":30,"maxBlocks":16,"maxChunks":1},
+  "requires":["gt.powerRead"],
+  "steps":[
+    {"id":"load","op":"world.load","at":[104,112,104]},
+    {"id":"settle","op":"wait.ticks","ticks":50},
+    {"id":"end","op":"gt.powerRead","at":[104,112,104]},
+    {"id":"cells","op":"assert.equal","field":"end.source.occupiedSlots","expected":4},
+    {"id":"west","op":"assert.equal","field":"end.source.emitsWest","expected":true},
+    {"id":"east","op":"assert.equal","field":"end.machine.acceptsEast","expected":true},
+    {"id":"powered","op":"assert.range","field":"end.machine.rawEU","min":1,"max":2080},
+    {"id":"debit","op":"assert.range","field":"end.totalEU","min":390000,"max":399488},
+    {"id":"consumed","op":"assert.equal","field":"end.machine.input.count","expected":0},
+    {"id":"output","op":"assert.equal","field":"end.machine.output.item","expected":"minecraft:stone"},
+    {"id":"stone","op":"assert.equal","field":"end.machine.output.meta","expected":0},
+    {"id":"plain","op":"assert.equal","field":"end.machine.output.tagged","expected":false},
+    {"id":"quantity","op":"assert.equal","field":"end.machine.output.count","expected":1},
+    {"id":"idle","op":"assert.equal","field":"end.machine.active","expected":false}
+  ]
+}

@@ -84,7 +84,7 @@ class Guards(Fixture):
         with self.assertRaises(ValueError):
             freeze.verify_jars(self.root, bad, commit)
         report = self.jars(commit)
-        self.assertEqual(len(freeze.verify_jars(self.root, report, commit)), 6)
+        self.assertEqual(len(freeze.verify_jars(self.root, report, commit)), len(freeze.MODULES))
         with self.assertRaises(ValueError):
             freeze.verify_jars(self.root, report, "2" * 40)
         self.write("dist/mtb_client-1.jar", (self.root / "dist/mtb_client-1.jar").read_bytes() + b"x")

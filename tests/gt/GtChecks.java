@@ -63,13 +63,33 @@ public final class GtChecks {
         for (Map.Entry<String,JsonElement> e : specs.entrySet()) all.add(e.getKey());
         Contract writable = new Contract(specs, all, policy);
         for (String name : Arrays.asList("discovery", "fixtures", "reload", "occupied", "forbidden",
-                "ports", "ports-missing")) {
+                "ports", "ports-missing", "power", "power-occupied", "power-reload", "power-empty", "power-full", "power-full-reload")) {
             writable.validate(scene(name), "gt-smoke." + name);
             passed++;
         }
         JsonObject install = scene("fixtures");
         String task = "gt-smoke.fixtures";
         Contract readOnly = new Contract(specs, all, new Policy(config, session, false));
+        JsonObject setup = scene("power-occupied");
+        reject("PERMISSION_DENIED", () -> readOnly.validate(setup, "gt-smoke.power-occupied"));
+        Set<String> noSetup = new HashSet<>(all);
+        noSetup.remove("gt.powerSetup");
+        Contract withoutSetup = new Contract(specs, noSetup, policy);
+        reject("UNSUPPORTED", () -> withoutSetup.validate(setup, "gt-smoke.power-occupied"));
+        withoutSetup.validate(scene("power-reload"), "gt-smoke.power-reload");
+        JsonObject view = scene("power-reload");
+        JsonObject probe = obj("id", "read", "op", "gt.powerRead", "at", arr(104, 112, 104));
+        view.add("steps", arr(probe));
+        readOnly.validate(view, "gt-smoke.power-reload");
+        for (String key : Arrays.asList("energy", "charge", "machine", "slot", "nbt", "load", "actor")) {
+            JsonObject setupStep = setup.getAsJsonArray("steps").get(0).getAsJsonObject();
+            setupStep.addProperty(key, true);
+            probe.addProperty(key, true);
+            reject("INVALID_SCENARIO", () -> writable.validate(setup, "gt-smoke.power-occupied"));
+            reject("INVALID_SCENARIO", () -> readOnly.validate(view, "gt-smoke.power-reload"));
+            setupStep.remove(key);
+            probe.remove(key);
+        }
         reject("PERMISSION_DENIED", () -> readOnly.validate(install, task));
         readOnly.validate(scene("discovery"), "gt-smoke.discovery");
         passed++;

@@ -318,7 +318,7 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
     chunks = set()
     plans = Footprints()
     series_cells = 0
-    clock_samples = 0
+    clock_samples = controlled = holds = 0
     disconnected = False
     for step in steps:
         _require(isinstance(step, dict) and valid_id(step.get("id")), "invalid step id")
@@ -339,6 +339,22 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
                 _require(_valid(step[name], kind), f"invalid {kind} in {name}", step=step["id"])
         if op in ("observe.machine", "wait.machine"):
             needed.add(step["field"])
+        if "sampling" in spec:
+            sample = spec["sampling"]
+            _require(step["ticks"] <= sample["maxTicks"] and step["ticks"] < limits["ticks"],
+                     "invalid sampling window", step=step["id"])
+            series_cells += sample["positionsPerSample"] * (step["ticks"] + 1)
+        if op == "time.window":
+            _require(("at" in step) == ("untilBlock" in step), "expected both at and untilBlock", step=step["id"])
+            if "at" in step:
+                series_cells += step["ticks"]
+            controlled += step["ticks"]
+            holds += step.get("holdMs", 0)
+            _require(scenario["actor"]["kind"] == "server_actor" and not extras
+                     and step["ticks"] <= 1200 and step["rate"] <= 10 and step.get("holdMs", 0) <= 1000
+                     and controlled < limits["ticks"] and controlled <= 4096
+                     and holds <= 3000 and holds < limits["seconds"] * 1000,
+                     "invalid controlled tick window, actor or task budget", step=step["id"])
         if op == "observe.clock":
             clock_samples += step["ticks"]
             _require(2 <= step["ticks"] <= 1201 and step.get("stopAtGapMs", 0) <= 60000

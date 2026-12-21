@@ -845,6 +845,53 @@
           "required": [
             "id",
             "op",
+            "ticks",
+            "rate"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "time.window"
+            },
+            "ticks": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1200
+            },
+            "rate": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "holdMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "untilBlock": {
+              "$ref": "#/$defs/key"
+            }
+          },
+          "dependentRequired": {
+            "at": [
+              "untilBlock"
+            ],
+            "untilBlock": [
+              "at"
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
             "at",
             "item",
             "count"
@@ -1592,6 +1639,118 @@
             },
             "limit": {
               "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.powerSetup"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "emptyBuffer": {
+              "$ref": "#/$defs/bool"
+            },
+            "fullStack": {
+              "$ref": "#/$defs/bool"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.powerConnect"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.powerFeed"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.waitFull"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "ticks": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12000
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.powerRead"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
             }
           }
         },

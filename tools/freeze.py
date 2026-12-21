@@ -18,7 +18,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = {"main": "MineTestBridge", "sample": "mtb_sample", "gt": "mtb_gt",
+MODULES = {"main": "MineTestBridge", "time": "mtb_time", "sample": "mtb_sample", "gt": "mtb_gt",
            "client": "mtb_client", "gtclient": "mtb_gtclient", "qz": "mtb_qz"}
 HANDOFF = "private/MTB-v1/"
 INDEX = HANDOFF + "fixtures/hashes.json"
@@ -147,7 +147,7 @@ def copy_inputs(root, tree, fixtures):
 
 def verify_jars(tree, report, commit):
     artifacts = report["artifacts"]
-    require(len(artifacts) == len(MODULES), "Expected six artifacts")
+    require(len(artifacts) == len(MODULES), "Missing or unexpected frozen artifacts")
     paths = {p.name for p in direct(tree, "dist", directory=True).glob("*.jar")}
     require(paths == set(artifacts), "Unexpected JAR inventory")
     result = {}

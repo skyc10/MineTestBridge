@@ -11,8 +11,8 @@ import unittest
 import evidence
 
 
-MAIN = "MineTestBridge-0.3.0.jar"
-CLIENT = "mtb_client-0.3.0.jar"
+MAIN = "MineTestBridge-0.4.0.jar"
+CLIENT = "mtb_client-0.4.0.jar"
 
 
 def session(case, tag, base, *, label=None, tick=0):
@@ -20,15 +20,15 @@ def session(case, tag, base, *, label=None, tick=0):
     scenario.update(runId=tag, worldSession=tag + "-session")
     task = tag + "." + case
     digest = hashlib.sha256(evidence.canonical(scenario)).hexdigest()
-    adapters = {"client": "0.3.0"}
+    adapters = {"client": "0.4.0"}
     env = {"protocol": "1.0", "instance": "world", "worldSession": scenario["worldSession"],
            "world": "MTB_Test", "dimension": 0, "seed": 17, "profile": "forge", "packSha256": "e" * 64,
            "side": "dedicated_server", "mode": "real_ticks", "actors": [{"id": "viewer", "kinds": ["real_client"]}],
-           "adapters": adapters, "mods": {"minetestbridge": "0.3.0", "mtb_client": "0.3.0"},
+           "adapters": adapters, "mods": {"minetestbridge": "0.4.0", "mtb_client": "0.4.0"},
            "jarSha256": "a" * 64}
     events = [{"type": "RECEIVED", "data": {"sha256": digest}}]
     if label is not None:
-        env["adapters"]["fault"] = "0.3.0"
+        env["adapters"]["fault"] = "0.4.0"
         env["capabilities"] = ["client.pose", "fault.disconnect"]
         connection = {"actor": "viewer", "uuid": evidence.chest_timeline.UUIDS["viewer"], "connectionId": label}
     results = {}
@@ -192,8 +192,8 @@ class RestartChecks(unittest.TestCase):
     def test_shared_optional_adapters(self):
         _, env, summary, _, lab = self.sessions[0]
         for name in ("mtb_gt", "mtb_gtclient", "mtb_qz"):
-            env["mods"][name] = "0.3.0"
-            jar = name + "-0.3.0.jar"
+            env["mods"][name] = "0.4.0"
+            jar = name + "-0.4.0.jar"
             lab["artifacts"][jar] = "d" * 64
             if name != "mtb_gt":
                 lab["clientArtifacts"]["viewer"][jar] = "d" * 64
@@ -202,7 +202,7 @@ class RestartChecks(unittest.TestCase):
         lab["clientLogin"]["viewer2"] = {"ms": 10400, "attempt": 1}
         lab["peerExit"] = 0
         self.assertTrue(evidence.restart_session(lab, env, summary)["clean"])
-        del lab["clientArtifacts"]["viewer2"]["mtb_gtclient-0.3.0.jar"]
+        del lab["clientArtifacts"]["viewer2"]["mtb_gtclient-0.4.0.jar"]
         with self.assertRaises(ValueError):
             evidence.restart_session(lab, env, summary)
 

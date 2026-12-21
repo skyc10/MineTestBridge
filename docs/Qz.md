@@ -21,7 +21,7 @@ MTB 原生建造使用通用清单，适合准备场地。验证 Qz 请使用本
 
 1. 先跑无 Qz 基线。可选适配器使用 `python -B tools/build.py --with qz` 构建，自动包含客户端适配器。源码构建在 `.local/qz/` 查找宿主和 `uilib/` 内的三件套。可直接使用发行包内对应 MTB JAR。准备依赖可手工按下列链接取得，或运行 `python -B adapters/qz/check_deps.py --fetch` 从对应的官方 GitHub 发布页取回缺失文件。此命令只写入本项目的 `.local/qz/`，核对固定 ZIP 与 JAR 摘要，不自动安装。按需加 `--historical`、`--lwjgl3` 和 `--extensions`。不加 `--fetch` 时只查本地文件。
 2. 在两端的 mods 内各装一份 [建筑师 beta3](https://github.com/QuanhuZeYu/Qz-Architect-Minecraft/releases/tag/0.1.0-beta3)、[UILib 5.0.0-beta7 1.7.10 完整包](https://github.com/QuanhuZeYu/Qz-UILib/releases/tag/5.0.0-beta7) 中的三个 JAR 和 [UniMixins 0.3.1](https://github.com/LegacyModdingMC/UniMixins/releases/tag/0.3.1)。GTNH 2.9.3 已带后者。LWJGL3 或 GTNH 另装 [Compat 1.0.0-beta4](https://github.com/QuanhuZeYu/Qz-UILib-Compat/releases/tag/1.0.0-beta4)。T01、T02 使用原版材料，无需工业和装饰扩展。
-3. 安装 `mtb_client-0.3.0.jar`、`mtb_qz-0.3.0.jar` 到两端，`MineTestBridge-0.3.0.jar` 仅专服。专服允许回环白名单内的真实客户端测试角色 `viewer` 使用生存模式。启动配对客户端时显式启用 `--allow-actions`。保持专服 Qz 的 upload、survival 开启。不要更改领地权限或赋予玩家管理员身份来掩盖权限失败。
+3. 安装 `mtb_client-0.4.0.jar`、`mtb_qz-0.4.0.jar` 到两端，`MineTestBridge-0.4.0.jar` 仅专服。专服允许回环白名单内的真实客户端测试角色 `viewer` 使用生存模式。启动配对客户端时显式启用 `--allow-actions`。保持专服 Qz 的 upload、survival 开启。不要更改领地权限或赋予玩家管理员身份来掩盖权限失败。
 4. 核对依赖并暂存原件。GTNH 或 LWJGL3 的下面两个 check_deps 命令追加 `--lwjgl3`。只安装宿主 beta3。历史 beta2 阅读器放在游戏之外。
 
 ```powershell
@@ -53,7 +53,7 @@ python -B -m unittest discover -s tests/qz -v
 独立坐标测试还覆盖 19 张卡 × 4 种旋转 × 3 种镜像设置 × 2 种锚点，共 141,579,936 次位置判定。可在安装包与源码齐备时复测。
 
 ```powershell
-$cp = 'dist/mtb_qz-0.3.0.jar;dist/MineTestBridge-0.3.0.jar;.local/qz/qz_architect-0.1.0-beta3.jar;.local/deps/gson-2.2.4.jar'
+$cp = 'dist/mtb_qz-0.4.0.jar;dist/MineTestBridge-0.4.0.jar;.local/qz/qz_architect-0.1.0-beta3.jar;.local/deps/gson-2.2.4.jar'
 javac --release 8 -encoding UTF-8 -proc:none -cp "$cp" -d .local/qz/transform tests/qz/CheckTransforms.java
 $cards = Get-Content "$fixtures/index.json" -Raw -Encoding utf8 | ConvertFrom-Json
 $params = foreach ($card in $cards) { "$fixtures/$($card.id)/original.png"; $card.sha256 }
@@ -104,7 +104,7 @@ python -B scenarios/qz/run.py T02 --root "$srv/mtb" --at 660 80 128 --batch-item
 使用默认的 `export-only` 会话与默认角色导出后，可在不启动游戏的情况下再次调用发行 JAR 内的 Java 解析器与公共契约，检查每个文件摘要、参数、角色、坐标、步数和预算。此测试假定动作已注册，实际服务器仍要检查可用性和授权。19 卡施工矩阵启用每阶段 40 个采样后，23 个任务通过两端离线校验，最长 418 步。
 
 ```powershell
-$cp = 'dist/MineTestBridge-0.3.0.jar;.local/deps/gson-2.2.4.jar'
+$cp = 'dist/MineTestBridge-0.4.0.jar;.local/deps/gson-2.2.4.jar'
 javac --release 8 -encoding UTF-8 -proc:none -cp "$cp" -d .local/qz/transform tests/qz/CheckSuite.java
 java -Xmx384m -cp "$cp;.local/qz/transform" mtb.qz.CheckSuite .local/qz-suite
 ```

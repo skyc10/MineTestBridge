@@ -21,7 +21,7 @@ def check(ok, detail):
 
 
 def gt_environment(info, *, archive=False):
-    allowed = ("0.2.0", "0.2.1", "0.3.0") if archive else ("0.3.0",)
+    allowed = ("0.2.0", "0.2.1", "0.3.0", "0.4.0") if archive else ("0.4.0",)
     return (info.get("side") == "dedicated_server" and info.get("mode") == "real_ticks"
             and isinstance(info.get("mods"), dict) and info["mods"].get("gregtech") == "5.09.54.279"
             and isinstance(info.get("adapters"), dict) and info["adapters"].get("gt") in allowed

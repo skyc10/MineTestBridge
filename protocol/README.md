@@ -6,6 +6,10 @@ JSON 使用 UTF-8 无 BOM、无重复键。每个实例有独立 mtb/ 交换根�
 
 顶层必需 protocol="1.0", runId, requestId, worldSession, actor={id,kind}, limits={ticks,seconds,maxBlocks,maxChunks}, steps=[{id,op,...}]。可选 requires=[op,...] 与 actors=[{id,kind},...] 用于额外角色。kind 为 server_actor / fake_player / real_client。服务端策略分配权限，脚本不可指定。交接 02-接口与验收 的箱子向量原样接受。动作表 protocol/actions.json 按 op 映射 {"mode":"observe|fixture|interact|fault|control","required":{"at":"pos",...},"optional":{"...":"..."}}。类型 pos、key（注册名）、id、str、bool、int、number（数值，排除布尔量）、nat（非负）、positive、meta（0..15）、strings、object、array、any。拒绝未知字段。assert.equal 的 field 为先前 stepId.path，expected 是 JSON 值。assert.range 为闭区间，assert.delta 为后减前，assert.total 检查独立给定的总量。仅接受前序输出路径，详见 [API](../docs/API.md)。前序箱子以 stepId.box 引用。限制 512 步，单个请求不超过 8 MiB，总预算 ticks 1..72000、seconds 1..3600、maxBlocks 1..4194304、maxChunks 1..256。服务端可收紧。
 
+## 0.4.0 可协商扩展
+
+新增 [GT 供电](../docs/GtPower.md) 五项操作和 [time.window](../docs/TimeControl.md)。不改变 1.0 的必选字段。可选适配器未启用时无相应能力。`sampling` 声明按刻轮询的最大间隔和每次位置成本，预检按起始样本加全部间隔计费。受控步骤所在任务标记 `mode=controlled_ticks`。环境的 `real_ticks` 表示默认调度。每次受控窗口单独标注请求速率、观察刻数与原速恢复证据。若存在 `coldSeal`，它是建立空白实例的清单摘要，与正式存档快照分开。
+
 ## 交换
 
 开发分支在 1.0 动作表增加可协商的只读 `observe.clock`。请求方应先查 capabilities。每步 2 至 1201 个样本，任务内该动作的请求总量不超过 4096 且不超过 ticks 预算。可选 stopAtGapMs 取 1 至 60000 的整数，仅结束本次采样。结果和边界见[原速计时](../docs/Clock.md)。

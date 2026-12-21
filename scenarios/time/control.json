@@ -1,0 +1,21 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"timing","requestId":"control",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":45,"maxBlocks":1,"maxChunks":1},
+  "requires":["time.window","observe.clock","assert.equal","assert.range"],
+  "steps":[
+    {"id":"step","op":"time.window","ticks":1,"rate":1,"holdMs":400},
+    {"id":"one","op":"assert.equal","field":"step.worldDelta","expected":1},
+    {"id":"held","op":"assert.range","field":"step.firstIntervalNs","min":400000000,"max":45000000000},
+    {"id":"normal","op":"observe.clock","ticks":101},
+    {"id":"base","op":"assert.equal","field":"normal.discontinuities","expected":0},
+    {"id":"fast","op":"time.window","ticks":100,"rate":5},
+    {"id":"count","op":"assert.equal","field":"fast.ticks","expected":100},
+    {"id":"world","op":"assert.equal","field":"fast.worldDelta","expected":100},
+    {"id":"credit","op":"assert.equal","field":"fast.grants","expected":100},
+    {"id":"back","op":"assert.equal","field":"fast.resumed","expected":true},
+    {"id":"after","op":"observe.clock","ticks":41},
+    {"id":"continuous","op":"assert.equal","field":"after.discontinuities","expected":0},
+    {"id":"restored","op":"assert.range","field":"after.elapsedNs","min":1500000000,"max":45000000000}
+  ]
+}

@@ -459,6 +459,9 @@ def run(args):
         cmd.append("--writes")
     if throughput:
         cmd.append("--blueprint-throughput")
+    if getattr(args, "time_control", False):
+        cmd.append("--time-control")
+        record["timeControl"] = True
     if args.gt_fixtures:
         cmd.append("--gt-fixtures")
     if args.reconnect:
@@ -508,11 +511,19 @@ def run(args):
             record["serverStarted"] = True
             require(("fault.disconnect" in status["capabilities"]) == args.reconnect,
                     "Disconnect capability does not match operator consent")
+            require(("time.window" in status["capabilities"]) == getattr(args,"time_control",False),
+                    "Time control unavailable or missing operator consent")
             session = status["worldSession"]
             require(process.get("serverHeapMiB") == plan["serverHeapMiB"],
                     "Supervisor heap configuration differs from the memory plan")
             require(process.get("blueprintThroughput", False) is throughput,
                     "Supervisor blueprint configuration differs from the lab")
+            require(process.get("timeControl",False) is getattr(args,"time_control",False),
+                    "Supervisor time control differs from the lab")
+            require(status.get("coldSeal") == policy.get("coldSeal"), "Cold source identity differs from policy")
+            if "coldSeal" in policy:
+                require(read(control/"cold.json").get("sealSha256") == policy["coldSeal"], "Unmatched cold copy")
+                record["coldSeal"] = policy["coldSeal"]
             verify_live_build(record, status)
             require(record["artifacts"] == artifacts(server), "Installed MTB components changed during startup")
             bridge = Bridge(server / "mtb")
@@ -639,6 +650,7 @@ def arguments(argv=None):
     parser.add_argument("--writes", action="store_true")
     parser.add_argument("--allow-actions", action="store_true")
     parser.add_argument("--allow-capture", action="store_true")
+    parser.add_argument("--time-control",action="store_true",help="Enable the optional Forge schedule adapter")
     parser.add_argument("--gt-fixtures", action="store_true")
     parser.add_argument("--gt-phase", choices=["discover","fixtures","reload","ports"], action="append", default=[])
     parser.add_argument("--gt-id", help="Shared GT group ID across reloads. Ports always use --run-id")
@@ -653,6 +665,9 @@ def arguments(argv=None):
     renderer.add_argument("--vglrun", type=Path, help="Path to operator-provided VirtualGL wrapper, EGL device 0")
     renderer.add_argument("--software", action="store_true")
     args = parser.parse_args(argv)
+    if args.time_control:
+        require(args.writes and not (args.game or args.quick or args.gt_fixtures or args.blueprint_throughput),
+                "Time control requires an independent writable server-only run")
     if args.quick:
         require(args.writes and not any((args.case, args.game, args.peer_game, args.reconnect,
                 args.gt_phase, args.gt_id, args.gt_fixtures, args.check_server, args.restore_from,

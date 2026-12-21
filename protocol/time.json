@@ -1,0 +1,7 @@
+{
+  "time.window": {
+    "mode": "control",
+    "required": {"ticks":"positive", "rate":"positive"},
+    "optional": {"holdMs":"nat", "at":"pos", "untilBlock":"key"}
+  }
+}

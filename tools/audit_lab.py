@@ -50,13 +50,14 @@ def release_info(path):
             and meta["protocol"] == "1.0" and re.fullmatch("[0-9a-f]{40}", meta["sourceCommit"]),
             "Unexpected MTB release")
     names = [f"{name}-{VERSION}.jar" for name, _ in MODS.values()]
+    require(all("dist/"+name in meta["artifacts"] for name in names), "Incomplete module set")
     jars = {name:meta["artifacts"]["dist/" + name] for name in names}
     require(all(HASH.fullmatch(value) for value in jars.values()), "Missing release digest")
     return {"commit":meta["sourceCommit"], "jars":jars}
 
 
 def frozen_info(tree):
-    """Recheck the retained check report and all six JARs. A local build is not a release."""
+    """Recheck the retained check report and all JARs. A local build is not a release."""
     import freeze
     tree = safe(tree.absolute())
     pin = read(freeze.direct(tree, "build/freeze.json"))
@@ -259,12 +260,35 @@ def task_summary(root, task, lab):
             "Mismatched recording")
     require(env["worldSession"] == summary["worldSession"] == lab["worldSession"]
             and env["world"] == "MTB_Test" and env["side"] == "dedicated_server"
-            and summary["mode"] == env["mode"] == "real_ticks"
+            and env["mode"] == "real_ticks" and env.get("coldSeal")==lab.get("coldSeal")
             and all(env[k] == lab[k] for k in ("instance","profile","build","jarSha256","adapters")),
             "Different game or build")
     # A rejected negative vector may intentionally contain a stale session or invalid action.
+    require(summary["mode"] in ("real_ticks","controlled_ticks"), "Unknown task mode")
     if summary["state"] != "REJECTED":
         scenario = bridge.export(task)
+        controlled = any(s.get("op") == "time.window" for s in scenario["steps"])
+        require(summary["mode"] == ("controlled_ticks" if controlled else "real_ticks"), "Wrong task mode")
+        if controlled and summary["verdict"] in ("PASS", "OBSERVED"):
+            require(lab.get("timeControl") is True and env["profile"] == "forge"
+                    and env["adapters"].get("time") == VERSION
+                    and f"mtb_time-{VERSION}.jar" in lab["artifacts"], "Missing scheduler provenance")
+            for step in scenario["steps"]:
+                if step["op"] != "time.window":
+                    continue
+                row = summary["results"][step["id"]]
+                require(row["mode"] == "controlled_ticks" and row["resumed"] is True
+                        and 0 < row["ticks"] == row["grants"] == row["worldDelta"] <= step["ticks"]
+                        and row["endTick"] - row["startTick"] == row["ticks"]
+                        and row["resumeTick"] == row["endTick"] + 1
+                        and (("at" not in step or row["xyz"] == step["at"])
+                             and (row["stopReason"] == "LIMIT" and row["ticks"] == step["ticks"]
+                                  and ("at" not in step or row["block"] != step["untilBlock"])
+                                  or row["stopReason"] == "BLOCK" and "at" in step
+                                  and row["block"] == step["untilBlock"]))
+                        and row["requestedRate"] == step["rate"] and row["holdMs"] == step.get("holdMs",0)
+                        and row["elapsedNs"] >= row["firstIntervalNs"] >= row["holdMs"] * 1000000,
+                        "Inconsistent tick window")
         if summary["verdict"] in ("PASS", "OBSERVED"):
             steps = scenario["steps"]
             assertions = [s["id"] for s in steps if s["op"] in ASSERTIONS]
@@ -276,6 +300,8 @@ def task_summary(root, task, lab):
                     "Incomplete success receipts")
     diff = summary.get("firstDifference") or {}
     result = {k:summary.get(k) for k in ("taskId","state","verdict","sha256","assertions","elapsedMs")}
+    if summary["mode"] != "real_ticks":
+        result["mode"] = summary["mode"]
     result.update(code=diff.get("code"), step=diff.get("step"), xyz=diff.get("xyz"))
     return result
 
@@ -302,7 +328,7 @@ def inspect(folder, target):
         require(lab["runId"] == tag, "Lab name mismatch")
         row.update({k:lab.get(k) for k in ("profile","worldSession","matched","clean","serverExit","clientExit",
                                          "peerExit","serverStarted","memoryPlan","blocked","artifacts","clientArtifacts",
-                                         "blueprintThroughput")})
+                                         "blueprintThroughput","timeControl","coldSeal")})
         row.update({k:lab[k] for k in sorted(LAUNCH_FIELDS) if k in lab})
         if "phaseMs" in lab:
             try:
@@ -494,8 +520,8 @@ def markdown(data):
         for row in gaps:
             cells = ["、".join(row[k]) or "—" for k in ("missing","notReached","missingChecks")]
             lines.append(f"| {row['runId']} | " + " | ".join(cells) + " |")
-    lines += ["", "| 任务 | 终态 | 原结论 | 断言 | 首错步骤 | 偏差码 | 坐标 |",
-              "| --- | --- | --- | ---: | --- | --- | --- |"]
+    lines += ["", "| 任务 | 终态 | 原结论 | 断言 | 首错步骤 | 偏差码 | 坐标 | 调度 |",
+              "| --- | --- | --- | ---: | --- | --- | --- | --- |"]
     for row in data["labs"]:
         for task in row["tasks"]:
             assertions, step, code, xyz = (task.get(k) for k in ("assertions","step","code","xyz"))
@@ -504,7 +530,8 @@ def markdown(data):
                       step if valid_id(step) else "—",
                       code if isinstance(code, str) and re.fullmatch("[A-Z][A-Z0-9_]{0,63}", code) else "—",
                       str(xyz) if isinstance(xyz, list) and len(xyz) == 3 and
-                      all(type(v) is int and -(2**31) <= v < 2**31 for v in xyz) else "—"]
+                      all(type(v) is int and -(2**31) <= v < 2**31 for v in xyz) else "—",
+                      "—" if task.get("state")=="UNVERIFIED" else ("受控" if task.get("mode")=="controlled_ticks" else "原速")]
             lines.append("| " + " | ".join(fields) + " |")
     return "\n".join(lines) + "\n"
 

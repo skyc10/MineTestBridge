@@ -31,7 +31,7 @@ python -B tools/freeze.py --commit $rev --jobs 4 --with-fixtures --mcp-python $M
 if ($LASTEXITCODE -ne 0) { throw "检查终端输出和验证树中的 build/freeze.json" }
 ```
 
-`$McpPython` 为已安装官方 MCP SDK 的解释器绝对路径。日常可加 `--since <上次已验证提交>`。发布前去掉该参数，核对六个 JAR 的 `sourceCommit`、`sourceDirty=false`、哈希和跳过项。成包后按最终包重新核对，开发树结果不能移给其他包。开始下一批开发时不要再修改验证树和其输入。
+`$McpPython` 为已安装官方 MCP SDK 的解释器绝对路径。日常可加 `--since <上次已验证提交>`。发布前去掉该参数，核对七个 JAR 的 `sourceCommit`、`sourceDirty=false`、哈希和跳过项。成包后按最终包重新核对，开发树结果不能移给其他包。开始下一批开发时不要再修改验证树和其输入。
 
 ## 云端排队
 

@@ -42,6 +42,25 @@ def vectors():
     def assertion(name, **options):
         return {"id":"test","op":"assert."+name,**options}
 
+    window = {"op":"time.window","id":"gate","ticks":1,"rate":1,"holdMs":1000}
+    for name, changes, result in [
+            ("step",{}, "OK"), ("fast",dict(rate=10,ticks=200),"OK"),
+            ("condition",dict(at=[8,80,8],untilBlock="minecraft:air"),"OK"),
+            ("missing_at",dict(untilBlock="minecraft:air"),"REJECT"),
+            ("missing_condition",dict(at=[8,80,8]),"REJECT"),
+            ("charge",dict(at=[8,80,8],untilBlock="minecraft:air",ticks=17),"REJECT"),
+            ("overflow",dict(rate=11),"REJECT"), ("boolean",dict(rate=True),"REJECT"),
+            ("overhold",dict(holdMs=1001),"REJECT"), ("zero",dict(ticks=0),"REJECT"),
+            ("late",dict(ticks=400),"REJECT"), ("negative",dict(holdMs=-1),"REJECT")]:
+        yield "window_"+name, observe({**window,**changes}),result
+    yield "window_total",observe(*[{**window,"id":f"g{i}"} for i in range(4)]),"REJECT"
+    yield "window_actor",{**observe(window),"actor":{"id":"alice","kind":"fake_player"}},"REJECT"
+
+    for length, positions, outcome in ((4,10,"OK"), (4,9,"REJECT"), (400,802,"REJECT"), (12001,25000,"REJECT")):
+        story=observe(dict(id="wait", op="gt.waitFull", at=[8,80,8], ticks=length))
+        story["limits"].update(maxBlocks=positions, ticks=13000 if length>400 else 400)
+        yield "sampling_"+str(positions),story,outcome
+
     def clock(count, **options):
         return {"id":"clock","op":"observe.clock","ticks":count,**options}
 

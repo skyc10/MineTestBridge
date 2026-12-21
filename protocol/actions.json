@@ -233,6 +233,18 @@
     },
     "optional": {}
   },
+  "time.window": {
+    "mode": "control",
+    "required": {
+      "ticks": "positive",
+      "rate": "positive"
+    },
+    "optional": {
+      "holdMs": "nat",
+      "at": "pos",
+      "untilBlock": "key"
+    }
+  },
   "fixture.box": {
     "mode": "fixture",
     "required": {
@@ -523,6 +535,49 @@
       "offset": "nat",
       "limit": "positive"
     }
+  },
+  "gt.powerSetup": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {
+      "emptyBuffer": "bool",
+      "fullStack": "bool"
+    }
+  },
+  "gt.powerConnect": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "gt.powerFeed": {
+    "mode": "fixture",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "gt.waitFull": {
+    "mode": "observe",
+    "sampling": {
+      "maxTicks": 12000,
+      "positionsPerSample": 2
+    },
+    "required": {
+      "at": "pos",
+      "ticks": "positive"
+    },
+    "optional": {}
+  },
+  "gt.powerRead": {
+    "mode": "observe",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
   },
   "gt.fixture": {
     "mode": "fixture",

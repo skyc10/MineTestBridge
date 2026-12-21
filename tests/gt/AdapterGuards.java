@@ -14,11 +14,16 @@ import static mtb.core.Json.obj;
 /** Guard-only probes. A null WorldServer makes any accidental game access fail immediately. */
 public final class AdapterGuards {
     private static ForgeContext context(boolean writable, String kind) {
+        return context(writable, kind, Policy.CEILING.get("maxBlocks").getAsInt());
+    }
+
+    private static ForgeContext context(boolean writable, String kind, int positions) {
         JsonObject config = obj("bounds", obj("min", arr(96, 100, 96), "max", arr(111, 130, 111)),
                 "actors", arr(obj("id", "alice", "kinds", arr(kind), "write", writable)),
                 "writable", arr(), "writes", true, "limits", Policy.CEILING);
         Policy policy = new Policy(config, "qa-session-01", true);
-        JsonObject input = obj("actor", obj("id", "alice", "kind", kind), "limits", Policy.CEILING);
+        JsonObject budget = obj("ticks", 600, "seconds", 60, "maxBlocks", positions, "maxChunks", 1);
+        JsonObject input = obj("actor", obj("id", "alice", "kind", kind), "limits", budget);
         return new ForgeContext(null, null, policy, input, Collections.emptyMap(), ignored -> {});
     }
 
@@ -31,14 +36,46 @@ public final class AdapterGuards {
         }
     }
 
+    private static void powerGuard(ForgeAdapter adapter, ForgeContext ctx, String op, int x, int y, String code) {
+        try {
+            adapter.execute(ctx, obj("op", op, "at", arr(x, y, 104)));
+            throw new AssertionError("Unexpected power fixture access");
+        } catch (Problem p) {
+            if (!code.equals(p.code)) throw new AssertionError(p.code, p);
+        }
+    }
+
     public static void verify(Set<String> declared) {
         Set<String> expected = new HashSet<>(declared);
         boolean write = Boolean.getBoolean("mtb.gt.fixture");
-        if (!write) expected.remove("gt.fixture");
-        if (!expected.equals(Adapters.FACTORIES.keySet()) || !"0.3.0".equals(Adapters.VERSIONS.get("gt"))) {
+        if (!write) {
+            expected.remove("gt.fixture");
+            expected.remove("gt.powerSetup");
+            expected.remove("gt.powerConnect");
+            expected.remove("gt.powerFeed");
+        }
+        if (!expected.equals(Adapters.FACTORIES.keySet()) || !"0.4.0".equals(Adapters.VERSIONS.get("gt"))) {
             throw new AssertionError("GT advertised unexpected capabilities: " + Adapters.FACTORIES.keySet());
         }
         ForgeAdapter adapter = Adapters.FACTORIES.get("gt.read").get();
+        powerGuard(adapter, context(false, "server_actor"), "gt.powerRead", 111, 112, "OUT_OF_BOUNDS");
+        powerGuard(adapter, context(false, "server_actor", 1), "gt.powerRead", 104, 112, "BUDGET_EXCEEDED");
+        powerGuard(adapter, context(false, "server_actor"), "gt.powerSetup", 104, 112, "PERMISSION_DENIED");
+        powerGuard(adapter, context(true, "fake_player"), "gt.powerSetup", 104, 112, "PERMISSION_DENIED");
+        powerGuard(adapter, context(true, "real_client"), "gt.powerSetup", 104, 112, "PERMISSION_DENIED");
+        for (String op : new String[]{"gt.powerConnect","gt.powerFeed"}) {
+            powerGuard(adapter, context(false, "server_actor"), op, 104, 112, "PERMISSION_DENIED");
+            powerGuard(adapter, context(true, "fake_player"), op, 104, 112, "PERMISSION_DENIED");
+            powerGuard(adapter, context(true, "server_actor"), op, 104, 112,
+                    write ? "GT_LINE_STATE" : "PERMISSION_DENIED");
+        }
+        if (write) {
+            powerGuard(adapter, context(true, "server_actor"), "gt.powerSetup", 110, 112, "GT_CHUNK_EDGE");
+            powerGuard(adapter, context(true, "server_actor"), "gt.powerSetup", 104, 130, "OUT_OF_BOUNDS");
+            powerGuard(adapter, context(true, "server_actor", 39), "gt.powerSetup", 104, 112, "BUDGET_EXCEEDED");
+        } else {
+            powerGuard(adapter, context(true, "server_actor"), "gt.powerSetup", 104, 112, "PERMISSION_DENIED");
+        }
         try {
             adapter.execute(context(false, "server_actor"), obj("op", "gt.ports", "at", arr(95, 120, 100)));
             throw new AssertionError("Expected out-of-bounds rejection before world access");

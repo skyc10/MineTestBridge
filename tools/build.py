@@ -17,9 +17,10 @@ from contract import generate
 ROOT = Path(__file__).resolve().parents[1]
 DEPS = ROOT / ".local/deps"
 DIST = ROOT / "dist"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 MODS = {
     "main": ("MineTestBridge", ("core", "platform/forge1710")),
+    "time": ("mtb_time", ("adapters/time",)),
     "sample": ("mtb_sample", ("adapters/sample",)),
     "client": ("mtb_client", ("client/forge1710",)),
     "gt": ("mtb_gt", ("adapters/gt",)),
@@ -106,6 +107,8 @@ def build(selected, work):
         paths = libraries.copy()
         if module != "main":
             paths.append(work/"main")
+        if module == "time":
+            paths.extend(asm)
         if module == "gtclient":
             paths.extend([work/"client", work/"gt"])
         if module in {"gt", "gtclient"}:
@@ -120,7 +123,9 @@ def build(selected, work):
                  DEPS/"mcp-srg.srg", classes, output])
         jar = work / f"{filename}-{VERSION}.jar"
         with zipfile.ZipFile(jar,"w") as z:
-            add(z,"META-INF/MANIFEST.MF", f"Manifest-Version: 1.0\r\nImplementation-Version: {VERSION}\r\n\r\n".encode("ascii"))
+            plugin = ("ModSide: SERVER\r\nFMLCorePlugin: mtb.time.hook.Plugin\r\nFMLCorePluginContainsFMLMod: true\r\n"
+                      if module == "time" else "")
+            add(z,"META-INF/MANIFEST.MF", f"Manifest-Version: 1.0\r\nImplementation-Version: {VERSION}\r\n{plugin}\r\n".encode("ascii"))
             for base in [output, *resources]:
                 for f in sorted(base.rglob("*")):
                     if f.is_file():

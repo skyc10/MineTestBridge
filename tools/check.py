@@ -178,6 +178,15 @@ def main():
                 run("gt",py,"-B","tests/gt/check.py","--jar",DIST/f"mtb_gt-{VERSION}.jar")
                 run("gt-client",py,"-B","tests/gt-client/check.py","--jar",DIST/f"mtb_gtclient-{VERSION}.jar")
 
+            def core_checks():
+                run("core",py,"-B","tests/core/check.py")
+                fixture=tmp/"server.class"
+                with zipfile.ZipFile(DEPS/"forge-dev.jar") as source:
+                    fixture.write_bytes(source.read("net/minecraft/server/MinecraftServer.class"))
+                cp=classpath([tmp,DIST/f"mtb_time-{VERSION}.jar",DEPS/"*"])
+                run("time-compile","javac","--release","8","-proc:none","-cp",cp,"-d",tmp,"tests/time/TimeCheck.java")
+                run("time-runtime","java","-cp",cp,"mtb.time.hook.TimeCheck",fixture,cwd=tmp)
+
             def actor_checks():
                 lock=json.loads((ROOT/"tools/deps.lock.json").read_bytes())
                 paths=[DEPS/k for k in lock if k.endswith(".jar") and not k.startswith("asm-")]
@@ -213,7 +222,7 @@ def main():
                 audit["transformedCells"]=141579936
 
             units = {
-                "core": lambda: run("core", py, "-B", "tests/core/check.py"),
+                "core": core_checks,
                 **{name: (lambda suite=name: run(suite, py, "-B", "-m", "unittest", "discover",
                                                 "-s", f"tests/{suite}", "-v"))
                    for name in ("python", "ops", "blueprint", "qz")},

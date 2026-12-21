@@ -23,13 +23,13 @@ python -B tools/freeze.py --commit $rev --since $base --jobs 2
 
 ## 查看记录
 
-在打印的验证目录中查看 `build/freeze.json` 和 `build/check.json`。前者记录候选与基准、输入摘要、阶段、检查报告摘要和六个实物 JAR 的 SHA-256，后者记录测试阶段、选择范围、耗时和跳过项。验证器复核六个 JAR 的内部元数据、版本、提交号、`sourceDirty=false` 及与检查报告的一致性。准备阶段失败可能没有检查报告，工作树尚未建成时只保留终端错误。
+在打印的验证目录中查看 `build/freeze.json` 和 `build/check.json`。前者记录候选与基准、输入摘要、阶段、检查报告摘要和七个实物 JAR 的 SHA-256，后者记录测试阶段、选择范围、耗时和跳过项。验证器复核七个 JAR 的内部元数据、版本、提交号、`sourceDirty=false` 及与检查报告的一致性。准备阶段失败可能没有检查报告，工作树尚未建成时只保留终端错误。
 
 PASS 仅覆盖已执行的离线检查。发布前去掉 `--since`，启用两项可选检查，审阅 `selection.missing`、`skips` 和产物来源，再按[并行计划](Parallel.md)安排实机验收。私有样本和本地验证树留在本机，提交记录前先脱敏。
 
 ## 开发包实机回执
 
-在开发树使用 `tools/audit_lab.py --frozen` 指向原验证树根目录。工具会重新核对离线报告摘要、六个 JAR、源码提交和每个游戏实例实际加载的摘要。保留该树的 `build/check.json`、`build/freeze.json` 和 `dist`。只有来源一致的实例放在同一工作目录内。
+在开发树使用 `tools/audit_lab.py --frozen` 指向原验证树根目录。工具会重新核对离线报告摘要、七个 JAR、源码提交和每个游戏实例实际加载的摘要。保留该树的 `build/check.json`、`build/freeze.json` 和 `dist`。只有来源一致的实例放在同一工作目录内。
 
 ```powershell
 python -B tools/audit_lab.py --work $Labs --frozen $Tree --expect quick02 glass02 cold02 --out build/closed-round

@@ -8,17 +8,17 @@
 
 | 位置 | 安装到独立副本的 mods 目录 |
 | --- | --- |
-| 隔离专服 | `MineTestBridge-0.3.0.jar`、`mtb_gt-0.3.0.jar`、`mtb_client-0.3.0.jar`、`mtb_gtclient-0.3.0.jar` |
-| 隔离客户端 | `mtb_client-0.3.0.jar`、`mtb_gtclient-0.3.0.jar` |
+| 隔离专服 | `MineTestBridge-0.4.0.jar`、`mtb_gt-0.4.0.jar`、`mtb_client-0.4.0.jar`、`mtb_gtclient-0.4.0.jar` |
+| 隔离客户端 | `mtb_client-0.4.0.jar`、`mtb_gtclient-0.4.0.jar` |
 
-本插件通过 Forge 分侧代理加载。要求 GT5U `5.09.54.279`、ModularUI2 `2.3.99-1.7.10`、MTB 对应组件 `0.3.0`。版本不符时该端不注册操作。主模组不解析 GT 或渲染类。服务器能力表只证明服务端已注册，实际操作仍需客户端确认。
+本插件通过 Forge 分侧代理加载。要求 GT5U `5.09.54.279`、ModularUI2 `2.3.99-1.7.10`、MTB 对应组件 `0.4.0`。版本不符时该端不注册操作。主模组不解析 GT 或渲染类。服务器能力表只证明服务端已注册，实际操作仍需客户端确认。
 
-在源码目录的 `.local/deps/` 准备 [基础依赖](../tools/deps.lock.json)，另需 [GT 锁定清单](../adapters/gt/deps.py) 中三份开发 JAR。缺少 GT 依赖时可先执行 `python -B adapters/gt/deps.py --fetch`，校验 SHA-256。GT5U、GTNHLib 和 ModularUI2 固定标签使用 LGPL-3.0，链接见 [GT 许可核对](GT.md)。开发 JAR 不打入适配器，也不装到游戏。
+在源码目录的 `.local/deps/` 准备 [基础依赖](../tools/deps.lock.json)，另需 [GT 锁定清单](../adapters/gt/deps.py) 中三份开发 JAR。缺少 GT 依赖时可先执行 `python -B adapters/gt/deps.py --fetch --pack .local/gtnh.zip`，校验 SHA-256。GT5U、GTNHLib 和 ModularUI2 固定标签使用 LGPL-3.0，链接见 [GT 许可核对](GT.md)。开发 JAR 不打入适配器，也不装到游戏。
 
 ```powershell
 python -B tools/build.py --with gtclient
 python -B tools/contract.py --check
-python -B tests/gt-client/check.py --jar dist/mtb_gtclient-0.3.0.jar
+python -B tests/gt-client/check.py --jar dist/mtb_gtclient-0.4.0.jar
 ```
 
 下例按 Windows PowerShell 编写。路径替换为获授权的原始服务端 ZIP、MultiMC ZIP、库缓存和 Java 21 可执行文件。第一终端创建新目录，在首次启动前配置仅限本机离线测试的白名单，并启动专服。专服常规 GT 观察无需开启 `--gt-fixtures`，只有放置新电炉时才用这个开关。
@@ -27,11 +27,11 @@ python -B tests/gt-client/check.py --jar dist/mtb_gtclient-0.3.0.jar
 $S = 'runtime/gtview-server'
 $C = 'runtime/gtview-client'
 $J = 'C:/MTB-JDK21/bin/java.exe'
-python -B tools/instance.py init $S --profile gtnh --pack .local/gtnh.zip --port 25746 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.3.0.jar --jar dist/mtb_gt-0.3.0.jar --jar dist/mtb_client-0.3.0.jar --jar dist/mtb_gtclient-0.3.0.jar
+python -B tools/instance.py init $S --profile gtnh --pack .local/gtnh.zip --port 25746 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.4.0.jar --jar dist/mtb_gt-0.4.0.jar --jar dist/mtb_client-0.4.0.jar --jar dist/mtb_gtclient-0.4.0.jar
 python -B tests/client/pair.py pair --server $S --offline-test-user
 python -B tests/client/pair.py prepare --game $C --pack .local/gtnh-multimc.zip --cache 'C:/licensed-cache'
 python -B tests/client/pair.py check --game $C
-Copy-Item -LiteralPath 'dist/mtb_client-0.3.0.jar','dist/mtb_gtclient-0.3.0.jar' -Destination "$C/mods/"
+Copy-Item -LiteralPath 'dist/mtb_client-0.4.0.jar','dist/mtb_gtclient-0.4.0.jar' -Destination "$C/mods/"
 python -B tools/instance.py serve $S --java $J --writes --gt-fixtures
 ```
 

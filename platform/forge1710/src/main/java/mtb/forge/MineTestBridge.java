@@ -17,7 +17,7 @@ import org.apache.logging.log4j.*;
 
 import static mtb.core.Json.*;
 
-@Mod(modid = "minetestbridge", name = "MineTestBridge", version = "0.3.0", acceptableRemoteVersions = "*",
+@Mod(modid = "minetestbridge", name = "MineTestBridge", version = "0.4.0", acceptableRemoteVersions = "*",
      acceptedMinecraftVersions = "[1.7.10]")
 public final class MineTestBridge {
     private static final Logger LOG = LogManager.getLogger("MineTestBridge");
@@ -110,6 +110,12 @@ public final class MineTestBridge {
             env.addProperty("profile",str(config,"profile","unknown"));
             if (config.has("packSha256")) env.add("packSha256",config.get("packSha256"));
             if (config.has("snapshot")) env.add("snapshot",config.get("snapshot"));
+            if (config.has("coldSeal")) {
+                String cold = str(config,"coldSeal","");
+                if (!cold.matches("[0-9a-f]{64}") || !"forge".equals(str(config,"profile",""))
+                        || config.has("snapshot")) throw new IOException("Invalid Forge cold source identity");
+                env.addProperty("coldSeal",cold);
+            }
             env.add("capabilities",value(capabilities));
             env.addProperty("side","dedicated_server");
             env.addProperty("viewDistance",server.getConfigurationManager().getViewDistance());

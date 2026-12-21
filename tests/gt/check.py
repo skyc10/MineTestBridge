@@ -22,7 +22,7 @@ def check_jar(jar, sources):
         if archive.testzip() is not None:
             raise ValueError(f"{jar.name}: corrupt archive")
         metadata = json.loads(archive.read("mcmod.info"))[0]
-        if (metadata["modid"], metadata["version"], metadata["mcversion"]) != ("mtb_gt", "0.3.0", "1.7.10"):
+        if (metadata["modid"], metadata["version"], metadata["mcversion"]) != ("mtb_gt", "0.4.0", "1.7.10"):
             raise ValueError(f"{jar.name}: unexpected mod id or version")
         digest = sha256()
         for src in sorted(sources):
@@ -37,7 +37,7 @@ def check_jar(jar, sources):
                     raise ValueError(f"{jar.name}: unexpected class {entry}")
                 if b"func_147438_o" in body:
                     raise ValueError(f"{jar.name}: tile access could create a missing entity in {entry}")
-                if entry.startswith(("mtb/gt/GtPort", "mtb/gt/GtValues")):
+                if entry.startswith(("mtb/gt/GtPort", "mtb/gt/GtValues")) or entry == "mtb/gt/GtPower.class":
                     # Check exact method names as UTF-8 constants in deobfuscated and SRG forms.
                     banned = (b"canFill", b"canDrain", b"fill", b"drain", b"allowPutStack", b"allowPullStack",
                               b"canInsertItem", b"canExtractItem", b"func_102007_a", b"func_102008_b",
@@ -47,8 +47,17 @@ def check_jar(jar, sources):
                     for method in banned:
                         if b"\x01" + len(method).to_bytes(2, "big") + method in body:
                             raise ValueError(f"{jar.name}: unexpected transfer or mutation API in {entry}: {method!r}")
+                if entry.startswith("mtb/gt/GtPower"):
+                    for method in (b"injectEnergyUnits", b"setEUVar", b"setStoredEU", b"setActive", b"setFrontFacing",
+                                   b"increaseStoredEnergyUnits", b"decreaseStoredEnergyUnits", b"onPostTick",
+                                   b"onPreTick", b"checkRecipe", b"func_145845_h"):
+                        if b"\x01" + len(method).to_bytes(2, "big") + method in body:
+                            raise ValueError(f"{jar.name}: illegal power or tick override in {entry}: {method!r}")
         for name, members in {"GtAdapter": (b"field_150816_i",),
                               "GtFixture": (b"func_147439_a", b"placeBlockAt"),
+                              "GtPower": (b"getStoredEnergy", b"getEUVar", b"getOutputSlot", b"func_70301_a"),
+                              "GtPowerSetup": (b"placeBlockAt", b"getWithCharge", b"getInputSlot",
+                                               b"func_102007_a", b"func_70299_a"),
                               "GtPorts": (b"func_94128_d", b"func_70302_i_", b"inputEnergyFrom", b"outputsEnergyTo",
                                           b"isLiquidInput"),
                               "GtPortRules": (b"mTier", b"mMainFacing", b"getCircuitSlot"),
@@ -69,6 +78,7 @@ def main():
     if args.jar:
         check_jar(args.jar, adapter.rglob("*.java"))
     subprocess.run([sys.executable, "-B", str(ROOT / "tests/gt/test_ports.py")], cwd=ROOT, timeout=30, check=True)
+    subprocess.run([sys.executable, "-B", str(ROOT / "tests/gt/test_power.py")], cwd=ROOT, timeout=30, check=True)
     units = [
         *(ROOT / "core/src/main/java").rglob("*.java"),
         *forge.rglob("*.java"),

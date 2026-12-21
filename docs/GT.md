@@ -1,18 +1,20 @@
 # GTNH 2.9.3 可选适配器
 
-`mtb_gt` 0.3.0 用于 Forge 1.7.10 专服。它从 GT5U 公开接口读取机器、配方和逐刻状态。无需修改 GT、被测模组或 MTB 核心。未安装适配器、未加载 `gregtech` 或 GT 版本不等于 `5.09.54.279` 时，不注册 GT 动作。通过 `mtb_status` 检查 `adapters.gt` 和各项 `capabilities`。
+`mtb_gt` 0.4.0 用于 Forge 1.7.10 专服。它从 GT5U 公开接口读取机器、配方和逐刻状态。无需修改 GT、被测模组或 MTB 核心。未安装适配器、未加载 `gregtech` 或 GT 版本不等于 `5.09.54.279` 时，不注册 GT 动作。通过 `mtb_status` 检查 `adapters.gt` 和各项 `capabilities`。
+
+[真实 LV 供电与加工](GtPower.md) 使用专服原速。默认无权安装或补充物料。`gt.powerSetup`、`gt.powerConnect` 和 `gt.powerFeed` 需要显式启用夹具。
 
 ## 安装和运行
 
 1. 按主文档创建新的本机回环隔离服，使用官方 GTNH 2.9.3 完整服务端。将 MTB 专服 JAR 和可选 `mtb_gt` JAR 放入该副本的 `mods/`，不要部署到日常服务器。客户端无需此插件。
-2. 默认注册 `gt.discover`、`gt.read`、`gt.ports` 和 `gt.timeline`。准备测试夹具还需要在该隔离服 JVM 启动参数中添加 `-Dmtb.gt.fixture=true`，启用 MTB 写入并授权 `alice/server_actor`。不要将整个 `gregtech:gt.blockmachines` 放入通用建造白名单。
+2. 默认注册 `gt.discover`、`gt.read`、`gt.ports`、`gt.timeline`、`gt.powerRead` 和 `gt.waitFull`。准备测试夹具还需要在该隔离服 JVM 启动参数中添加 `-Dmtb.gt.fixture=true`，启用 MTB 写入并授权 `alice/server_actor`。不要将整个 `gregtech:gt.blockmachines` 放入通用建造白名单。
 3. 示例使用 `[96,100,96]..[111,130,111]` 内的空地。每组选择新的测试世界和唯一运行编号。下一组不要复用上次的机器位置。
 4. 正常停服后移除可选 JAR 和 JVM 参数即可卸载。插件无自有方块或世界数据，测试世界中的 GT 机器仍需 GT。测试结束后归档该工作副本。
 
 例如，在源码根目录准备 `.local/gtnh.zip` 和两个 JAR。只有操作者已接受 [Minecraft EULA](https://aka.ms/MinecraftEULA) 时才使用以下初始化命令。第一终端保持运行，示例的 `java` 需指向适合完整 GTNH 2.9.3 Java 17–26 发行包的 JVM。
 
 ```powershell
-python -B tools/instance.py init runtime/gt01 --profile gtnh --pack .local/gtnh.zip --port 25743 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.3.0.jar --jar dist/mtb_gt-0.3.0.jar
+python -B tools/instance.py init runtime/gt01 --profile gtnh --pack .local/gtnh.zip --port 25743 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.4.0.jar --jar dist/mtb_gt-0.4.0.jar
 python -B tools/instance.py serve runtime/gt01 --java java --writes --gt-fixtures
 ```
 
@@ -75,7 +77,7 @@ python -B tools/instance.py stop runtime/gt01
 
 对接 [BioTech 的 B3 角色表](BioTech联调.md) 时逐个使用变换后的 I、L、O、E 坐标。先以外部安装要求给出世界朝向，再取 `sides.<该方向>` 比较。示例的 LV 输入总线有 4 个常规槽，配置槽不参与物料总数。输入总线六面都可列出常规槽，但插入、取出还受正面和过滤条件约束。[标准输出总线](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/metatileentity/implementations/MTEHatchOutputBus.java) 的外部插入候选为空，取出候选是正面。读取 E 仓时应核对等级、包电压和目标面的输入判定。需要检查相邻电缆或通道时，另按 `offset` 算出目标位置并显式查询，端口读数没有检查邻居。
 
-具体栈、配方、液体种类、覆盖板、私有禁入开关和网络连接都可能进一步限制传输。适配器不试投物品，不调用 `allowPutStack`、`canInsertItem` 或提取探针。[GT5U 的 canFill 和 canDrain](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/metatileentity/CommonMetaTileEntity.java) 会进入模拟注排路径，故一并排除。此操作不能证明机器成型、供电、产出或订单交付。真实工况须另用获授权的正式设备、前后库存、逐刻能量和订单记录验证。
+具体栈、配方、液体种类、覆盖板、私有禁入开关和网络连接都可能进一步限制传输。端口查询不试投物品，不调用 `allowPutStack`、`canInsertItem` 或提取探针。[GT5U 的 canFill 和 canDrain](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/metatileentity/CommonMetaTileEntity.java) 会进入模拟注排路径，故一并排除。此操作不能证明机器成型、供电、产出或订单交付。真实工况须另用获授权的正式设备、前后库存、逐刻能量和订单记录验证。
 
 ### 离线核对自定义角色
 
@@ -167,13 +169,13 @@ python -B tests/gt/expect_ports.py --root $env:MTB_ROOT --task assembly01.probes
 
 ## 编译与离线检查
 
-使用主构建准备的 Forge 1.7.10 开发依赖和 Java 8 目标字节码。执行以下命令，首行仅在缺少本地 GT 开发依赖时需要联网。构建先汇总协议表，再验证三份 GT 开发包 SHA-256 并编译正式 JAR。离线检查以真实 GT 与 Forge 接口、合成数据测试六面判定、异常、截断、槽号越界及实机核验脚本的拒绝路径，不启动游戏。
+使用主构建准备的 Forge 1.7.10 开发依赖和 Java 8 目标字节码。执行以下命令，首行仅在缺少本地 GT 开发依赖时需要联网。构建先汇总协议表，再验证三份 GT 开发包和一份 AE2 编译依赖的 SHA-256 并编译正式 JAR。离线检查以真实 GT 与 Forge 接口、合成数据测试六面判定、异常、截断、槽号越界及实机核验脚本的拒绝路径，不启动游戏。
 
 ```powershell
-python -B adapters/gt/deps.py --fetch
+python -B adapters/gt/deps.py --fetch --pack .local/gtnh.zip
 python -B tools/build.py --with gt
 python -B tools/contract.py --check
-python -B tests/gt/check.py --jar dist/mtb_gt-0.3.0.jar
+python -B tests/gt/check.py --jar dist/mtb_gt-0.4.0.jar
 ```
 
 检查同时核对来源摘要、Java 8 字节码、SRG 关键成员、专服类边界、`mcmod.info` 和端口观察路径中禁止使用的传输与写入方法。

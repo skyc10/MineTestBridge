@@ -1,6 +1,6 @@
 # 给 Gemini 的 MineTestBridge 全量复测单
 
-请按这份任务单独立复测 **codex/mtb-030 预览包**，交回一份中文 Markdown 总结和机器可读结果。仅在用户指定这份 0.3.0 ZIP 后开始。0.1.0 已暂停，0.2.0 未启动。每个版本独立存档。先读 [修订短测](0.3.0-修订复测.md) 和 [增量核查与结果模板](下一版-增量复测.md)。本版 `0.3.0`，协议 `1.0`。候选 ZIP 的 `RELEASE.json` 锁定源码提交，`SHA256SUMS` 锁定文件。不要拿旧 `gemini` 分支、旧 `smoke11` 或目录里同名的开发版 JAR 代替。每轮保留失败记录。遇到阻塞先归档，继续不依赖该项的组。
+请按这份任务单独立复测 **codex/mtb-040 预览包**，交回一份中文 Markdown 总结和机器可读结果。仅在用户指定这份 0.4.0 ZIP 后开始。0.1.0 已暂停，0.2.0 未启动。每个版本独立存档。先读 [修订短测](0.4.0-修订复测.md) 和 [增量核查与结果模板](下一版-增量复测.md)。本版 `0.4.0`，协议 `1.0`。候选 ZIP 的 `RELEASE.json` 锁定源码提交，`SHA256SUMS` 锁定文件。不要拿旧 `gemini` 分支、旧 `smoke11` 或目录里同名的开发版 JAR 代替。每轮保留失败记录。遇到阻塞先归档，继续不依赖该项的组。
 
 ## 验收顺序
 
@@ -35,7 +35,7 @@ $env:PYTHONPATH = 'sdk-python;mcp-server'
 git status --short --branch
 git rev-parse HEAD
 $REV = (git rev-parse HEAD).Substring(0,12)
-$Archive = "dist/MineTestBridge-0.3.0-next-$REV.zip"
+$Archive = "dist/MineTestBridge-0.4.0-next-$REV.zip"
 Get-FileHash -Algorithm SHA256 -LiteralPath $Archive
 python -B tools/release.py --verify $Archive
 if ($LASTEXITCODE) { throw 'Unexpected release' }
@@ -51,13 +51,13 @@ python -B scenarios/qz/suite.py --export "$Audit/qz-plan" --mode build --samples
 git diff --check
 ```
 
-核对 `offline.json` 各阶段退出码、`skips`、测试版本和全部 6 个 JAR。协议现有 77 动作、68 份静态场景、104 个跨语言向量。覆盖重复键、非法参数、动作白名单、越界、预算、幂等、取消、停刻、崩溃、落盘失败、事件顺序和重放。检查三项新点击字段、缺失字段拒绝、旧证据兼容、单端及双端审计、Java 8 字节码和 SRG 映射。Windows 符号链接用例可能跳过，Linux 需补跑。私有样本应有 19 张、370,102 个实体、T02 四向 500 个位置、beta2 和 beta3 各 5,899,164 格、141,579,936 次位置变换。原生计划仅 `NOT_RUN`。Qz 离线导出预期 19 卡 23 任务。若本机缺少指定 MCP 测试环境，单列缺项，用下方 CT 的独立官方 SDK 补验。
+核对 `offline.json` 各阶段退出码、`skips`、测试版本和全部 7 个 JAR。协议现有 83 动作、75 份静态场景、122 个跨语言向量。覆盖重复键、非法参数、动作白名单、越界、预算、幂等、取消、停刻、崩溃、落盘失败、事件顺序和重放。检查三项新点击字段、缺失字段拒绝、旧证据兼容、单端及双端审计、Java 8 字节码和 SRG 映射。Windows 符号链接用例可能跳过，Linux 需补跑。私有样本应有 19 张、370,102 个实体、T02 四向 500 个位置、beta2 和 beta3 各 5,899,164 格、141,579,936 次位置变换。原生计划仅 `NOT_RUN`。Qz 离线导出预期 19 卡 23 任务。若本机缺少指定 MCP 测试环境，单列缺项，用下方 CT 的独立官方 SDK 补验。
 
 ## P0-2 · CT 安装和专服
 
 ### 1. 私有目录和 wheel
 
-把已核验的 `MineTestBridge-0.3.0-next-<提交前12位>.zip` 及同名 `.zip.sha256` 放在 `~/mtb/stage/next-<提交前12位>/`。若已暂存只需核验。请将 `REV` 设为本轮确切的 12 位提交号，禁止按“最新目录”猜测。复制以下命令到 CT 112 的授权 Bash 会话。包内为平铺目录。若本机没有 `unzip`，下文直接使用标准库。
+把已核验的 `MineTestBridge-0.4.0-next-<提交前12位>.zip` 及同名 `.zip.sha256` 放在 `~/mtb/stage/next-<提交前12位>/`。若已暂存只需核验。请将 `REV` 设为本轮确切的 12 位提交号，禁止按“最新目录”猜测。复制以下命令到 CT 112 的授权 Bash 会话。包内为平铺目录。若本机没有 `unzip`，下文直接使用标准库。
 
 ```bash
 set -euo pipefail
@@ -68,7 +68,7 @@ M="$PWD"
 : "${REV:?先 export REV=预览提交前12位}"
 [[ "$REV" =~ ^[0-9a-f]{12}$ ]]
 STAGE="$M/stage/next-$REV"
-ARCHIVE="MineTestBridge-0.3.0-next-$REV.zip"
+ARCHIVE="MineTestBridge-0.4.0-next-$REV.zip"
 (cd "$STAGE" && sha256sum -c "$ARCHIVE.sha256")
 W="$(mktemp -d "$M/verify-$REV-XXXXXXXX")"
 printf '本次证据根 %s\n' "$W"
@@ -79,7 +79,7 @@ sha256sum --quiet -c SHA256SUMS
 python3 -B tools/release.py --verify "$STAGE/$ARCHIVE"
 COMMIT="$(python3 -c 'import json; print(json.load(open("RELEASE.json"))["sourceCommit"])')"
 [[ "$COMMIT" == "$REV"* ]]
-python3 -c 'import json; x=json.load(open("RELEASE.json")); assert (x["version"],x["stage"])==("0.3.0","next-preview")'
+python3 -c 'import json; x=json.load(open("RELEASE.json")); assert (x["version"],x["stage"])==("0.4.0","next-preview")'
 export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
 export XDG_RUNTIME_DIR="$M/run" XDG_CACHE_HOME="$M/cache"
 export PATH="$M/deps/x11/usr/bin:$PATH"
@@ -93,12 +93,12 @@ J8="$M/deps/jre8/bin/java"
 J21=/usr/lib/jvm/java-21-openjdk-amd64/bin/java
 VGL="$M/deps/vgl/opt/VirtualGL/bin/vglrun"
 R="$W/results"
-MAIN=dist/MineTestBridge-0.3.0.jar
-SAMPLE=dist/mtb_sample-0.3.0.jar
-CLIENT=dist/mtb_client-0.3.0.jar
-GT=dist/mtb_gt-0.3.0.jar
-GTUI=dist/mtb_gtclient-0.3.0.jar
-QA=dist/mtb_qz-0.3.0.jar
+MAIN=dist/MineTestBridge-0.4.0.jar
+SAMPLE=dist/mtb_sample-0.4.0.jar
+CLIENT=dist/mtb_client-0.4.0.jar
+GT=dist/mtb_gt-0.4.0.jar
+GTUI=dist/mtb_gtclient-0.4.0.jar
+QA=dist/mtb_qz-0.4.0.jar
 test -r "$LOCK"
 test -r "$FIX/index.json"
 free -m
@@ -112,7 +112,7 @@ done
 df -h "$W"
 python3 -m venv --without-pip "$W/venv"
 VP="$W/venv/bin/python"
-PYTHONPATH="$M/deps/pip-25.3-py3-none-any.whl" "$VP" -m pip --disable-pip-version-check install --no-cache-dir --no-index --no-user --find-links wheels minetestbridge-mcp==0.3.0
+PYTHONPATH="$M/deps/pip-25.3-py3-none-any.whl" "$VP" -m pip --disable-pip-version-check install --no-cache-dir --no-index --no-user --find-links wheels minetestbridge-mcp==0.4.0
 "$VP" -IB -m mtb validate scenarios/acceptance.json
 export PYTHONPATH="$M/deps/mcp-validation"
 python3 -B tests/python/check_mcp_sdk.py --installed-python "$VP"
@@ -458,7 +458,7 @@ run_duo() {
 
 1. `renderer` 为观察。`parallel` 双方各 120 帧，采样窗口重叠大于 0，核显与内存余量分别记录。`reject-multiview` 要求 CAPTURE_PRIVATE 且不保存 PNG。先在空箱得到 STACK_MISMATCH，再用同一会话和 runId 的 parallel-cleanup 做 10 条断言。`parallel-chest` 8 断言，两端对应同一个实际箱子。`parallel-race` 12 断言，服端 [主,次,箱] 变化只能为 [+1,0,−1] 或 [0,+1,−1]。
 2. 审核 `results.dual.stages.click` 的两个 `before / slotCanTake / clickReturnedStack / immediateCounts / predictedCounts / sourceAlreadyEmpty`，再比较 `stages.sync` 与 `server.after`。两端都在点击时看到物品才可记作争抢样本。若 `bothSawStackAtClick=false`，单列先后同步。点击返回空栈和本地预测未移动都不能决定交易结果。
-3. `CLIENT_DESYNC` 或 `CLIENT_TIMEOUT` 属于本组实际异常，`lab.py` 非零退出是正确的报警。保留 `firstDifference.phase / participant / xyz / expected / actual / serverCounts / click / sync`、`elapsedClientTicks`、整个 `events.jsonl` 与 `repro.json`。保留原始非零退出码及 `.err`。单独复核时按[修订短测](0.3.0-修订复测.md)选择失败对应的专项参数，另存文件，仍是 BLOCKED。旧记录 `duogt03` 在第 200 tick 的 viewer2 仍为 [0,1]，服务端计数 [1,0,0]，另一轮 `duogt04` 两端同步成功。
+3. `CLIENT_DESYNC` 或 `CLIENT_TIMEOUT` 属于本组实际异常，`lab.py` 非零退出是正确的报警。保留 `firstDifference.phase / participant / xyz / expected / actual / serverCounts / click / sync`、`elapsedClientTicks`、整个 `events.jsonl` 与 `repro.json`。保留原始非零退出码及 `.err`。单独复核时按[历史客户端差异诊断](0.3.0-修订复测.md)选择失败对应的专项参数，另存文件，仍是 BLOCKED。旧记录 `duogt03` 在第 200 tick 的 viewer2 仍为 [0,1]，服务端计数 [1,0,0]，另一轮 `duogt04` 两端同步成功。
 4. 核对双方预热与统一开窗的 `frameSync`，对照槽 0 的 `slotTrace` 及 `worldEnd / server` 两个刻末采样。观察不到的区间保留缺口。原版交易处理刻仍未知。不得凭这组数据声称同刻到达或坐实具体模组。若需定位，再交回独立的只读观测需求，包含两次原版交易、槽位变更和确认的实际刻。不要通过反射、模拟鼠标或任意改写第三方状态消除异常。
 
 ## P2 · 完整建筑与性能矩阵

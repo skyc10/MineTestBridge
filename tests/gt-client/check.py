@@ -37,7 +37,7 @@ def check_jar(jar):
         require(archive.testzip() is None and len(set(archive.namelist())) == len(archive.namelist()),
                 "Corrupt or ambiguous archive")
         metadata = loads(archive.read("mcmod.info"))[0]
-        require((metadata["modid"], metadata["version"], metadata["mcversion"]) == ("mtb_gtclient", "0.3.0", "1.7.10"),
+        require((metadata["modid"], metadata["version"], metadata["mcversion"]) == ("mtb_gtclient", "0.4.0", "1.7.10"),
                 "Unexpected mod identity")
         digest = sha256()
         for src in sorted(SOURCES.rglob("*.java")):

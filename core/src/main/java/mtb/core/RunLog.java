@@ -121,14 +121,22 @@ final class RunLog {
             event(tick, state, null, obj("verdict",verdict,"firstDifference",error));
             progress(tick,state,null,null);
         }
+        String mode = "real_ticks";
+        if (scenario.has("steps") && scenario.get("steps").isJsonArray()) {
+            for (JsonElement step : scenario.getAsJsonArray("steps"))
+                if (step.isJsonObject() && step.getAsJsonObject().has("op")
+                        && step.getAsJsonObject().get("op").isJsonPrimitive()
+                        && "time.window".equals(str(step.getAsJsonObject(),"op","")))
+                    mode = "controlled_ticks";
+        }
         JsonObject summary = obj("protocol",Contract.VERSION,"runId",runId,"requestId",requestId,
                 "taskId",task,"sha256",sha,"worldSession",session,"actorKind",kind,"actor",actor,
-                "state",state,"verdict",verdict,"mode","real_ticks","results",results,
+                "state",state,"verdict",verdict,"mode",mode,"results",results,
                 "assertions",assertions,"firstDifference",error,"startedTick",startTick,
                 "endedTick",tick,"elapsedMs",System.currentTimeMillis()-receivedMs,
                 "usage",usage,"completed",results.size(),"startedMs",receivedMs);
         StringBuilder report = new StringBuilder("# MineTestBridge · ").append(task).append("\n\n**")
-                .append(verdict).append("** · ").append(state).append(" · ").append(kind)
+                .append(verdict).append("** · ").append(state).append(" · ").append(kind).append(" · ").append(mode)
                 .append("\n\n").append("World session \u0060").append(session).append("\u0060  \n")
                 .append("Request SHA-256 \u0060").append(sha).append("\u0060  \n")
                 .append(assertions).append(" assertions · ticks ").append(startTick).append("–")

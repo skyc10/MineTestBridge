@@ -472,13 +472,45 @@ class LabAuditTest(unittest.TestCase):
         self.assertEqual(2,len(labs))
         self.assertTrue(all("DUPLICATE_BATCH_OR_SESSION" in row["issues"] for row in labs))
 
-    def test_release_input_requires_all_six_module_hashes(self):
+    def test_window_summary_must_prove_resume(self):
+        self.target["jars"]["mtb_time-"+audit.VERSION+".jar"]="e"*64
+        self.lab["artifacts"]["mtb_time-"+audit.VERSION+".jar"]="e"*64
+        self.lab["timeControl"]=True
+        self.lab["adapters"]["time"]=audit.VERSION
+        self.case["requires"]=["time.window"]
+        self.case["steps"]=[dict(op="time.window",id="pause",ticks=1,rate=1,holdMs=80)]
+        self.summary.update(sha256=digest(canonical(self.case)),mode="controlled_ticks",assertions=0,
+                            verdict="OBSERVED",completed=1,results={"pause":dict(mode="controlled_ticks",
+                            resumed=True,requestedRate=1,holdMs=80,ticks=1,grants=1,worldDelta=1,
+                            stopReason="LIMIT",startTick=5,endTick=6,resumeTick=7,elapsedNs=120000000,
+                            firstIntervalNs=120000000)})
+        self.lab["tasks"][0].update(verdict="OBSERVED",sha256=self.summary["sha256"],assertions=0)
+        self.lab["planned"][0]["expected"]="OBSERVED"
+        self.save()
+        self.assertEqual("CONSISTENT",self.collect()["status"])
+        for field, altered in (("resumed",False),("grants",2),("resumeTick",6),("firstIntervalNs",1)):
+            original=self.summary["results"]["pause"][field]
+            self.summary["results"]["pause"][field]=altered
+            self.save()
+            self.assertNotEqual("CONSISTENT",self.collect()["status"])
+            self.summary["results"]["pause"][field]=original
+        self.summary["mode"]="real_ticks"
+        self.save()
+        self.assertNotEqual("CONSISTENT",self.collect()["status"])
+
+    def test_release_input_requires_all_module_hashes(self):
         proof = self.root / "RELEASE.json"
         packages = {f"dist/{name}-{audit.VERSION}.jar":"a"*64 for name,_ in audit.MODS.values()}
         data = {"project":"MineTestBridge","version":audit.VERSION,"protocol":"1.0",
                 "sourceCommit":self.target["commit"],"artifacts":packages}
         put(proof,data)
-        self.assertEqual(6,len(audit.release_info(proof)["jars"]))
+        self.assertEqual(len(audit.MODS),len(audit.release_info(proof)["jars"]))
+        time_jar = "dist/mtb_time-" + audit.VERSION + ".jar"
+        saved = packages.pop(time_jar)
+        put(proof,data)
+        with self.assertRaises(ValueError):
+            audit.release_info(proof)
+        packages[time_jar] = saved
         packages["dist/"+self.jar] = "not-a-digest"
         put(proof,data)
         with self.assertRaises(ValueError):

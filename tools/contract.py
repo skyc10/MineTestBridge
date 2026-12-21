@@ -44,7 +44,7 @@ def generate(check=False):
         "limits": shape({k: {"type": "integer", "minimum": 1, "maximum": v} for k, v in limits.items()}),
     }
     actions, steps = {}, []
-    for module in ["base", "actors", "blueprint", "gt", "client", "qz", "gtclient", "sample"]:
+    for module in ["base", "time", "actors", "blueprint", "gt", "client", "qz", "gtclient", "sample"]:
         fragment = P / f"{module}.json"
         if not fragment.is_file():
             continue
@@ -69,6 +69,13 @@ def generate(check=False):
                 props.update(slot={"type":"integer","minimum":0,"maximum":26},
                              hotbar={"type":"integer","minimum":0,"maximum":8},
                              box={"type":"string","pattern":r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.box$"})
+            if "sampling" in spec:
+                props["ticks"] = {"type":"integer","minimum":1,"maximum":spec["sampling"]["maxTicks"]}
+            if op == "time.window":
+                steps[-1]["dependentRequired"] = {"at":["untilBlock"], "untilBlock":["at"]}
+                props.update(ticks={"type":"integer","minimum":1,"maximum":1200},
+                             rate={"type":"integer","minimum":1,"maximum":10},
+                             holdMs={"type":"integer","minimum":0,"maximum":1000})
             if op == "observe.clock":
                 props.update(ticks={"type":"integer","minimum":2,"maximum":1201},
                              stopAtGapMs={"type":"integer","minimum":1,"maximum":60000})
