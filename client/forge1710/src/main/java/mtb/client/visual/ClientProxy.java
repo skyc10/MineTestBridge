@@ -137,7 +137,7 @@ public final class ClientProxy implements ClientMod.Endpoint {
         }
         if (!live(mc)) {
             inbox.clear();
-            timeline = null;
+            clearTimeline();
             reset();
             if (paired && Boolean.getBoolean("mtb.client.exitOnDisconnect") && mc.getNetHandler() == null) {
                 paired = false;
@@ -145,8 +145,11 @@ public final class ClientProxy implements ClientMod.Endpoint {
             }
             return;
         }
-        if (connection != null && connection != mc.getNetHandler()) reset();
-        if (timeline != null && !timeline.active(mc)) timeline = null;
+        if (connection != null && connection != mc.getNetHandler()) {
+            clearTimeline();
+            reset();
+        }
+        if (timeline != null && !timeline.active(mc)) clearTimeline();
         Incoming incoming;
         while ((incoming = inbox.poll()) != null) {
             if (incoming.connection != mc.getNetHandler()) continue;
@@ -189,9 +192,13 @@ public final class ClientProxy implements ClientMod.Endpoint {
     private void accept(Minecraft mc, JsonObject request) {
         if (!session.equals(Wire.string(request, "worldSession"))) return;
         if (request.has("cancel")) {
-            if (command != null && Wire.string(command, "nonce").equals(Wire.string(request, "cancel"))) {
-                timeline = null;
+            String nonce = Wire.string(request, "cancel");
+            if (command != null && Wire.string(command, "nonce").equals(nonce)) {
+                clearTimeline();
                 reset();
+            } else if (command == null && timeline != null && timeline.matchesCancel(nonce)) {
+                // Cancellation can cross an already sent reply while waiting for the next paired stage.
+                clearTimeline();
             }
             return;
         }
@@ -211,7 +218,7 @@ public final class ClientProxy implements ClientMod.Endpoint {
         command = request;
         connection = mc.getNetHandler();
         String key = task + "." + stepId;
-        if (timeline != null && (!step.has("tracePhase") || !timeline.matches(key))) timeline = null;
+        if (timeline != null && (!step.has("tracePhase") || !timeline.matches(key))) clearTimeline();
         if (!actions && !("client.gui".equals(op) || "client.pose".equals(op)
                 || "client.frames".equals(op) || "client.capture".equals(op))) {
             throw new ClientFailure("PERMISSION_DENIED", "Actions are disabled on this client");
@@ -219,10 +226,12 @@ public final class ClientProxy implements ClientMod.Endpoint {
         if (op.equals("client.capture") || op.equals("client.frames")) {
             action = new RenderAction(step, bridge, task, stepId, capture, screens);
         } else if (op.startsWith("client.")) {
-            if (op.equals("client.open") && step.has("tracePhase") && "open".equals(Wire.string(step, "tracePhase"))) {
+            if (op.equals("client.open") && step.has("tracePhase") && "open".equals(Wire.string(step, "tracePhase"))
+                    && ("viewer".equals(actor) || "viewer2".equals(actor))) {
+                clearTimeline();
                 timeline = new ClientChestTimeline(key, connection, request.get("expires").getAsLong(), screens);
             }
-            if (timeline != null) timeline.begin(tick);
+            if (timeline != null) timeline.begin(tick, Wire.string(request, "nonce"));
             action = new GameAction(screens, timeline);
         } else {
             action = ClientExtensions.create(op);
@@ -256,7 +265,10 @@ public final class ClientProxy implements ClientMod.Endpoint {
     }
 
     private void fail(ClientFailure error) {
-        if (command == null) return;
+        if (command == null) {
+            clearTimeline();
+            return;
+        }
         JsonObject reply = envelope();
         reply.addProperty("error", error.code);
         String msg = error.getMessage() == null ? "Client error" : error.getMessage();
@@ -265,20 +277,36 @@ public final class ClientProxy implements ClientMod.Endpoint {
     }
 
     private void send(JsonObject reply) {
-        if (timeline != null) {
-            timeline.sample(Minecraft.getMinecraft(), screens, tick);
-            timeline.finish(reply, tick);
-            if (reply.has("error") || "client.close".equals(Wire.string(command.getAsJsonObject("step"), "op"))) {
-                timeline = null;
+        ClientMod.Reply packet;
+        try {
+            if (timeline != null) {
+                timeline.sample(Minecraft.getMinecraft(), screens, tick);
+                timeline.finish(reply, tick);
+                if (reply.has("error") || "client.close".equals(Wire.string(command.getAsJsonObject("step"), "op"))) {
+                    clearTimeline();
+                }
             }
+            packet = new ClientMod.Reply(reply);
+        } catch (RuntimeException | LinkageError error) {
+            clearTimeline();
+            throw error;
         }
-        ClientMod.Reply packet = new ClientMod.Reply(reply);
+        boolean sent = false;
         try {
             Minecraft mc = Minecraft.getMinecraft();
-            if (live(mc) && mc.getNetHandler() == connection) ClientMod.channel.sendToServer(packet);
+            if (live(mc) && mc.getNetHandler() == connection) {
+                ClientMod.channel.sendToServer(packet);
+                sent = true;
+            }
         } finally {
+            if (!sent) clearTimeline();
             reset();
         }
+    }
+
+    private void clearTimeline() {
+        if (timeline != null) timeline.stopSlots();
+        timeline = null;
     }
 
     private void reset() {

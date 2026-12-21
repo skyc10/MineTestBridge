@@ -11,7 +11,7 @@ import net.minecraft.item.ItemStack;
 public final class ChestSample {
     private ChestSample() {}
 
-    private static int stone(ItemStack stack) {
+    public static int stone(ItemStack stack) {
         if (stack == null) return 0;
         return "minecraft:stone".equals(Item.itemRegistry.getNameForObject(stack.getItem()))
                 && !stack.hasTagCompound() && stack.getItemDamage() == 0 ? stack.stackSize : -1;

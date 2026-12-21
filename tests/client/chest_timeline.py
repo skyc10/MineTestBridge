@@ -100,7 +100,34 @@ def check_window(sample, window, counts=None, *, client=False):
         require([sample["playerStone"], sample["slot0"]] == counts, "observed counts differ from stage")
 
 
-def client_phase(phase, exchange, stage, user, window, previous):
+def slot_trace(segment, window, first, last, click_tick, previous):
+    """Validate dirty callbacks in one local window. Never infer packets from these observations."""
+    if segment == {"unavailable": True} and segment["unavailable"] is True:
+        return
+    require(isinstance(segment, dict) and set(segment) ==
+            {"windowId", "initial", "callbacks", "omittedChanges", "changes"}, "bad slot trace fields")
+    require(integer(segment["windowId"], 1, 255) == window, "different slot trace window")
+    value = integer(segment["initial"], -1, 2**31 - 1)
+    if previous is not None:
+        require("unavailable" not in previous, "slot listener reattached")
+        prior = previous["changes"][-1]["slot0"] if previous["changes"] else previous["initial"]
+        require(value == prior, "interrupted slot trace")
+    rows = segment["changes"]
+    missing = integer(segment["omittedChanges"])
+    require(isinstance(rows, list) and len(rows) <= 16 and (not missing or len(rows) == 16)
+            and len(rows) + missing <= integer(segment["callbacks"]), "invalid slot change counts")
+    tick = first
+    for i, row in enumerate(rows):
+        require(isinstance(row, dict) and set(row) == {"tick", "slot0", "localClick"}, "bad slot change fields")
+        tick = integer(row["tick"], tick, last)
+        current = integer(row["slot0"], -1, 2**31 - 1)
+        require(current != value or i == 8 and missing, "redundant slot change")
+        require(type(row["localClick"]) is bool and (not row["localClick"] or tick == click_tick),
+                "slot change outside local click")
+        value = current
+
+
+def client_phase(phase, exchange, stage, user, window, previous, target_window, previous_slot):
     client = exchange["client"]
     row = stage[user]
     start, reply = integer(client["acceptedTick"], 1), integer(client["replyTick"], 1)
@@ -116,6 +143,12 @@ def client_phase(phase, exchange, stage, user, window, previous):
                 "client stage duration or slot mismatch")
     allowed = {"open": {"openCallTick"}, "click": {"clickTick", "beforeClick", "afterClick"},
                "close": {"closeCallTick"}}.get(phase, set())
+    if phase != "open":
+        require(("slotTrace" in client) == (previous_slot is not None), "partial slot trace")
+    if "slotTrace" in client:
+        allowed.add("slotTrace")
+        slot_trace(client["slotTrace"], target_window, reply if phase == "open" else first,
+                   client.get("closeCallTick", reply), client.get("clickTick"), previous_slot)
     require(set(client) == allowed | {"acceptedTick", "replyTick", "observations"}, "missing or spurious call markers")
     counts = None
     if phase == "open":
@@ -169,7 +202,7 @@ def verify(step, record, *, required=False, failure=None):
         window = integer(stages["open"][user]["server"]["windowId"], 1, 255)
         summary = {"windowId": window, "server": history(server, first, last, server=True), "exchanges": {}}
         result["actors"][user] = summary
-        previous = sent_after = None
+        previous = sent_after = previous_slot = None
         check_window(at(server, first), 0)
         for phase in phases:
             exchange = exchanges[phase]
@@ -187,8 +220,9 @@ def verify(step, record, *, required=False, failure=None):
             if phase == "open":
                 require(row[user]["server"]["xyz"] == step["at"], "different server chest")
             check_window(at(server, received), expected_window)
-            client = client_phase(phase, exchange, row, user, expected_window, previous)
+            client = client_phase(phase, exchange, row, user, expected_window, previous, window, previous_slot)
             previous = client["replyTick"]
+            previous_slot = client.get("slotTrace")
             summary["exchanges"][phase] = {"sentTick": sent, "replyTick": received, "client": client}
             if phase in ("inspect", "sync"):
                 key = "before" if phase == "inspect" else ("serverCounts" if failure else "after")
