@@ -1,6 +1,6 @@
-# MineTestBridge 0.2.1 · M4 安装流程与预览版交付
+# MineTestBridge 0.3.0 · M4 安装流程与预览版交付
 
-**第二版可用于隔离联调，整包实机复验待执行。** main 的首包 `0.1.0 / e583e6e999ff` 已通过 P0。当前版本以 `MineTestBridge-0.2.1-next-<提交前12位>.zip` 单独分发。按 [修订短测](tests/0.2.1-修订复测.md) 或 [全量命令](tests/Gemini-复测任务.md) 执行。[BioTech 联调单](BioTech联调.md) 包含现有测试插件的接入差异。每一轮都要固定一份 ZIP，不能将多个开发期版本的结果相加当作该包通过。
+**0.3.0 可用于隔离联调，整包实机复验待执行。** main 的首包 `0.1.0 / e583e6e999ff` 已通过 P0。当前版本以 `MineTestBridge-0.3.0-next-<提交前12位>.zip` 单独分发。按 [修订短测](tests/0.3.0-修订复测.md) 或 [全量命令](tests/Gemini-复测任务.md) 执行。[BioTech 联调单](BioTech联调.md) 包含现有测试插件的接入差异。每一轮都要固定一份 ZIP，不能将多个开发期版本的结果相加当作该包通过。
 
 ## 成品与来源
 
@@ -8,12 +8,12 @@
 
 | 文件 | 专服 | 每个配套客户端 | 用途与前提 |
 | --- | --- | --- | --- |
-| `MineTestBridge-0.2.1.jar` | 必装 | 不装 | 通用测试、角色、原生蓝图。可单独使用 |
-| `mtb_sample-0.2.1.jar` | 可选 | 不装 | 独立熔炉观察字段示例 |
-| `mtb_client-0.2.1.jar` | 配对时 | 配对时 | 视角、容器、截图和独立双端 |
-| `mtb_gt-0.2.1.jar` | 可选 | 不装 | GT5U 5.09.54.279，只读查询。新建空载设备另需 `--gt-fixtures` |
-| `mtb_gtclient-0.2.1.jar` | 可选 | 同装 | 需双端 client、专服 gt、完整 GTNH 2.9.3，LV 电炉面板 |
-| `mtb_qz-0.2.1.jar` | 可选 | 同装 | 需双端 client、Qz 宿主 beta3 及 [上游依赖](Qz.md) |
+| `MineTestBridge-0.3.0.jar` | 必装 | 不装 | 通用测试、角色、原生蓝图。可单独使用 |
+| `mtb_sample-0.3.0.jar` | 可选 | 不装 | 独立熔炉观察字段示例 |
+| `mtb_client-0.3.0.jar` | 配对时 | 配对时 | 视角、容器、截图和独立双端 |
+| `mtb_gt-0.3.0.jar` | 可选 | 不装 | GT5U 5.09.54.279，只读查询。新建空载设备另需 `--gt-fixtures` |
+| `mtb_gtclient-0.3.0.jar` | 可选 | 同装 | 需双端 client、专服 gt、完整 GTNH 2.9.3，LV 电炉面板 |
+| `mtb_qz-0.3.0.jar` | 可选 | 同装 | 需双端 client、Qz 宿主 beta3 及 [上游依赖](Qz.md) |
 
 仅安装所需组合。操作者自行提供合法游戏资源和整合包，核对 [构建说明](Build.md) 中的版本及来源。发行包不附游戏、私有样本、账号、存档或传输配置。
 
@@ -24,7 +24,7 @@
 ```sh
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --find-links wheels minetestbridge-mcp==0.2.1
+.venv/bin/python -m pip install --no-index --find-links wheels minetestbridge-mcp==0.3.0
 .venv/bin/mtb validate scenarios/acceptance.json
 ```
 
@@ -33,10 +33,10 @@ python3 -m venv .venv
 ```sh
 umask 077
 S="$W/forge"
-python3 -B tools/instance.py init "$S" --pack "$PACK" --profile forge --port 25801 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.2.1.jar --jar dist/mtb_sample-0.2.1.jar
+python3 -B tools/instance.py init "$S" --pack "$PACK" --profile forge --port 25801 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.3.0.jar --jar dist/mtb_sample-0.3.0.jar
 python3 -B tools/cloud.py --lock "$LOCK" --server "$S" --java "$JAVA8" --writes --run-id first --case scenarios/actors/box-reload.json --case scenarios/sample/furnace.json
 python3 -B tools/instance.py snapshot "$S" "$W/cold"
-python3 -B tools/instance.py init "$W/restored" --pack "$PACK" --profile forge --port 25802 --eula-accepted --allow-writes --restore "$W/cold" --jar dist/MineTestBridge-0.2.1.jar
+python3 -B tools/instance.py init "$W/restored" --pack "$PACK" --profile forge --port 25802 --eula-accepted --allow-writes --restore "$W/cold" --jar dist/MineTestBridge-0.3.0.jar
 python3 -B tools/cloud.py --lock "$LOCK" --server "$W/restored" --java "$JAVA8" --writes --run-id second --case scenarios/actors/box-readback.json
 ```
 

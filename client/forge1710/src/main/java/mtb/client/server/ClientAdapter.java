@@ -39,7 +39,7 @@ public final class ClientAdapter implements ForgeAdapter {
     ClientAdapter(ClientRelay relay) { this.relay = relay; }
 
     static void register() {
-        String version = "0.2.1";
+        String version = "0.3.0";
         Adapters.register("client", version, ClientAdapter::new,
                 "client.pose", "client.gui", "client.frames", "client.view", "client.capture",
                 "client.open", "client.transfer", "client.close", "client.emptyHand",

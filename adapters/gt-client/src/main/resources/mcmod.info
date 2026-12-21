@@ -3,7 +3,7 @@
     "modid": "mtb_gtclient",
     "name": "MineTestBridge GT Client",
     "description": "Optional paired GTNH 2.9.3 electric furnace GUI observations.",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "mcversion": "1.7.10",
     "authorList": ["MineTestBridge"]
   }

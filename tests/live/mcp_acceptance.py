@@ -31,7 +31,7 @@ async def verify(args, audit):
     async with stdio_client(params) as (read, write):
         async with ClientSession(read,write) as session:
             init = await session.initialize()
-            check(init.serverInfo.name == "MineTestBridge" and init.serverInfo.version == "0.2.1","Unexpected server")
+            check(init.serverInfo.name == "MineTestBridge" and init.serverInfo.version == "0.3.0","Unexpected server")
             audit["bridgeVersion"] = init.serverInfo.version
             audit["mcpVersion"] = init.protocolVersion
             audit["catalog"] = sorted(t.name for t in (await session.list_tools()).tools)

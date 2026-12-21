@@ -22,7 +22,7 @@ def check_jar(jar, sources):
         if archive.testzip() is not None:
             raise ValueError(f"{jar.name}: corrupt archive")
         metadata = json.loads(archive.read("mcmod.info"))[0]
-        if (metadata["modid"], metadata["version"], metadata["mcversion"]) != ("mtb_gt", "0.2.1", "1.7.10"):
+        if (metadata["modid"], metadata["version"], metadata["mcversion"]) != ("mtb_gt", "0.3.0", "1.7.10"):
             raise ValueError(f"{jar.name}: unexpected mod id or version")
         digest = sha256()
         for src in sorted(sources):

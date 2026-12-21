@@ -1,19 +1,19 @@
-# MineTestBridge · MTB 0.2.1
+# MineTestBridge · MTB 0.3.0
 
-当前为 `mtb/parallel-dev` 开发分支。已交付的第二版固定于 `3e14f5a88a6b`。后续开发安排见[阶段目标](docs/ROADMAP.md)和[并行开发与分批验证](docs/Parallel.md)。此分支的开发构建不能替换已交付的同名成品。
+当前为 `codex/mtb-030` 独立联调预览。已交付的第二版固定于 `3e14f5a88a6b`。后续开发安排见[阶段目标](docs/ROADMAP.md)和[并行开发与分批验证](docs/Parallel.md)。此分支的开发构建不能替换已交付的同名成品。
 
 在隔离的 Minecraft 专服中提交一个完整 JSON 场景，自动执行原生交互、等待条件、检查世界与库存并保存报告。Python SDK、CLI 和 MCP 共享协议 1.0。首发支持 Minecraft 1.7.10、Forge 10.13.4.1614 和 GTNH 2.9.3。
 
-**第二版 0.2.1 可用于隔离开发联调，实机验收待执行。** 第一版 `0.1.0 / e583e6e999ff` 已通过 P0，P1 部分通过，P2 暂停。`0.2.0 / 49123e5d75aa` 已留档，未启动实测。三个包各用独立目录、实例和证据。
+**0.3.0 可供隔离联调。按同一提交和实际 JAR 查验收记录。** 第一版 `0.1.0 / e583e6e999ff` 已通过 P0，P1 部分通过，P2 暂停。`0.2.0 / 49123e5d75aa` 已留档，未启动实测。各个包使用独立目录、实例和证据。
 
 | 要做的事 | 从这里开始 |
 | --- | --- |
-| 测第二版 | [修订短测](docs/tests/0.2.1-修订复测.md) · [增量核查与四项增补](docs/tests/下一版-增量复测.md) · [本版全量复测单](docs/tests/Gemini-复测任务.md) |
+| 测 0.3.0 | [修订短测](docs/tests/0.3.0-修订复测.md) · [增量核查与四项增补](docs/tests/下一版-增量复测.md) · [本版全量复测单](docs/tests/Gemini-复测任务.md) |
 | 给 BioTech 会话接入 | [BioTech 联调单](docs/BioTech联调.md) · [交付和已知限制](docs/DELIVERY-M4.md) |
 | 启动隔离实例 | [云端配置](docs/Cloud.md) · [安装与卸载](docs/DELIVERY-M4.md) |
 | 调用 SDK、CLI 或 Codex MCP | [接入方法](docs/SDK.md) · [API](docs/API.md) · [协议](protocol/README.md) · [一份完整场景](scenarios/acceptance.json) |
 | 构建与核对 | [构建、工具链与第三方许可](docs/Build.md) · [协作规范](AGENTS.md) |
-| 了解已测范围 | [第二版验证边界](docs/tests/0.2.1-修订复测.md) · [0.2.0 离线检查](docs/tests/next-2026-12-21.md) · [历史实测](docs/tests/ct112-2026-12-21.md) · [开发记录](DEVLOG.md) · [路线](docs/ROADMAP.md) |
+| 了解已测范围 | [本版验证边界](docs/tests/0.3.0-修订复测.md) · [0.2.0 离线检查](docs/tests/next-2026-12-21.md) · [历史实测](docs/tests/ct112-2026-12-21.md) · [开发记录](DEVLOG.md) · [路线](docs/ROADMAP.md) |
 
 ## 此次新增
 
@@ -33,7 +33,7 @@
 普通逻辑回归不需要客户端。先按交付单在授权机器创建可写的全新平坦测试副本。下面在与专服同机的终端执行，`MTB_ROOT` 指向该副本的 `mtb/` 交换目录。若用发布包，可将两个 wheel 安装到独立 Python 3.11+ 环境。
 
 ```sh
-python3 -m pip install --no-index --find-links wheels minetestbridge-mcp==0.2.1
+python3 -m pip install --no-index --find-links wheels minetestbridge-mcp==0.3.0
 python3 -m mtb status
 python3 -m mtb run scenarios/actors/box-reload.json --fresh --wait 90
 ```

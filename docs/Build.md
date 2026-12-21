@@ -20,13 +20,13 @@ python -B tools/check.py --reuse --out build/check-01.json
 
 ## 候选交付
 
-0.2.1 为 `next-preview`。每次单独提交后在干净工作树中生成，保留 main 的 0.1.0 原包。修改契约片段后先运行 `tools/contract.py` 和 `tools/api_catalog.py` 刷新静态表。Java、SDK、Schema、MCP 和本版的完整场景由同一次检查覆盖。专服、客户端、wheel 和解压源代码不得混用不同构建。
+0.3.0 为 `next-preview`。每次单独提交后在干净工作树中生成，保留 main 的 0.1.0 原包。修改契约片段后先运行 `tools/contract.py` 和 `tools/api_catalog.py` 刷新静态表。Java、SDK、Schema、MCP 和本版的完整场景由同一次检查覆盖。专服、客户端、wheel 和解压源代码不得混用不同构建。
 
 ```powershell
 git status --short --branch
 python -B tools/release.py
 $rev = (git rev-parse HEAD).Substring(0,12)
-$zip = "dist/MineTestBridge-0.2.1-next-$rev.zip"
+$zip = "dist/MineTestBridge-0.3.0-next-$rev.zip"
 python -B tools/release.py --verify $zip
 Get-FileHash -Algorithm SHA256 $zip
 ```
