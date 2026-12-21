@@ -1,0 +1,11 @@
+{
+  "protocol":"1.0", "runId":"terrain", "requestId":"walk-limit", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":128,"maxChunks":1},
+  "requires":["blueprint.build","world.reachable"],
+  "steps":[
+    {"id":"floor","op":"blueprint.build","at":[933,79,936],"load":true,
+     "plan":{"size":[3,1,1],"palette":[{"block":"minecraft:stone","meta":0}],"runs":[[0,0,0,3,0]]}},
+    {"id":"limited","op":"world.reachable","at":[933,80,936],"end":[935,80,936],"maxNodes":1}
+  ]
+}

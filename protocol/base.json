@@ -8,7 +8,7 @@
   "world.break":{"mode":"fixture","required":{"at":"pos"},"optional":{"block":"key","meta":"meta"}},
   "world.scan":{"mode":"observe","required":{"at":"pos","size":"pos"},"optional":{"load":"bool"}},
   "world.clearance":{"mode":"observe","required":{"at":"pos","size":"pos"},"optional":{}},
-  "world.reachable":{"mode":"observe","required":{"at":"pos","end":"pos"},"optional":{"maxNodes":"positive"}},
+  "world.reachable":{"mode":"observe","required":{"at":"pos","end":"pos"},"optional":{"maxNodes":"positive","maxStep":"nat","maxDrop":"nat"}},
   "observe.tile":{"mode":"observe","required":{"at":"pos"},"optional":{"nbt":"bool"}},
   "observe.machine":{"mode":"observe","required":{"at":"pos","field":"key"},"optional":{}},
   "wait.machine":{"mode":"observe","required":{"at":"pos","field":"key","expected":"any","ticks":"positive"},"optional":{}},
