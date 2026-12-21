@@ -34,6 +34,11 @@
     "required": {"from":"str", "to":"str", "item":"key", "count":"positive"},
     "optional": {"meta":"nat", "fromSlot":"nat", "toSlot":"nat"}
   },
+  "player.swap": {
+    "mode": "interact",
+    "required": {"box":"str", "slot":"nat", "hotbar":"nat"},
+    "optional": {"actor":"id"}
+  },
   "player.race": {
     "mode": "interact",
     "required": {"from":"str", "contenders":"strings", "item":"key"},

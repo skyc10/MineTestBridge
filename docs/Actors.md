@@ -1,6 +1,6 @@
 # Forge 1.7.10 测试角色与库存
 
-这些场景在本机隔离专服运行。先按根目录说明安装，确认 `MTB_ROOT` 指向该实例的 `mtb/`，执行 `python -m mtb status`。确认返回的 `worldSession`、`actors`、`writable`、`bounds` 与 `writes`。样例使用可写的 `alice` 与 `bob`、只读的 `observer`，方块和物品至少允许 `minecraft:stone` 与 `minecraft:chest`，工具场景另需 `minecraft:iron_pickaxe`。
+这些场景在隔离专服运行。先按根目录说明安装，确认 `MTB_ROOT` 指向该实例的 `mtb/`，执行 `python -m mtb status`。确认返回的 `worldSession`、`actors`、`writable`、`bounds` 与 `writes`。样例使用可写的 `alice` 与 `bob`、只读的 `observer`，方块和物品至少允许 `minecraft:stone` 与 `minecraft:chest`。工具场景另需 `minecraft:iron_pickaxe`，交换场景另需 `minecraft:iron_ingot`。
 
 ## 一次提交
 
@@ -72,6 +72,7 @@ print(summary["results"]["contestA"]["attempts"])
 | `player.break` | 对 `at` 发起左键并按真实 tick 推进挖掘，服从工具、硬度和取消事件 | `blockBefore,blockAfter,ticks,events` |
 | `fault.denyInteraction` | 仅对紧接的同角色、同 `at` 的 `player.interact` 注入一次 Forge 事件取消 | `armed,targetStep`，下一动作检查 `injected,events.0.cancelled,handled` |
 | `player.transfer` | `from,to` 之一是角色，另一端是前置箱引用。指定 `item,count`，可选 `meta,fromSlot,toSlot` | `accepted,verifiedAfterClose,receipts,beforeCounts,afterCounts,before,after`，数量顺序为来源、目标 |
+| `player.swap` | 交换 `box` 引用的单箱 `slot` 0..26 和角色 `hotbar` 0..8 中的整栈。可指定 `actor` | `accepted,verifiedAfterClose,receipts,clicks,before,after`。物品与数量取自真实槽位 |
 | `player.race` | `from` 引用仅剩一个指定 `item` 的箱，`contenders` 指定两名不同角色。已授权者须预先在可达处 | `successes,counts,attempts,tick,preparedActors`。数量顺序为第一角色、第二角色、箱 |
 | `inventory.read`、`inventory.inspect` | 按 `targets,item,meta` 读取数量，或按 `target` 查看非空槽。读箱时重新查找当前方块实体 | `counts,total,inventories` 或 `size,slots` |
 | `player.disconnect`、`player.reconnect` | 任务内断开模拟角色，重新创建同身份实体，从内存 NBT 恢复背包及位置、朝向、潜行和选中槽，并核对背包 | `connected,slots,scoreboard` |
@@ -90,6 +91,8 @@ print(summary["results"]["contestA"]["attempts"])
 
 读取单箱直接查询已加载区块的方块和方块实体索引，不调用会补建丢失方块实体的 `World.getTileEntity`。每次读取都检查箱位、上盖和侧面邻格，跨区块时需预先加载涉及的区块。箱子卸载后返回 `CHUNK_UNLOADED`，原处没有有效原版单箱时返回 `MISSING_BOX` 或 `DOUBLE_CHEST`。
 
+`inventory.read` 按 `targets` 的顺序给出 `inventories`。涉及一个箱子时，顶层 `xyz` 指向该箱。涉及多个箱子时，顶层省略 `xyz`，请按下标查看各自的 `inventories[i].xyz`。仅有角色时沿用第一位角色的定位，未定位则省略。
+
 转移操作经空手打开真实单箱、检查 `ContainerChest.canInteractWith` 和槽位权限、在服务端调用 `NetHandlerPlayServer.processClickWindow`，记录每次原生 S32 交易确认。每个 `receipts` 元素包含窗口、事务编号、容器槽、鼠标键与确认值。关闭容器后再次核对箱子身份、来源减量、目标增量和空光标。两个库存的所有槽都与操作前的独立副本比较，包括栈数量、损伤值和 NBT。全部一致才会出现 `verifiedAfterClose=true`。审计只检查差异，不回写预期值。
 
 请求的数量须来自单个栈，也需单个目标槽容纳。部分转移通过右键逐个放下，再把剩余物交还原槽。背包可操作槽为 0..35，单箱槽为 0..26。计数按注册名与物品损伤值，默认 `meta=0`。不同 NBT 的栈不混合，报告以 `tagged` 标记 NBT 的存在，不把它当作完整业务身份。
@@ -100,9 +103,36 @@ print(summary["results"]["contestA"]["attempts"])
 
 `fixture.team` 只管理本任务创建的原版记分板队伍。它拒绝采用重名队伍或迁移已有外部成员。正常结束、取消、超时清理时只移出本次加入的角色，并移除仍是同一对象的空队伍。意外进程终止可能留下队伍，建议在新的隔离副本重试。原版记分板和 GTNHLib 团队各有独立身份，后者由 GT 适配器或业务会话验证。
 
+### 箱格与快捷栏交换
+
+先通过 `fixture.box` 或 `fixture.attachBox` 绑定单箱。以下步骤使用先前的 `setup.box`，要求 `alice` 已经定位在能看到和够到单箱的位置。
+
+```json
+{"id":"exchange","op":"player.swap","actor":"alice","box":"setup.box","slot":26,"hotbar":8}
+```
+
+服务器审核主角色和操作者的权限，核对箱子与两个非空栈的注册名白名单。操作前需要空光标、已关闭的窗口及至少一个空快捷栏槽。临时切换至空手，通过真实右键与 Forge 事件打开单箱，再恢复原选中槽。仅适用于实际映射为 27 个单箱槽和 36 个玩家槽的原版窗口。双箱、自定义布局、超出容量或不可取放的槽位均会阻塞交换。
+
+在 1.7.10 中，对已有物品的箱格直接按一个有物品的快捷键，原版会尝试把旧快捷栏栈并入背包。为了保留每个其他槽位的内容，MTB 只对一侧为空的槽位执行原版数字键点击。只有一个目标槽有物品时按一次。两个目标槽都有物品时执行以下三次点击。
+
+1. 在箱格按临时空快捷键，把箱中物品取至临时槽。
+2. 在已空的箱格按目标快捷键，把目标快捷栏整栈放入箱格。
+3. 在临时槽按目标快捷键，把临时槽整栈放入目标快捷栏。
+
+每次通过服务端 `NetHandlerPlayServer.processClickWindow` 提交 C0E，`mode=2`，`button` 为 0..8，`slot` 为窗口槽号。箱格 0..26 对应窗口 0..26，快捷栏 0..8 对应窗口 54..62。此模式的原版返回值为 null，单凭 S32 确认无法证明库存有变化。即使物品类型相同，仍可交换不同数量、损伤值或 NBT 的整栈。两侧均空或物品、数量、损伤值及 NBT 全部相同时返回 `NO_CHANGE`，不会打开容器。
+
+| 证据 | 含义 |
+| --- | --- |
+| `before`、`after` | 两个目标槽 `box`、`hotbar`，临时槽号 `spareHotbar` 及内容 `spare`，选中槽 `selected`、光标 `cursor`、两个库存的件数合计 `total`。两边都有物品时 `sameNbt` 记录标签是否相等 |
+| `receipts` | 每次服务端 S32 的窗口号、事务编号、确认值，以及对应的点击槽号、模式和键位 |
+| `clicks` | 每次尝试的窗口槽号和键位，实际结果在 `after`，通过逐槽审计后有 `verified=true` |
+| `accepted`、`verifiedAfterClose` | 全部点击确认且逐次审计完成后为 `accepted=true`。关闭窗口后复核原箱身份、空光标、原选中槽、总量及双方每个槽的物品、数量、损伤值和 NBT 后才有 `verifiedAfterClose=true` |
+
+三个点击发生在同一个服务端 tick，其他模组仍可能在中途改变状态。失败时停止后续点击，保留实际结果，不自动回滚或重试。查看 `firstDifference.xyz`、`firstDifference.evidence.transaction` 中的已确认步骤和 `evidence.before/after` 中的完整槽位摘要。需要重新实验时使用新的空白副本。
+
 ## 可执行场景
 
-以下为 [场景目录](../scenarios/actors/) 的预期，实际结论以各次报告为准。箱位除另注外统一 `y=80,z=520`，测试地应留空，世界预留 x=519..649、y=79..81、z=519..522。远离出生点，避免原版保留出生区块影响卸载。
+以下为 [场景目录](../scenarios/actors/) 的预期，实际结论以各次报告为准。箱位除另注外统一 `y=80,z=520`，测试地应留空，世界预留 x=519..649 和 759..777、y=79..81、z=519..522。远离出生点，避免原版保留出生区块影响卸载。
 
 | 文件 | 位置与前提 | 预期 |
 | --- | --- | --- |
@@ -116,9 +146,11 @@ print(summary["results"]["contestA"]["attempts"])
 | `obstructed.json` | x=616 | 注入遮挡，预期阻塞于 `NO_LINE_OF_SIGHT` |
 | `tool-use.json` | x=632 | 选择快捷栏、原生放石、逐刻用铁镐挖掘、世界与耐久复查。纯 Forge 下铁镐损伤值从 0 增至 1 |
 | `deny-interaction.json` | x=648 | 在 Forge 事件中取消一次放置，复查背包与世界不变，再次操作必须成功 |
+| [swap.json](../scenarios/actors/swap.json) | x=760 | 30 条断言。相同物品不同数量、不同物品、单边空槽取出与存入，四次交换应分别有 3、3、1、1 条 S32 |
+| [swap-no-change.json](../scenarios/actors/swap-no-change.json) | x=776 | 两侧各一块石头，预期阻塞于 `NO_CHANGE`，应无交换回执，前后库存不变 |
 | `teams.json`、`teams-after.json` | 顺序运行 | 两队、换队、模拟重连，下一任务验证成员已退出 |
 
-`insufficient` 和 `obstructed` 属于预期阻塞样例。除了核对错误码和坐标，还要比较 `firstDifference.evidence` 的前后库存。错误码符合预期不能改写该次场景自身的 `BLOCKED`。
+`insufficient`、`obstructed` 和 `swap-no-change` 属于预期阻塞样例。除了核对错误码和坐标，还要比较 `firstDifference.evidence` 的前后库存。错误码符合预期不能改写该次场景自身的 `BLOCKED`。
 
 ## 保护性测试
 
@@ -134,7 +166,10 @@ try { java -cp 'tests;../deps/*' mtb.forge.ActorChecks ../.. } finally { Pop-Loc
 if ($LASTEXITCODE -ne 0) { throw 'Actor checks failed' }
 $env:PYTHONPATH = 'sdk-python'
 python -B tests/actors/live_guards.py
+python -B tests/actors/check_swap.py
 ```
+
+[交换离线检查](../tests/actors/check_swap.py) 在临时 JVM 中使用锁定的原版 `ContainerChest.slotClick`、`InventoryPlayer` 和 C0E。为了构造玩家，测试环境使用无区块、无存档的内存世界及仅接受空合成格的配方夹具，夹具只存在于测试进程的类路径。此检查覆盖 27×9 个槽位组合、单边空槽、数量与 NBT 差异、第三方槽位保护和中断后的实际状态。它不产生服务端 S32，不能替代隔离专服上的两份交换场景。
 
 [实机负例脚本](../tests/actors/live_guards.py) 默认只验证场景。由集成者在全新隔离平坦世界、空白区域 `x=664..745,y=80..81,z=519..526` 执行以下命令。脚本会留下箱子和石头，需要新的空白副本才能重做实验。
 

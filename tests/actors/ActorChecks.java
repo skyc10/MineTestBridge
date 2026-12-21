@@ -53,7 +53,8 @@ public final class ActorChecks {
                         obj("id","bob","write",true,"kinds",arr("server_actor")),
                         obj("id","observer","write",false,"kinds",arr("server_actor")),
                         obj("id","viewer","write",true,"kinds",arr("real_client"))),
-                "writable",arr("minecraft:stone","minecraft:chest","minecraft:iron_pickaxe","minecraft:furnace")),
+                "writable",arr("minecraft:stone","minecraft:chest","minecraft:iron_pickaxe","minecraft:furnace",
+                        "minecraft:iron_ingot")),
                 SESSION,writes);
     }
 
@@ -81,7 +82,8 @@ public final class ActorChecks {
         expect("PERMISSION_DENIED", () -> denied.actors.player(denied,"alice"));
         expect("PERMISSION_DENIED", () -> locked.actors.player(locked,"alice"));
         expect("PERMISSION_DENIED", () -> ActorInventory.supply(ctx,obj("item","minecraft:tnt")));
-        for (String op : Arrays.asList("player.disconnect","player.reconnect","fixture.give","player.interact")) {
+        for (String op : Arrays.asList("player.disconnect","player.reconnect","fixture.give","player.interact",
+                "player.swap")) {
             expect("PERMISSION_DENIED", () -> ctx.actors.execute(ctx,obj("op",op,"actor","observer")));
             expect("PERMISSION_DENIED", () -> denied.actors.execute(denied,obj("op",op,"actor","alice")));
         }
@@ -91,11 +93,33 @@ public final class ActorChecks {
         expect("PERMISSION_DENIED", () -> denied.actors.execute(denied,obj("op","player.race")));
         ActorInventory inventories = new ActorInventory();
         inventories.bind(obj("id","source"),POINT);
+        inventories.bind(obj("id","other"),new int[]{525,80,520});
+        JsonObject first = obj("target","source.box","xyz",POINT);
+        JsonObject other = obj("target","other.box","xyz",arr(525,80,520));
+        JsonObject player = obj("target","alice","xyz",arr(520,80,522));
+        check(inventories.readLocation(arr(player)).equals(player.get("xyz")), "Missing player position");
+        check(inventories.readLocation(arr(player,first)).equals(first.get("xyz")), "Missing single box position");
+        check(inventories.readLocation(arr(first,player,other)) == null, "Ambiguous multi-box position");
+        check(inventories.readLocation(arr(other,first)) == null, "Multi-box position depends on target order");
+        check(inventories.readLocation(arr(obj("target","alice"))) == null, "Invented actor location");
         JsonObject transfer = obj("op","player.transfer","from","source.box","to","alice");
         expect("ACTOR_NOT_CREATED", () -> inventories.execute(ctx,transfer,obj()));
         expect("PERMISSION_DENIED", () -> inventories.execute(denied,transfer,obj()));
         transfer.addProperty("to","observer");
         expect("PERMISSION_DENIED", () -> inventories.execute(ctx,transfer,obj()));
+        JsonObject swap = obj("op","player.swap","box","source.box","slot",26,"hotbar",8);
+        expect("PERMISSION_DENIED", () -> inventories.execute(locked,swap,obj()));
+        expect("UNKNOWN_BOX", () -> ctx.actors.execute(ctx,swap));
+        expect("ACTOR_NOT_CREATED", () -> inventories.execute(ctx,swap,obj()));
+        swap.addProperty("actor","viewer");
+        expect("UNSUPPORTED", () -> inventories.execute(ctx,swap,obj()));
+        swap.addProperty("actor","alice");
+        for (int[] invalid : new int[][]{{27,0},{-1,8},{0,-1},{0,9}}) {
+            swap.addProperty("slot",invalid[0]);
+            swap.addProperty("hotbar",invalid[1]);
+            Problem refusal = expect("INVALID_SLOT", () -> inventories.execute(ctx,swap,obj()));
+            check(Arrays.equals(POINT,refusal.xyz),"Missing box position");
+        }
         check(alice.declared(), "Rejected operation initialized an entity");
         int[] bad = {520,128,520};
         Problem outside = expect("OUT_OF_BOUNDS", () -> ActorWorld.chest(ctx,bad));
@@ -150,6 +174,11 @@ public final class ActorChecks {
                     && request.func_149543_e() == button && request.func_149547_f() == sequence
                     && request.func_149542_h() == 0 && request.func_149546_g() == null, "C0E click mismatch");
         }
+        short seq = 19;
+        expect("INVALID_ARGUMENT", () -> ActorConnection.request(7,26,9,seq,2,null));
+        expect("INVALID_ARGUMENT", () -> ActorConnection.request(7,26,-1,seq,2,null));
+        expect("INVALID_ARGUMENT", () -> ActorConnection.request(7,26,1,seq,4,null));
+        expect("INVALID_ARGUMENT", () -> ActorConnection.request(7,26,8,seq,2,new ItemStack(new Item())));
     }
 
     private static int contracts(Path root) throws Exception {

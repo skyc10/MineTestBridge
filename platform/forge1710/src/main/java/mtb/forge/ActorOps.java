@@ -256,7 +256,7 @@ public final class ActorOps {
         if (!world.mining()) evidence = new JsonObject();
         if (step.has("at")) evidence.add("xyz", step.get("at"));
         if (op.equals("inventory.read") || op.equals("inventory.inspect") || op.equals("fixture.attachBox")
-                || op.equals("player.transfer") || op.equals("player.race")) {
+                || op.equals("player.transfer") || op.equals("player.swap") || op.equals("player.race")) {
             return inventory.execute(ctx, step, evidence);
         }
         String id = step.has("actor") ? step.get("actor").getAsString() : ctx.actorId;
