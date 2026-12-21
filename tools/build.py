@@ -17,7 +17,7 @@ from contract import generate
 ROOT = Path(__file__).resolve().parents[1]
 DEPS = ROOT / ".local/deps"
 DIST = ROOT / "dist"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 MODS = {
     "main": ("MineTestBridge", ("core", "platform/forge1710")),
     "sample": ("mtb_sample", ("adapters/sample",)),
@@ -120,7 +120,7 @@ def build(selected, work):
                  DEPS/"mcp-srg.srg", classes, output])
         jar = work / f"{filename}-{VERSION}.jar"
         with zipfile.ZipFile(jar,"w") as z:
-            add(z,"META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\r\nImplementation-Version: 0.1.0\r\n\r\n")
+            add(z,"META-INF/MANIFEST.MF", f"Manifest-Version: 1.0\r\nImplementation-Version: {VERSION}\r\n\r\n".encode("ascii"))
             for base in [output, *resources]:
                 for f in sorted(base.rglob("*")):
                     if f.is_file():

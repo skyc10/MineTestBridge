@@ -35,7 +35,7 @@ public final class AdapterGuards {
         Set<String> expected = new HashSet<>(declared);
         boolean write = Boolean.getBoolean("mtb.gt.fixture");
         if (!write) expected.remove("gt.fixture");
-        if (!expected.equals(Adapters.FACTORIES.keySet()) || !"0.1.0".equals(Adapters.VERSIONS.get("gt"))) {
+        if (!expected.equals(Adapters.FACTORIES.keySet()) || !"0.2.0".equals(Adapters.VERSIONS.get("gt"))) {
             throw new AssertionError("GT advertised unexpected capabilities: " + Adapters.FACTORIES.keySet());
         }
         ForgeAdapter adapter = Adapters.FACTORIES.get("gt.read").get();

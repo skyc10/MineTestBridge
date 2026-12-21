@@ -50,7 +50,7 @@ public final class QzAdapter implements ForgeAdapter {
     private long started;
 
     static void register() {
-        Adapters.register("qz", "0.1.0", QzAdapter::new, "qz.read", "qz.project", "qz.reopen",
+        Adapters.register("qz", "0.2.0", QzAdapter::new, "qz.read", "qz.project", "qz.reopen",
                 "qz.provision", "qz.prepare", "qz.construct", "qz.inspect", "qz.remove");
     }
 

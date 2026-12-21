@@ -36,7 +36,7 @@ public final class ClientAdapter implements ForgeAdapter {
     ClientAdapter(ClientRelay relay) { this.relay = relay; }
 
     static void register() {
-        Adapters.register("client", "0.1.0", ClientAdapter::new,
+        Adapters.register("client", "0.2.0", ClientAdapter::new,
                 "client.pose", "client.gui", "client.frames", "client.view", "client.capture",
                 "client.open", "client.transfer", "client.close", "client.emptyHand",
                 "client.parallel", "client.parallelChest");

@@ -16,7 +16,7 @@ import zipfile
 from build import DEPS, DIST, MODS, ROOT, VERSION, classpath, sha
 
 sys.path.insert(0,str(ROOT/"sdk-python"))
-from mtb import loads, validate
+from mtb import __version__, loads, validate
 
 
 def check(ok,why):
@@ -25,12 +25,19 @@ def check(ok,why):
 
 
 def artifacts():
+    check(__version__ == VERSION, "Bridge client and JAR versions differ")
     results={}
     for key,(filename,folders) in MODS.items():
         jar=DIST/f"{filename}-{VERSION}.jar"
         with zipfile.ZipFile(jar) as archive:
             check(not archive.testzip(), "Broken archive")
             meta=json.loads(archive.read("mtb/build.json" if key=="main" else f"mtb/{key}/build.json"))
+            check(meta.get("version") == VERSION and
+                  f"Implementation-Version: {VERSION}".encode() in archive.read("META-INF/MANIFEST.MF").splitlines(),
+                  "JAR version mismatch " + filename)
+            if "mcmod.info" in archive.namelist():
+                mods=json.loads(archive.read("mcmod.info"))
+                check(len(mods)==1 and mods[0].get("version")==VERSION, "Forge metadata mismatch "+filename)
             source=hashlib.sha256()
             for f in sorted(p for folder in folders for p in (ROOT/folder/"src/main/java").rglob("*.java")):
                 source.update(f.relative_to(ROOT).as_posix().encode()+b"\0"+f.read_bytes())

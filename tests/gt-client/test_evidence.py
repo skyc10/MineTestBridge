@@ -1,7 +1,7 @@
 """Synthetic unit fixtures only. Do not write them into a game run directory."""
 import unittest
 
-from evidence import AT, NAME, audit_camera, audit_furnace, audit_hand
+from evidence import AT, NAME, audit_camera, audit_furnace, audit_hand, environment
 
 
 def hand(selected=2, empty=True):
@@ -47,6 +47,16 @@ def paired():
 
 
 class AuditChecks(unittest.TestCase):
+    def test_historical_and_preview_versions_are_separate(self):
+        for version in ("0.1.0", "0.2.0"):
+            record = {"world":"MTB_Test", "side":"dedicated_server", "mode":"real_ticks", "protocol":"1.0",
+                      "mods":{"gregtech":"5.09.54.279","modularui2":"2.3.99-1.7.10","minetestbridge":version},
+                      "adapters":dict.fromkeys(("gt","client","gtclient"),version)}
+            environment(record)
+            record["adapters"]["gt"] = "0.1.0" if version=="0.2.0" else "0.2.0"
+            with self.assertRaises(ValueError):
+                environment(record)
+
     def test_camera(self):
         view = {"id": "test", "at": [10, 76, 80], "yaw": 180, "pitch": 30}
         result = {key: {"position": [10.5, 76, 80.5], "yaw": -180, "pitch": 30.1} for key in ("client", "server")}

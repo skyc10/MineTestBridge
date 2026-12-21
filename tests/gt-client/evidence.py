@@ -23,8 +23,9 @@ def environment(info):
             and info["mode"] == "real_ticks" and info["protocol"] == "1.0", "Unexpected server or world")
     require(info["mods"].get("gregtech") == "5.09.54.279" and info["mods"].get("modularui2") == "2.3.99-1.7.10",
             "Expected GTNH 2.9.3 with the pinned GT and MUI2 versions")
-    for adapter in ("gt", "client", "gtclient"):
-        require(info["adapters"].get(adapter) == "0.1.0", "Missing or incompatible adapter " + adapter)
+    versions = [info["adapters"].get(adapter) for adapter in ("gt", "client", "gtclient")]
+    require(versions in (["0.1.0"] * 3, ["0.2.0"] * 3), "Incompatible or mixed GT client adapters")
+    require(info["mods"].get("minetestbridge") == versions[0], "Wrong MTB host for this adapter set")
 
 
 def audit_history(scene, summary, events):

@@ -32,7 +32,8 @@ async def verify(args):
     async with stdio_client(params) as (read, write):
         async with ClientSession(read,write) as session:
             init = await session.initialize()
-            check(init.serverInfo.name == "MineTestBridge","Unexpected server")
+            check(init.serverInfo.name == "MineTestBridge" and init.serverInfo.version == "0.2.0","Unexpected server")
+            audit["bridgeVersion"] = init.serverInfo.version
             audit["mcpVersion"] = init.protocolVersion
             audit["catalog"] = sorted(t.name for t in (await session.list_tools()).tools)
 
@@ -49,6 +50,7 @@ async def verify(args):
 
             status = await tool("mtb_status")
             check(status["ready"] and status["writes"] and status["world"] == "MTB_Test", "No live isolated server")
+            check(status["mods"]["minetestbridge"] == init.serverInfo.version, "Mismatched bridge versions")
             audit["environment"] = {k:status[k] for k in ("worldSession","minecraft","forge","java","jarSha256","adapters")}
             scene = {**input_scene,"worldSession":status["worldSession"],"runId":args.run_id}
             result = await tool("mtb_run",scenario=scene,waitSeconds=60,strictCapabilities=True)

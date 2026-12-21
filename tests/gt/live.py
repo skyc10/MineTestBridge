@@ -23,7 +23,7 @@ def check(ok, detail):
 def gt_environment(info):
     return (info.get("side") == "dedicated_server" and info.get("mode") == "real_ticks"
             and isinstance(info.get("mods"), dict) and info["mods"].get("gregtech") == "5.09.54.279"
-            and isinstance(info.get("adapters"), dict) and info["adapters"].get("gt") == "0.1.0")
+            and isinstance(info.get("adapters"), dict) and info["adapters"].get("gt") == "0.2.0")
 
 
 def port_events(report, events):

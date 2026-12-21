@@ -11,7 +11,7 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
         dependencies = "after:minetestbridge;after:mtb_client;after:mtb_gt;after:gregtech;after:modularui2",
         acceptedMinecraftVersions = "[1.7.10]", acceptableRemoteVersions = "*")
 public final class GtClientMod {
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.0";
     public static final String OPEN = "gtclient.open";
     public static final String INSPECT = "gtclient.inspect";
     public static final String CLOSE = "gtclient.close";
