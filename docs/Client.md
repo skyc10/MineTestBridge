@@ -85,6 +85,26 @@ python -B tests/client/evidence.py "$env:MTB_ROOT/runs/paired01.visual"
 python -B tests/client/evidence.py "$env:MTB_ROOT/runs/paired03.capture" "$env:MTB_ROOT/runs/paired03.reject-gui"
 ```
 
+### 核实双进程重启后重新登录
+
+在已准备好配对与模组、尚未启动的隔离实例上，分两次运行启动器。两轮都使用原来的专服目录、客户端目录和模组。为两次启动选择不同的 runId，等待第一轮完成保存并退出再启动下一轮。这个 Forge 示例沿用上文的 `$S`、`$C` 和 `$Java`，第一轮要求目标位置空闲。GTNH 可在每轮把 `--case scenarios/client/empty-hand.json` 放到开箱场景前。
+
+```powershell
+python -B tools/lab.py --server $S --game $C --java $Java --run-id pre01 --writes --allow-actions --case scenarios/client/chest.json
+if ($LASTEXITCODE -ne 0) { throw 'First run failed' }
+python -B tools/lab.py --server $S --game $C --java $Java --run-id post01 --writes --allow-actions --case scenarios/client/relogin.json
+if ($LASTEXITCODE -ne 0) { throw 'Restarted run failed' }
+python -B tests/client/evidence.py --require-diagnostics --require-restart "$S/supervisor/lab-pre01/lab.json" "$S/supervisor/lab-post01/lab.json" "$S/mtb/runs/pre01.chest" "$S/mtb/runs/post01.relogin"
+```
+
+`--require-restart` 后依次传入两份最终 `lab.json`，再传入任务目录。可一同审计其他内置客户端场景，需恰好一份 chest 和一份 relogin。成功时 relogin 的审计结果增加 `restart.kind=server_and_client_restart`，列出两次启动、viewer 加入时间与握手尝试次数、退出时间、世界会话和 MTB 组件清单。
+
+- 核对同一实例、世界、种子、维度、平台与包摘要，以及两轮不同的会话。启动器的 `clientLogin` 记录它在本次专服输出中读到对应角色加入游戏的时间。核验器要求先就绪和加入，再执行目标场景。任务摘要、断言数、耗时和判定须与启动器回执一致。
+- 要求专服和客户端两轮均成功退出，无强制终止，前后进程运行时段不重叠。`clean` 由启动器根据专服保存与正常停服记录设置。另核对原箱窗口、第 0 槽的一块无标签原版石头和关窗回读。
+- 对照 `artifacts`、`clientArtifacts`、专服加载的 MTB 版本与主 JAR 摘要。两轮使用相同的服务端清单和逐角色客户端清单，双端组件文件名与 SHA-256 匹配。清单不涵盖所有第三方模组。旧记录缺少必要字段时严格检查会拒绝，省略该开关仍可核对任务和会话。
+
+此检查依赖本机生成的启动器记录和场景证据。它核验记录之间的一致性，无法排除整套记录被一同改写，或两轮之间存在其他操作。它只覆盖专服与客户端正常退出并重新启动，不证明同一专服进程运行期间的断网重连、原连接恢复或登录服务认证。
+
 ### GTNH 初始物品与开窗排障
 
 GTNH 或其他整合包可能在登录时发放指南书等物品。先读 `client.pose` 的 `client.hand` 和 `server.hand`，对照 `selected`（0 到 8）、`empty`、`count`、物品注册名 `item`（仅持物时）、`hasEmptySlot`、`cursorOccupied`、`sneaking`、`usingItem` 和 `containerOpen`。客户端另报告 `client.screenOpen`。不读取书页、物品显示名、提示文本或 NBT。
