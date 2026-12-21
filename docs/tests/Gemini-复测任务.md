@@ -1,6 +1,6 @@
 # 给 Gemini 的 MineTestBridge 全量复测单
 
-请按这份任务单独立复测 **mtb/next 预览包**，交回一份中文 Markdown 总结和机器可读结果。先完成 main 的 0.1.0 候选复测并单独交回，再开始本轮。先读 [增量核查与结果模板](下一版-增量复测.md)。本版 `0.2.0`，协议 `1.0`。候选 ZIP 的 `RELEASE.json` 锁定源码提交，`SHA256SUMS` 锁定文件。不要拿旧 `gemini` 分支、旧 `smoke11` 或目录里同名的开发版 JAR 代替。每轮保留失败记录。遇到阻塞先归档，继续不依赖该项的组。
+请按这份任务单独立复测 **mtb/followup 预览包**，交回一份中文 Markdown 总结和机器可读结果。仅在用户指定这份 0.2.1 ZIP 后开始。0.1.0 已暂停，0.2.0 未启动。每个版本独立存档。先读 [修订短测](0.2.1-修订复测.md) 和 [增量核查与结果模板](下一版-增量复测.md)。本版 `0.2.1`，协议 `1.0`。候选 ZIP 的 `RELEASE.json` 锁定源码提交，`SHA256SUMS` 锁定文件。不要拿旧 `gemini` 分支、旧 `smoke11` 或目录里同名的开发版 JAR 代替。每轮保留失败记录。遇到阻塞先归档，继续不依赖该项的组。
 
 ## 验收顺序
 
@@ -26,7 +26,7 @@ P0 是首包移交验收，P1、P2 也请执行并分别给结论。所有结果
 
 ## P0-1 · Windows 离线复测
 
-在 `D:\MineTestBridge\build\next` 预览代码根目录打开 PowerShell 7。确认当前提交与候选包来源一致。下列 `--reuse` 检查当前成品，不覆盖它。要验证干净重建，在独立干净检出按 [构建说明](../Build.md) 操作。若发生来源漂移先核对候选包，不能把另一提交的构建记到本轮。
+在 `D:\MineTestBridge\build\followup` 预览代码根目录打开 PowerShell 7。确认当前提交与候选包来源一致。下列 `--reuse` 检查当前成品，不覆盖它。要验证干净重建，在独立干净检出按 [构建说明](../Build.md) 操作。若发生来源漂移先核对候选包，不能把另一提交的构建记到本轮。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -35,7 +35,7 @@ $env:PYTHONPATH = 'sdk-python;mcp-server'
 git status --short --branch
 git rev-parse HEAD
 $REV = (git rev-parse HEAD).Substring(0,12)
-$Archive = "dist/MineTestBridge-0.2.0-next-$REV.zip"
+$Archive = "dist/MineTestBridge-0.2.1-next-$REV.zip"
 Get-FileHash -Algorithm SHA256 -LiteralPath $Archive
 python -B tools/release.py --verify $Archive
 if ($LASTEXITCODE) { throw 'Unexpected release' }
@@ -57,7 +57,7 @@ git diff --check
 
 ### 1. 私有目录和 wheel
 
-把已核验的 `MineTestBridge-0.2.0-next-<提交前12位>.zip` 及同名 `.zip.sha256` 放在 `~/mtb/stage/next-<提交前12位>/`。若已暂存只需核验。请将 `REV` 设为本轮确切的 12 位提交号，禁止按“最新目录”猜测。复制以下命令到 CT 112 的授权 Bash 会话。包内为平铺目录。若本机没有 `unzip`，下文直接使用标准库。
+把已核验的 `MineTestBridge-0.2.1-next-<提交前12位>.zip` 及同名 `.zip.sha256` 放在 `~/mtb/stage/next-<提交前12位>/`。若已暂存只需核验。请将 `REV` 设为本轮确切的 12 位提交号，禁止按“最新目录”猜测。复制以下命令到 CT 112 的授权 Bash 会话。包内为平铺目录。若本机没有 `unzip`，下文直接使用标准库。
 
 ```bash
 set -euo pipefail
@@ -68,7 +68,7 @@ M="$PWD"
 : "${REV:?先 export REV=预览提交前12位}"
 [[ "$REV" =~ ^[0-9a-f]{12}$ ]]
 STAGE="$M/stage/next-$REV"
-ARCHIVE="MineTestBridge-0.2.0-next-$REV.zip"
+ARCHIVE="MineTestBridge-0.2.1-next-$REV.zip"
 (cd "$STAGE" && sha256sum -c "$ARCHIVE.sha256")
 W="$(mktemp -d "$M/verify-$REV-XXXXXXXX")"
 printf '本次证据根 %s\n' "$W"
@@ -79,7 +79,7 @@ sha256sum --quiet -c SHA256SUMS
 python3 -B tools/release.py --verify "$STAGE/$ARCHIVE"
 COMMIT="$(python3 -c 'import json; print(json.load(open("RELEASE.json"))["sourceCommit"])')"
 [[ "$COMMIT" == "$REV"* ]]
-python3 -c 'import json; x=json.load(open("RELEASE.json")); assert (x["version"],x["stage"])==("0.2.0","next-preview")'
+python3 -c 'import json; x=json.load(open("RELEASE.json")); assert (x["version"],x["stage"])==("0.2.1","next-preview")'
 export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
 export XDG_RUNTIME_DIR="$M/run" XDG_CACHE_HOME="$M/cache"
 export PATH="$M/deps/x11/usr/bin:$PATH"
@@ -93,22 +93,26 @@ J8="$M/deps/jre8/bin/java"
 J21=/usr/lib/jvm/java-21-openjdk-amd64/bin/java
 VGL="$M/deps/vgl/opt/VirtualGL/bin/vglrun"
 R="$W/results"
-MAIN=dist/MineTestBridge-0.2.0.jar
-SAMPLE=dist/mtb_sample-0.2.0.jar
-CLIENT=dist/mtb_client-0.2.0.jar
-GT=dist/mtb_gt-0.2.0.jar
-GTUI=dist/mtb_gtclient-0.2.0.jar
-QA=dist/mtb_qz-0.2.0.jar
+MAIN=dist/MineTestBridge-0.2.1.jar
+SAMPLE=dist/mtb_sample-0.2.1.jar
+CLIENT=dist/mtb_client-0.2.1.jar
+GT=dist/mtb_gt-0.2.1.jar
+GTUI=dist/mtb_gtclient-0.2.1.jar
+QA=dist/mtb_qz-0.2.1.jar
 test -r "$LOCK"
 test -r "$FIX/index.json"
 free -m
 for n in 0 1 2; do
-    python3 -B tools/memory_plan.py --profile gtnh --clients "$n" | tee "$R/memory-$n.json"
+    memory_rc=0
+    python3 -B tools/memory_plan.py --profile gtnh --clients "$n" --reserve-mib 1536 \
+        > "$R/memory-$n.json" || memory_rc=$?
+    [[ "$memory_rc" == 0 || "$memory_rc" == 3 ]] || exit "$memory_rc"
+    cat "$R/memory-$n.json"
 done
 df -h "$W"
 python3 -m venv --without-pip "$W/venv"
 VP="$W/venv/bin/python"
-PYTHONPATH="$M/deps/pip-25.3-py3-none-any.whl" "$VP" -m pip --disable-pip-version-check install --no-cache-dir --no-index --no-user --find-links wheels minetestbridge-mcp==0.2.0
+PYTHONPATH="$M/deps/pip-25.3-py3-none-any.whl" "$VP" -m pip --disable-pip-version-check install --no-cache-dir --no-index --no-user --find-links wheels minetestbridge-mcp==0.2.1
 "$VP" -IB -m mtb validate scenarios/acceptance.json
 export PYTHONPATH="$M/deps/mcp-validation"
 python3 -B tests/python/check_mcp_sdk.py --installed-python "$VP"
@@ -189,6 +193,8 @@ run_lab "$W/restored" "$J8" restored --check-server --restore-from "$S/mtb" --or
 ```bash
 native_group() {
     local group="$1" port="$2"
+    local slices=()
+    if [[ "$group" == benchfast ]]; then slices=(--blueprint-throughput); fi
     local native="$W/$group"
     mkdir "$native"
     PYTHONPATH=adapters/blueprint:sdk-python python3 - "$FIX" "$native" "$group" <<'PY'
@@ -197,7 +203,8 @@ import sys
 import run_matrix as matrix
 from mtb import canonical
 root, out, group = sys.argv[1:]
-cards = matrix.ORDER[:2] if group=="native" else matrix.ORDER[2:]
+cards = {"native": matrix.ORDER[:2], "remaining": matrix.ORDER[2:],
+         "benchstd": ("T00", "T07"), "benchfast": ("T00", "T07")}[group]
 for verify, prefix in [(False,"build"), (True,"check")]:
     for row, scene in matrix.prepare(Path(root),cards,[960,24,960],group,verify=verify):
         with (Path(out)/f"{prefix}-{row['card']}.json").open("xb") as file:
@@ -210,10 +217,10 @@ PY
         reads+=(--case "$native/check-$card.json")
     done < "$native/order"
     initialize_server "$native/one" forge "$port"
-    run_lab "$native/one" "$J8" "$group" "${builds[@]}"
+    run_lab "$native/one" "$J8" "$group" "${slices[@]}" "${builds[@]}"
     python3 -B tools/instance.py snapshot "$native/one" "$native/cold"
     initialize_server "$native/two" forge "$((port+1))" --restore "$native/cold"
-    run_lab "$native/two" "$J8" "$group-read" "${reads[@]}"
+    run_lab "$native/two" "$J8" "$group-read" "${slices[@]}" "${reads[@]}"
     local -a chosen
     mapfile -t chosen < "$native/order"
     python3 -B adapters/blueprint/audit_matrix.py --fixtures "$FIX" --cards "${chosen[@]}" \
@@ -415,16 +422,32 @@ test ! -e "$FS/mtb/runs/nocapture.no-consent/visual"
 run_duo() {
     local tag="$1" profile="$2" java="$3" port="$4"
     local server="$W/$tag" ga="$W/$tag-a" gb="$W/$tag-b"
+    local launch_rc=0 audit_rc=0 mem_rc=0
+    python3 -B tools/memory_plan.py --profile "$profile" --clients 2 --reserve-mib 1536 \
+        > "$R/$tag-memory.json" || mem_rc=$?
+    cat "$R/$tag-memory.json"
+    if [[ "$mem_rc" != 0 ]]; then
+        printf 'NOT_RUN memory_plan=%s\n' "$mem_rc" > "$R/$tag.exit"
+        return "$mem_rc"
+    fi
     initialize_server "$server" "$profile" "$port" --clients 2 --jar "$CLIENT"
     pair_roster "$server"
     prepare_client "$ga" "$profile"
     prepare_client "$gb" "$profile"
-    run_view "$server" "$java" "$tag" "$ga" --peer-game "$gb" --preset duo
-    python3 -B tests/client/evidence.py --require-diagnostics --require-timeline "$server"/mtb/runs/"$tag".* > "$R/$tag-audit.json"
+    run_view "$server" "$java" "$tag" "$ga" --peer-game "$gb" --preset duo || launch_rc=$?
+    local strict=(--require-diagnostics --require-timeline --require-slot-evidence --require-frame-sync)
+    if [[ -d "$server/mtb/runs/$tag.renderer" ]]; then
+        python3 -B tests/client/evidence.py "${strict[@]}" "$server"/mtb/runs/"$tag".* \
+            > "$R/$tag-audit.json" 2> "$R/$tag-audit.err" || audit_rc=$?
+    else
+        audit_rc=2
+    fi
+    printf 'run_view=%s evidence=%s\n' "$launch_rc" "$audit_rc" | tee "$R/$tag.exit"
+    [[ "$launch_rc" == 0 && "$audit_rc" == 0 ]]
 }
 ```
 
-以下每行是独立命令。确认上一轮退出和停服状态再运行下一行。若第一轮 GTNH 因资源不足未启动，后两轮在资源不变时保留 NOT_RUN，并继续其他独立组。不要重复准备两套客户端来证明同一个内存缺口。
+准备前先用相同预留量查看内存，若不足或未知则留下独立记录，未解包、未拿锁，批次按 `NOT_RUN` 交回。实际启动仍在锁内复算。只有该次锁内的拒绝才有 `lab.json` 和 `NOT_STARTED`。下表每行是独立命令。确认上一轮退出和停服状态再运行下一行。若第一轮 GTNH 因资源不足未启动，后两轮在资源不变时保留 NOT_RUN，并继续其他独立组。不要重复准备两套客户端来证明同一个内存缺口。
 
 | 轮次 | 在已恢复环境的 Bash 中执行 |
 | --- | --- |
@@ -435,8 +458,8 @@ run_duo() {
 
 1. `renderer` 为观察。`parallel` 双方各 120 帧，采样窗口重叠大于 0，核显与内存余量分别记录。`reject-multiview` 要求 CAPTURE_PRIVATE 且不保存 PNG。先在空箱得到 STACK_MISMATCH，再用同一会话和 runId 的 parallel-cleanup 做 10 条断言。`parallel-chest` 8 断言，两端对应同一个实际箱子。`parallel-race` 12 断言，服端 [主,次,箱] 变化只能为 [+1,0,−1] 或 [0,+1,−1]。
 2. 审核 `results.dual.stages.click` 的两个 `before / slotCanTake / clickReturnedStack / immediateCounts / predictedCounts / sourceAlreadyEmpty`，再比较 `stages.sync` 与 `server.after`。两端都在点击时看到物品才可记作争抢样本。若 `bothSawStackAtClick=false`，单列先后同步。点击返回空栈和本地预测未移动都不能决定交易结果。
-3. `CLIENT_DESYNC` 或 `CLIENT_TIMEOUT` 属于本组实际异常，`lab.py` 非零退出是正确的报警。保留 `firstDifference.phase / participant / xyz / expected / actual / serverCounts / click / sync`、`elapsedClientTicks`、整个 `events.jsonl` 与 `repro.json`。不要给正例审计器加豁免。旧记录 `duogt03` 在第 200 tick 的 viewer2 仍为 [0,1]，服务端计数 [1,0,0]，另一轮 `duogt04` 两端同步成功。
-4. 当前记录了 MTB 下发和回执时间，未记录原版交易在服务端的处理刻。不得凭这组数据声称同刻到达或坐实具体模组。若需定位，再交回独立的只读观测需求，包含两次原版交易、槽位变更和确认的实际刻。不要通过反射、模拟鼠标或任意改写第三方状态消除异常。
+3. `CLIENT_DESYNC` 或 `CLIENT_TIMEOUT` 属于本组实际异常，`lab.py` 非零退出是正确的报警。保留 `firstDifference.phase / participant / xyz / expected / actual / serverCounts / click / sync`、`elapsedClientTicks`、整个 `events.jsonl` 与 `repro.json`。保留原始非零退出码及 `.err`。单独复核时按[修订短测](0.2.1-修订复测.md)选择失败对应的专项参数，另存文件，仍是 BLOCKED。旧记录 `duogt03` 在第 200 tick 的 viewer2 仍为 [0,1]，服务端计数 [1,0,0]，另一轮 `duogt04` 两端同步成功。
+4. 核对双方预热与统一开窗的 `frameSync`，对照槽 0 的 `slotTrace` 及 `worldEnd / server` 两个刻末采样。观察不到的区间保留缺口。原版交易处理刻仍未知。不得凭这组数据声称同刻到达或坐实具体模组。若需定位，再交回独立的只读观测需求，包含两次原版交易、槽位变更和确认的实际刻。不要通过反射、模拟鼠标或任意改写第三方状态消除异常。
 
 ## P2 · 完整建筑与性能矩阵
 
@@ -444,32 +467,43 @@ run_duo() {
 
 ```bash
 native_group remaining 25824
-python3 -B scenarios/qz/suite.py --fixtures "$FIX" --mode build --samples 40 --export "$W/grid"
-build_card() {
-    local code="$1" tag="grid-$1"
-    local file="$W/grid/$code-build"
-    local opts=(--case "$file.json")
-    if [[ -f "$file-before.json" ]]; then
-        test -f "$file-after.json"
-        opts=(--case "$file-before.json" --case "$file.json" --case "$file-after.json")
-    fi
+python3 -B scenarios/qz/groups.py --fixtures "$FIX" --export "$W/grid" > "$R/grid-plan.json"
+python3 -B scenarios/qz/groups.py --fixtures "$FIX" --verify "$W/grid" > "$R/grid-verified.json"
+cmp "$R/grid-plan.json" "$R/grid-verified.json"
+build_group() {
+    local name="$1" tag="grid-$1" code file
+    local cards=() opts=()
+    case "$name" in
+        small) cards=(T03 T04 T05-{01..08} T06) ;;
+        T00|A02|T07|C02|C01|A09) cards=("$name") ;;
+        *) return 2 ;;
+    esac
+    for code in "${cards[@]}"; do
+        file="$W/grid/$code-build"
+        if [[ "$code" == C01 || "$code" == A09 ]]; then
+            opts+=(--case "$file-before.json" --case "$file.json" --case "$file-after.json")
+        else
+            opts+=(--case "$file.json")
+        fi
+    done
     run_view "$QS" "$J8" "$tag" "$QC" "${opts[@]}"
-    python3 -B scenarios/qz/audit.py "$QS/mtb/runs/$tag.$code-build" --fixtures "$FIX" > "$R/$tag-audit.json"
+    for code in "${cards[@]}"; do
+        python3 -B scenarios/qz/audit.py "$QS/mtb/runs/$tag.$code-build" --fixtures "$FIX" \
+            > "$R/$tag-$code-audit.json"
+    done
 }
-build_card C01
-build_card A09
-for code in T03 T04 T05-{01..08} T06 T00 A02 T07 C02; do
-    build_card "$code"
+build_group small
+for code in T00 A02 T07 C02 C01 A09; do
+    build_group "$code"
 done
 ```
+
+`grid-small` 的 11 张小卡按独立坐标串行执行。另 6 张各自重启专服和客户端，C01 与 A09 保持三段顺序。总计 17 卡、21 个任务、7 次启动。同组卡片的帧时属于同一进程，不能用作独立冷启动对照。原料仍走正式逐槽投料。
 
 上一段如遇失败，先停服对账。另起会话时只执行尚未开始、经核实可独立运行的卡。完成后无论是否缺卡，都从以下汇总命令继续。若分散在多个根，按实际情况为两次汇总都增加 `--additional-root`。
 
 ```bash
-ids=(qsmall)
-for code in C01 A09 T03 T04 T05-{01..08} T06 T00 A02 T07 C02; do
-    ids+=("grid-$code")
-done
+ids=(qsmall grid-small grid-T00 grid-A02 grid-T07 grid-C02 grid-C01 grid-A09)
 MAIN_SOURCE="$(python3 -c 'import json,sys,zipfile; print(json.loads(zipfile.ZipFile(sys.argv[1]).read("mtb/build.json"))["sourceSha256"])' "$MAIN")"
 QZ_PIN=(--require-clean --expected-commit "$COMMIT" --expected-source-sha256 "$MAIN_SOURCE"
         --expected-jar-sha256 "$(sha256sum "$MAIN" | cut -d' ' -f1)")
@@ -526,13 +560,15 @@ done
 expected=(base restored native native-read optional qread qsmall qagain gtfresh gtreload
           view viewagain gtview gtagain nocapture pairforge pairgt1 pairgt2 pairgt3
           remaining remaining-read qa02again setup combined walkfirst walksecond survey backforge backgt)
-for code in C01 A09 T03 T04 T05-{01..08} T06 T00 A02 T07 C02; do
-    expected+=("grid-$code")
-done
+expected+=(grid-small grid-T00 grid-A02 grid-T07 grid-C02 grid-C01 grid-A09)
 audit_rc=0
 python3 -B tools/audit_lab.py --work "$W" --release RELEASE.json --out "$R/batches" \
     --expect "${expected[@]}" || audit_rc=$?
 printf 'audit_lab=%s\n' "$audit_rc" | tee "$R/batches.exit"
+if [[ -f "$R/batches/index.json" ]]; then
+    python3 -B tools/timings.py --index "$R/batches/index.json" --out "$R/time-tasks"
+fi
+python3 -B tools/timings.py --work "$W" --out "$R/time-labs"
 find "$W" \( -name owner.lock -o -name .mtb-client.lock -o -path '*/supervisor/process.json' \) -print
 ```
 

@@ -141,7 +141,7 @@ def release():
         meta = {"project":"MineTestBridge","version":VERSION,"protocol":"1.0","stage":"next-preview",
                 "liveVerification":"PENDING","sourceCommit":commit,"license":"LGPL-3.0-only",
                 "target":{"minecraft":"1.7.10","forge":"10.13.4.1614","gtnh":"2.9.3"},
-                "instructions":"docs/tests/下一版-增量复测.md","fullSuite":"docs/tests/Gemini-复测任务.md","handoff":"docs/BioTech联调.md",
+                "instructions":"docs/tests/0.2.1-修订复测.md","fullSuite":"docs/tests/Gemini-复测任务.md","handoff":"docs/BioTech联调.md",
                 "sources":{k:digest(v) for k,v in files.items()},
                 "artifacts":{k:digest(v) for k,v in payload.items()}}
         require({meta["instructions"],meta["fullSuite"],meta["handoff"]}<=files.keys(),"Missing handoff")

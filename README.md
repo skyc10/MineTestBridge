@@ -1,19 +1,21 @@
-# MineTestBridge · MTB 0.2.0
+# MineTestBridge · MTB 0.2.1
 
 在隔离的 Minecraft 专服中提交一个完整 JSON 场景，自动执行原生交互、等待条件、检查世界与库存并保存报告。Python SDK、CLI 和 MCP 共享协议 1.0。首发支持 Minecraft 1.7.10、Forge 10.13.4.1614 和 GTNH 2.9.3。
 
-**这是 0.2.0 开发预览，实机复测待执行。** 0.1.0 的 M4 候选已单独固定在 `e583e6e999ff`。两轮使用不同目录、发行包和证据。先完成旧候选复测，随后按本版任务单另验。
+**第二版 0.2.1 可用于隔离开发联调，实机验收待执行。** 第一版 `0.1.0 / e583e6e999ff` 已通过 P0，P1 部分通过，P2 暂停。`0.2.0 / 49123e5d75aa` 已留档，未启动实测。三个包各用独立目录、实例和证据。
 
 | 要做的事 | 从这里开始 |
 | --- | --- |
-| 把全套验证交给 Gemini | [增量核查与四项增补](docs/tests/下一版-增量复测.md) · [本版全量复测单](docs/tests/Gemini-复测任务.md) |
+| 测第二版 | [修订短测](docs/tests/0.2.1-修订复测.md) · [增量核查与四项增补](docs/tests/下一版-增量复测.md) · [本版全量复测单](docs/tests/Gemini-复测任务.md) |
 | 给 BioTech 会话接入 | [BioTech 联调单](docs/BioTech联调.md) · [交付和已知限制](docs/DELIVERY-M4.md) |
 | 启动隔离实例 | [云端配置](docs/Cloud.md) · [安装与卸载](docs/DELIVERY-M4.md) |
 | 调用 SDK、CLI 或 Codex MCP | [接入方法](docs/SDK.md) · [API](docs/API.md) · [协议](protocol/README.md) · [一份完整场景](scenarios/acceptance.json) |
 | 构建与核对 | [构建、工具链与第三方许可](docs/Build.md) · [协作规范](AGENTS.md) |
-| 了解已测范围 | [预览版离线检查](docs/tests/next-2026-12-21.md) · [历史实测](docs/tests/ct112-2026-12-21.md) · [开发记录](DEVLOG.md) · [路线](docs/ROADMAP.md) |
+| 了解已测范围 | [第二版验证边界](docs/tests/0.2.1-修订复测.md) · [0.2.0 离线检查](docs/tests/next-2026-12-21.md) · [历史实测](docs/tests/ct112-2026-12-21.md) · [开发记录](DEVLOG.md) · [路线](docs/ROADMAP.md) |
 
 ## 此次新增
+
+- 0.2.1 限制 Qz 发料来源槽为 0–35，增加双端统一采样、库存监听和服务端刻末对照。新增 [分组计划](scenarios/qz/groups.py)、可选的原生建造吞吐模式、[阶段用时分析](tools/timings.py)和并行离线检查。实机效果待测。
 
 - [原版交换](scenarios/actors/swap.json)与[物品守恒](scenarios/world/conservation.json)支持指定箱槽和快捷栏，核对每次原生点击、关窗后的实际库存及增减量。
 - [逐刻序列](scenarios/sample/series.json)可把多个机器字段放在同一时间轴。先用 [MCP 只读探索](docs/SDK.md)选择下一步，另给独立预期才生成回归断言。
@@ -25,7 +27,7 @@
 普通逻辑回归不需要客户端。先按交付单在授权机器创建可写的全新平坦测试副本。下面在与专服同机的终端执行，`MTB_ROOT` 指向该副本的 `mtb/` 交换目录。若用发布包，可将两个 wheel 安装到独立 Python 3.11+ 环境。
 
 ```sh
-python3 -m pip install --no-index --find-links wheels minetestbridge-mcp==0.2.0
+python3 -m pip install --no-index --find-links wheels minetestbridge-mcp==0.2.1
 python3 -m mtb status
 python3 -m mtb run scenarios/actors/box-reload.json --fresh --wait 90
 ```

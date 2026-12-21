@@ -41,7 +41,9 @@ python3 -B tools/memory_plan.py --profile gtnh --clients 2
 
 `--server-heap-mib` 与 `--client-heap-mib` 分别调整专服及每个客户端的最大堆，单位是整数 MiB。默认值如表。不能给纯专服任务指定客户端堆。更改堆上限后需单独验证启动、GC、帧时、峰值及退出。不要为通过预检盲目调小。配对任务还会逐端核对 `mtb_client`、`mtb_qz`、`mtb_gtclient` 的名称与 SHA-256。保留原始发行文件名，专服独有的主包、GT 和 sample 不放进客户端。`lab.json` 分别保存 `artifacts` 和 `clientArtifacts`。真实重登取证见 [客户端检查](Client.md)。
 
-### 端口与 MCP 预检
+### 成品、端口与 MCP 预检
+
+`lab.py` 在启动器之前核对本版本的主包和各个已安装 MTB 组件。解压包运行时还校验 `RELEASE.json` 的版本和组件摘要，READY 后再比对主包实际版本、提交及干净构建标志。专用的无模组对照仍从 `instance.py serve --probe uninstalled` 执行。第三方测试插件须自验来源。
 
 `cloud.py`、`lab.py`、`instance.py serve` 接受 `--port-wait 0..120`，默认 75 秒，传 `0` 只检查一次。运行器仅尝试绑定实例已配置的 `127.0.0.1` 端口并立即释放。只有 `EADDRINUSE` 会等待，约每秒一次。此错误可能来自仍在使用的端口或连接关闭后的短时占用，不能据此断定 `TIME_WAIT`。不会监听、连接、启用地址复用、换端口或停止占用方。`--lock-wait` 单独限制调度排队时间。拿到调度锁后，等待端口或检查 MCP 的耗时也计入本次占用，运行器会在启动前复查内存。
 
@@ -54,6 +56,8 @@ python3 -B tools/memory_plan.py --profile gtnh --clients 2
 
 | 字段 | 含义 |
 | --- | --- |
+| `jarPreflight` | `MTB_JAR_SET` 表示缺少本版主包或混入其他版本，`MTB_RELEASE_INVALID` 表示发行记录无效，`MTB_JAR_MISMATCH` 表示已装组件摘要不符 |
+| `phaseMs` | 进程内单调计时。仅列实际进入的预检、启动、专服套件、MCP、GT、登录、场景、重连、交互和清理阶段。共享锁排队、Xvfb 准备和解包另计 |
 | `mcpPreflight` | `READY` 或 `BLOCKED`，保留客户端、MTB 运行时及包版本。缺少依赖或接口看 `MCP_CLIENT_UNAVAILABLE`、`MCP_SERVER_UNAVAILABLE`，超时看对应的 `TIMEOUT`，MTB 版本冲突为 `MCP_SERVER_VERSION` |
 | `portCheck` | 回环地址、端口、等待预算 `waitSeconds`、尝试次数 `attempts`、实际耗时 `waitMs`。超时为 `PORT_BUSY`，其他绑定失败为 `PORT_BIND_FAILED`，失败保留系统错误号 |
 | `launcherStarted` / `launcherExit` | 是否成功创建 Python 启动器及其退出码。启动器在实例独占锁内只再做一次零等待绑定检查，竞争失败记 `portRecheck`，其他启动器失败记 `LAUNCHER_FAILED` |

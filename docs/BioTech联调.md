@@ -1,6 +1,14 @@
 # 给 BioTech 开发会话的 MTB 联调单
 
-本份文档对应 **0.2.0 开发预览**。确认收到的是 `next-preview`，不要在正在复测的 0.1.0 实例替换任何文件。若手里仍是 0.1.0，请先使用其随包联调单。以下增量均待 [同一包的实机复测](tests/下一版-增量复测.md)。
+本份文档对应 **第二版 0.2.1 开发预览**。使用独立 `next-preview` 副本。第一版的 P0 已通过，第二版可先做适配器移植和受控联调，以下增量均待 [同一包的实机复测](tests/0.2.1-修订复测.md)。
+
+### 从 BioTech 现有的测试插件接入
+
+BioTech 提交 `3d8d36d222af` 已有 `BioTechMtb`、`BenchGate`、`ExternalShape`、`FlytrapFields`、`NativeOrders`、`trial.py`、`joint.py` 和 `settlements.py`。请复用现有装机、供电、订单和重启流程。当前固定版本是 MTB 0.1.0，直接替换两个 JAR 会被拒绝。
+
+1. 在 BioTech 自己的新测试分支更新 `BioTechMtb` 对 `minetestbridge` 和 `mtb_gt` 的精确依赖到 `[0.2.1]`。`BenchGate` 的来源提交、`private.gradle` 主 JAR 摘要及各 Python 审计器使用同一份交付清单。更新 ZIP、`SHA256SUMS` 的摘要和行数、主包与 GT 适配器的文件名与摘要。保留正式 BioTech、GTNH、角色表和原有产品基准。
+2. 私有适配器和自有字段协议仍是 `0.1.0`。握手应见 `adapters.biotech=0.1.0` 和 `adapters.gt=0.2.1`。不要全局替换版本号。使用 `-B` 运行 Python，防止写入解压包使清单核对失败。正式包与测试插件独立重混淆，不可将 MTB 打进正式模组。
+3. 先核对 `tools/mtb/scenarios.py` 生成的字段、四向和九个业务阶段场景，再跑 `FIRST → POWER → OUTPUT`，联合台另用 `YARD → JOINT`。保留跨阶段的版本和身份约束。按实际握手坐标生成模板和预期，不要把下文的固定位置写死在夹具里。首次移植先保留原业务断言，追加诊断单独取证。
 
 请在你自己的受控测试副本里验证真实 BioTech 代码。先核对 MTB 候选 ZIP 的 `RELEASE.json` 和 `SHA256SUMS`，再查看 [复测记录](tests/ct112-2026-12-21.md) 与本轮 [Gemini 复测单](tests/Gemini-复测任务.md) 的实际回报。若 P0 尚未齐备，只做联调和问题定位。**当前没有 BioTech 成型、订单或真实供电的通过结论。**
 
@@ -47,7 +55,7 @@ python -B adapters/blueprint/biotech_inputs.py --fixtures private/MTB-v1/fixture
 
 ## 业务回归与证据
 
-### 0.2.0 可直接复用的检查
+### 0.2.1 可直接复用的检查
 
 1. 用 [T00 通路脚本](../scenarios/blueprint/walk_t00.py) 核对原版样台入口、上桥和回程。功能副本须重新按 K 和朝向计算位置。静态检查不能证明玩家能穿越动态门或特殊碰撞体。
 2. 记录 I、L、O、E 的真实世界坐标，对每一项按角色名提交 `gt.ports`，保留六面和读取刻。另写 [独立角色预期表](../tests/gt/ports-expected.json) 的业务版本，见 [字段与命令](GT.md)。示例文件针对空载四机，不能直接套到捕蝇草上。接口声明、缓存和当刻方向分开记。实际插入、排出和外部输电须另验。

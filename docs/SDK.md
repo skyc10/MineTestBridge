@@ -1,6 +1,6 @@
 # Python SDK、CLI 与 Codex 接入
 
-MTB 0.2.0 使用 Python 3.11+ 和 [协议 1.0](../protocol/README.md)。SDK 与 MCP 都走同一个本机交换目录。游戏服务端持有世界与角色权限，每次启动签发新的 `worldSession`。客户端只发送 JSON 数据，不能通过 MCP 启停进程、执行命令或指定任意文件。
+MTB 0.2.1 使用 Python 3.11+ 和 [协议 1.0](../protocol/README.md)。SDK 与 MCP 都走同一个本机交换目录。游戏服务端持有世界与角色权限，每次启动签发新的 `worldSession`。客户端只发送 JSON 数据，不能通过 MCP 启停进程、执行命令或指定任意文件。
 
 ## 先接入一个已启动的隔离服
 
@@ -8,12 +8,12 @@ MTB 0.2.0 使用 Python 3.11+ 和 [协议 1.0](../protocol/README.md)。SDK 与 
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index --find-links .\wheels minetestbridge-mcp==0.2.0
+.\.venv\Scripts\python.exe -m pip install --no-index --find-links .\wheels minetestbridge-mcp==0.2.1
 $env:MTB_ROOT = (Resolve-Path .\runtime\forge\mtb).Path
 .\.venv\Scripts\mtb.exe status
 ```
 
-两个 wheel 一同提供，MCP 只依赖同版本 SDK。只使用 SDK 时把包名换成 `minetestbridge==0.2.0`。没有额外运行时依赖。也可在完整源码目录直接运行，保留并列的 `protocol/` 目录。
+两个 wheel 一同提供，MCP 只依赖同版本 SDK。只使用 SDK 时把包名换成 `minetestbridge==0.2.1`。没有额外运行时依赖。也可在完整源码目录直接运行，保留并列的 `protocol/` 目录。
 
 ```powershell
 $env:PYTHONPATH = 'sdk-python;mcp-server'
