@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 import chest_timeline
@@ -357,7 +358,110 @@ def inspect(path, *, strict=False, timeline=False, allow_desync=False):
     return report, env, summary
 
 
-def audit(paths, *, strict=False, timeline=False, allow_desync=False):
+def restart_artifacts(lab, env):
+    """Only MTB components are inventoried by lab.py. Compare against active mods and the loaded main JAR."""
+    server, clients = lab["artifacts"], lab["clientArtifacts"]
+    require(isinstance(server, dict) and isinstance(clients, dict)
+            and set(clients) == set(lab["clientLogin"]), "Wrong client artifact owners")
+    mods = env["mods"]
+    require(isinstance(mods, dict), "Missing active server mods")
+    loaded = {name: version for name, version in mods.items() if name.startswith("mtb_")}
+    loaded["MineTestBridge"] = mods["minetestbridge"]
+    expected = {f"{name}-{version}.jar" for name, version in loaded.items()}
+    require("mtb_client" in loaded and set(server) == expected
+            and all(re.fullmatch(r"[a-zA-Z0-9_]+-[a-zA-Z0-9][a-zA-Z0-9._+-]*\.jar", name)
+                    and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+                    for name, digest in server.items()),
+            "Server MTB artifacts differ from active mods or contain invalid digests")
+    require(server[f"MineTestBridge-{loaded['MineTestBridge']}.jar"] == env["jarSha256"],
+            "Running server JAR differs from the lab inventory")
+    shared = {f"{name}-{loaded[name]}.jar" for name in ("mtb_client", "mtb_qz", "mtb_gtclient") if name in loaded}
+    for artifacts in clients.values():
+        require(isinstance(artifacts, dict) and shared <= set(artifacts)
+                and all(name.startswith("mtb_") and not name.startswith(("mtb_gt-", "mtb_sample-"))
+                        and name in server and server[name] == digest for name, digest in artifacts.items()),
+                "Client and server MTB components differ")
+
+
+def restart_session(lab, env, summary):
+    require(lab["instance"] == env["instance"] and lab["profile"] == env["profile"]
+            and lab["adapters"] == env["adapters"] and lab["worldSession"] == env["worldSession"]
+            and lab["runId"] == summary["runId"], "Lab, server and task identities differ")
+    joins = lab["clientLogin"]
+    require(summary["actor"] == "viewer" and summary["actorKind"] == "real_client"
+            and isinstance(joins, dict) and set(joins) in ({"viewer"}, {"viewer", "viewer2"}),
+            "Expected the paired viewer login")
+    exits = ["serverExit", "clientExit"]
+    if "viewer2" in joins:
+        exits.append("peerExit")
+    require(lab["matched"] is True and lab["clean"] is True and "error" not in lab
+            and lab.get("clientForced", False) is False and ("peerExit" in lab) == ("viewer2" in joins)
+            and all(type(lab[key]) is int and lab[key] == 0 for key in exits),
+            "Unclean shutdown or missing successful client exit")
+    times = [lab["startedMs"], lab["serverReadyMs"]]
+    for actor in sorted(joins):
+        require(any(role["id"] == actor and "real_client" in role["kinds"] for role in env["actors"]),
+                "Joined actor is not a network player in this world")
+        attempt = joins[actor]["attempt"]
+        require(type(attempt) is int and 1 <= attempt <= 3, "Invalid handshake attempt")
+        times.append(joins[actor]["ms"])
+    times.extend([lab["loginMs"], summary["startedMs"], summary["startedMs"] + summary["elapsedMs"], lab["endedMs"]])
+    require(type(summary["elapsedMs"]) is int and all(type(t) is int and t > 0 for t in times)
+            and times == sorted(times),
+            "Lab startup, join, scenario and shutdown timestamps disagree")
+    tasks = lab["tasks"]
+    require(isinstance(tasks, list) and len({task["taskId"] for task in tasks}) == len(tasks)
+            and all(task["worldSession"] == lab["worldSession"] and isinstance(task["taskId"], str)
+                    and task["taskId"].startswith(lab["runId"] + ".")
+                    and task["matched"] is True for task in tasks), "Mixed or duplicate lab tasks")
+    target = next((task for task in tasks if task["taskId"] == summary["taskId"]), None)
+    fields = ("taskId", "worldSession", "sha256", "state", "verdict", "assertions", "elapsedMs", "firstDifference")
+    require(target and target["expected"] == summary["verdict"] == "PASS"
+            and canonical([target[k] for k in fields]) == canonical([summary[k] for k in fields]),
+            "Lab lacks a matching successful task receipt")
+    restart_artifacts(lab, env)
+    results = summary["results"]
+    opened, window, closed = (results[key] for key in ("open", "window", "close"))
+    slot = window["client"]["slots"][0]
+    windows = [step[side]["windowId"] for step in (opened, window) for side in ("client", "server")]
+    closed_id = closed["server"]["windowId"]
+    expected = {"slot": 0, "meta": 0, "player": False, "hasNbt": False, "item": "minecraft:stone", "count": 1}
+    require(all(type(w) is int and 0 < w <= 255 for w in windows) and len(set(windows)) == 1
+            and type(closed_id) is int and closed_id == 0 and closed["client"]["closed"] is True
+            and canonical({k: slot[k] for k in expected}) == canonical(expected), "Wrong window or slot after login")
+    return {"task": summary["taskId"], "worldSession": lab["worldSession"], "startedMs": lab["startedMs"],
+            "serverReadyMs": lab["serverReadyMs"], "serverExit": lab["serverExit"],
+            "viewerJoinedMs": joins["viewer"]["ms"], "attempt": joins["viewer"]["attempt"],
+            "endedMs": lab["endedMs"], "clean": lab["clean"], "clientExit": lab["clientExit"]}
+
+
+def verify_restart(rows, paths):
+    """Bind the two already-audited tasks to the operator's two final lab receipts."""
+    require(len(paths) == 2, "Supply the original and restarted lab.json files")
+    sessions, labs, environments, reports = [], [], [], {}
+    for case, path in zip(("chest", "relogin"), paths):
+        matches = [row for row in rows if row[2]["requestId"] == case]
+        require(len(matches) == 1, "Strict restart audit requires exactly one chest and one relogin")
+        report, env, summary = matches[0]
+        reports[case] = report
+        lab = loads(Path(path).read_bytes())
+        sessions.append(restart_session(lab, env, summary))
+        labs.append(lab)
+        environments.append(env)
+    first, second = labs
+    require(first["runId"] != second["runId"] and first["worldSession"] != second["worldSession"]
+            and first["endedMs"] < second["startedMs"], "Expected two separate, ordered process runs")
+    require(all(environments[0][key] == environments[1][key]
+                for key in ("instance", "profile", "world", "seed", "dimension", "packSha256", "adapters")),
+            "Different world, pack or adapters across restart")
+    require(first["artifacts"] == second["artifacts"] and first["clientArtifacts"] == second["clientArtifacts"],
+            "MTB artifact sets changed across restart")
+    reports["relogin"]["restart"] = {
+        "kind": "server_and_client_restart", "actor": "viewer", "instance": first["instance"],
+        "sessions": sessions, "artifacts": first["artifacts"], "clientArtifacts": first["clientArtifacts"]}
+
+
+def audit(paths, *, strict=False, timeline=False, allow_desync=False, restart=None):
     rows = [inspect(path, strict=strict, timeline=timeline, allow_desync=allow_desync) for path in paths]
     for report, env, summary in rows:
         trace = report.get("paired", {}).get("timeline")
@@ -375,6 +479,8 @@ def audit(paths, *, strict=False, timeline=False, allow_desync=False):
                         and s["requestId"] == "chest" and s["startedMs"] + s["elapsedMs"] < summary["startedMs"]
                         for _, e, s in rows), "Supply the earlier chest run from the same instance and a different session")
             report["earlierChestSession"] = True
+    if restart is not None:
+        verify_restart(rows, restart)
     return [row[0] for row in rows]
 
 
@@ -383,10 +489,12 @@ if __name__ == "__main__":
     parser.add_argument("--require-diagnostics", action="store_true", help="Require all three fields for every click")
     parser.add_argument("--require-timeline", action="store_true", help="Require complete paired chest timelines")
     parser.add_argument("--allow-desync", action="store_true", help="Audit blocked dual sync failures as BLOCKED")
+    parser.add_argument("--require-restart", nargs=2, type=Path, metavar=("BEFORE_LAB", "AFTER_LAB"),
+                        help="Check both lab.json process, join, task and JAR records for chest then relogin")
     parser.add_argument("runs", type=Path, nargs="+", help="One or more completed built-in client run directories")
     try:
         args = parser.parse_args()
         print(json.dumps(audit(args.runs, strict=args.require_diagnostics, timeline=args.require_timeline,
-                               allow_desync=args.allow_desync), indent=2))
+                               allow_desync=args.allow_desync, restart=args.require_restart), indent=2))
     except (OSError, ValueError, TypeError, IndexError, KeyError, BridgeError) as error:
         sys.exit(f"Client evidence mismatch: {error}")
