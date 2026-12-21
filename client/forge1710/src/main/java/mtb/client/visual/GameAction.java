@@ -98,7 +98,10 @@ final class GameAction implements ClientAction {
         if (op.equals("client.sharedSlot")) return sharedSlot(mc, p, c, step);
         if (op.equals("client.close")) {
             clicked = true;
-            if (timeline != null) timeline.marker("closeCallTick", ticks);
+            if (timeline != null) {
+                timeline.marker("closeCallTick", ticks);
+                timeline.stopSlots();
+            }
             p.closeScreen();
             return null;
         }
@@ -138,8 +141,13 @@ final class GameAction implements ClientAction {
             if (timeline != null) {
                 timeline.marker("clickTick", ticks);
                 timeline.counts("beforeClick", before);
+                timeline.clicking(true);
             }
-            clickReturnedStack = mc.playerController.windowClick(c.windowId, 0, 0, 1, p) != null;
+            try {
+                clickReturnedStack = mc.playerController.windowClick(c.windowId, 0, 0, 1, p) != null;
+            } finally {
+                if (timeline != null) timeline.clicking(false);
+            }
             immediateCounts = ChestCheck.sharedCounts(p, false);
             if (timeline != null) timeline.counts("afterClick", immediateCounts);
             return null;
@@ -198,6 +206,7 @@ final class GameAction implements ClientAction {
         if (clicked) {
             if (!(mc.currentScreen instanceof GuiChest)) return null;
             ContainerChest c = ChestCheck.container(p);
+            if (timeline != null) timeline.opened(mc, c, ticks);
             JsonObject data = new JsonObject();
             data.addProperty("windowId", c.windowId);
             data.addProperty("slotCount", c.inventorySlots.size());

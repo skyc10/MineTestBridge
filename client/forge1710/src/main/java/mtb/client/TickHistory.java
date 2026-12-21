@@ -18,7 +18,8 @@ public final class TickHistory {
             "acceptedTick", "replyTick", "openCallTick", "clickTick", "closeCallTick", "beforeClick", "afterClick",
             "observations", "samples", "omittedTicks", "runs", "first", "last", "worldFirst", "worldLast", "state",
             "windowId", "cursorOccupied", "playerStone", "slot0", "cachedSlot0", "canClick",
-            "chestGui", "guiInits", "unavailable"));
+            "chestGui", "guiInits", "unavailable",
+            "slotTrace", "initial", "callbacks", "changes", "tick", "localClick", "omittedChanges"));
     private final int limit;
     private final List<Run> runs = new ArrayList<>();
     private int sampled;
