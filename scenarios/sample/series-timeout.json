@@ -1,0 +1,11 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"external","requestId":"series-timeout",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":100,"seconds":15,"maxBlocks":16,"maxChunks":1},
+  "requires":["sample:cooking","wait.machine"],
+  "steps":[
+    {"id":"load","op":"world.load","at":[824,80,808]},
+    {"id":"hot","op":"wait.machine","at":[824,80,808],"field":"sample:cooking","expected":true,"stable":2,"ticks":4},
+    {"id":"unreached","op":"assert.equal","field":"hot.value","expected":true}
+  ]
+}

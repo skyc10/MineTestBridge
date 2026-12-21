@@ -28,3 +28,10 @@ python -B private/MTB-v1/check_inputs.py --repo D:/BioTech-Dev --ref f9321bb279e
 ## 2026-12-21 · 固定 M4 候选来源
 
 增加 [离线成包与校验](docs/Build.md)、[69 项 API](docs/API.md)、[云端运行说明](docs/Cloud.md) 和 [BioTech 联调单](docs/BioTech联调.md)。六个 JAR 记录来源提交和工作树状态，两个 wheel 核对源码与动作表。发行 ZIP 内的 `RELEASE.json` 和 `SHA256SUMS` 供复测方锁定同一批输入。保留旧开发版成品以便追查。CT 112 本次连接预检时可见 14 GiB，双端负载要重新评估。此处未启动游戏。
+
+## 2026-12-21 · 并行开发版
+
+从 `e583e6e999ff` 建立独立的 `mtb/next` 与六个模块工作树。该提交作为交给 Gemini 的 M4 联调基准版本固定保留。后续变更需要独立的复测证据。
+
+- 新增范围、差值、总量断言，逐刻多字段观察和连续稳定等待。数值用精确十进制比较，缺字段、读数类型错误与不符合预期分开记录。SDK、服务端及 Schema 同步校验，API 动作清单与源码对照。
+- 核心 71 组跨语言向量、181 项离线检查、旧 SDK 53 项单测通过。此时主包和示例插件已构建，52 份静态场景输入有效。新增 [箱子守恒](scenarios/world/conservation.json)、[熔炉时间线](scenarios/sample/series.json) 与 [超时负例](scenarios/sample/series-timeout.json) 待在新副本按实机清单复测。

@@ -34,7 +34,7 @@ def generate(check=False):
         "positive": {"type": "integer", "minimum": 1, "maximum": 2147483647},
         "meta": {"type": "integer", "minimum": 0, "maximum": 15},
         "pos": {"type": "array", "items": ref("int"), "minItems": 3, "maxItems": 3},
-        "str": {"type": "string", "minLength": 1},
+        "str": {"type": "string", "minLength": 1}, "number": {"type":"number"},
         "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$",
                "not": {"pattern": "^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9])$"}},
         "key": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+$"},
@@ -60,6 +60,26 @@ def generate(check=False):
                     if kind == "required":
                         required[key] = ref(typ)
             steps.append(shape(required, {k: ref(t) for k, t in spec["optional"].items()}))
+            props = steps[-1]["properties"]
+            if op == "world.reachable":
+                for field,low,high in (("maxNodes",1,8192),("maxStep",0,1),("maxDrop",0,3)):
+                    if field in props:
+                        props[field] = {"type":"integer","minimum":low,"maximum":high}
+            if op == "player.swap":
+                props.update(slot={"type":"integer","minimum":0,"maximum":26},
+                             hotbar={"type":"integer","minimum":0,"maximum":8},
+                             box={"type":"string","pattern":r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.box$"})
+            if op == "observe.series":
+                props.update(fields={"type":"array","minItems":1,"maxItems":8,"uniqueItems":True,
+                                     "items":ref("key")},ticks={"type":"integer","minimum":1,"maximum":200})
+            if op == "wait.machine":
+                props.update(compare={"enum":["eq","ne","gt","gte","lt","lte"]},
+                             expected={"type":["string","boolean","number"]})
+                steps[-1].update({"if":{"properties":{"compare":{"enum":["gt","gte","lt","lte"]}},
+                                         "required":["compare"]},
+                                  "then":{"properties":{"expected":ref("number")}}})
+            if op == "assert.total":
+                props["fields"]={"type":"array","minItems":2,"maxItems":32,"uniqueItems":True,"items":ref("str")}
             if op == "client.parallel":
                 steps[-1]["properties"]["frames"] = {"type":"integer","minimum":1,"maximum":1800}
             if op == "client.capture":

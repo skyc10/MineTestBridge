@@ -20,7 +20,7 @@ sys.path.insert(0, str(BASE / "sdk-python"))
 sys.path.insert(0, str(BASE / "tests/client"))
 import pair
 from mtb import Bridge, BridgeError, loads, validate
-from mtb.protocol import valid_id
+from mtb.protocol import ASSERTIONS, valid_id
 
 
 def report(**info):
@@ -105,6 +105,12 @@ def submit(bridge, session, entry):
     row["expected"] = expected
     row["matched"] = (row["verdict"] == expected and row["state"] == "FINISHED"
                       and (not code or (row["firstDifference"] or {}).get("code") == code))
+    if expected in ("PASS", "OBSERVED"):
+        assertions = [step["id"] for step in case["steps"] if step["op"] in ASSERTIONS]
+        row["matched"] &= (bool(assertions) == (expected == "PASS") and row["assertions"] == len(assertions)
+                           and row["firstDifference"] is None
+                           and set(result["results"]) == {step["id"] for step in case["steps"]}
+                           and all(result["results"][key].get("passed") is True for key in assertions))
     for step in case["steps"]:
         if step["op"] == "client.capture" and step["id"] in result["results"]:
             image = bridge.image(task, step["id"])

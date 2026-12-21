@@ -1,0 +1,18 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"world","requestId":"conservation",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":800,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "requires":["fixture.box","player.transfer","inventory.read","assert.range","assert.delta","assert.total"],
+  "steps":[
+    {"id":"p","op":"fixture.box","at":[760,80,744],"item":"minecraft:stone","count":7,"byPlayer":true},
+    {"id":"before","op":"inventory.read","targets":["alice","p.box"],"item":"minecraft:stone"},
+    {"id":"input","op":"assert.equal","field":"before.counts","expected":[7,0]},
+    {"id":"put","op":"player.transfer","from":"alice","to":"p.box","item":"minecraft:stone","count":3,"fromSlot":0,"toSlot":17},
+    {"id":"closed","op":"assert.equal","field":"put.verifiedAfterClose","expected":true},
+    {"id":"after","op":"inventory.read","targets":["alice","p.box"],"item":"minecraft:stone"},
+    {"id":"spent","op":"assert.delta","before":"before.counts.0","after":"after.counts.0","expected":-3},
+    {"id":"received","op":"assert.delta","before":"before.counts.1","after":"after.counts.1","expected":3},
+    {"id":"nonempty","op":"assert.range","field":"after.counts.1","min":1,"max":64},
+    {"id":"conserved","op":"assert.total","fields":["after.counts.0","after.counts.1"],"expected":7}
+  ]
+}

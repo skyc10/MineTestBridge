@@ -86,6 +86,7 @@ def main():
             py=sys.executable
             audit["jdk"]=run("javac","javac","-version").strip()
             run("contract",py,"-B","tools/contract.py","--check")
+            run("api",py,"-B","tools/api_catalog.py","--check")
             if not args.reuse:
                 run("build",py,"-B","tools/build.py","--with","all")
             audit["artifacts"]=artifacts()

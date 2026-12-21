@@ -295,9 +295,9 @@ public final class Engine implements AutoCloseable {
         String op = str(step,"op","");
         log.progress(tick,"RUNNING",step,null);
         log.event(tick,"INTENT",step,obj("mode",contract.mode(op),"at",step.get("at")));
-        if ("assert.equal".equals(op)) {
+        if (Assertions.handles(op)) {
             try {
-                JsonObject result = Assertions.equal(step,log.results);
+                JsonObject result = Assertions.evaluate(step,log.results);
                 log.assertions++;
                 confirm(step,result,tick);
             } catch (Problem failure) { failure(step,failure,null); }
@@ -312,7 +312,7 @@ public final class Engine implements AutoCloseable {
     }
 
     private void failure(JsonObject step, Problem problem, JsonObject evidence) throws IOException {
-        if ("assert.equal".equals(str(step,"op",""))) task.log.assertions++;
+        if (Assertions.handles(str(step,"op",""))) task.log.assertions++;
         JsonObject error = problem.difference(str(step,"id",""));
         if (!error.has("xyz") && step.has("at")) error.add("xyz",step.get("at"));
         if (evidence != null && evidence.entrySet().size() > 0) error.add("evidence",evidence);

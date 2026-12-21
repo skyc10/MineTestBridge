@@ -13,6 +13,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"sdk-python"))
 from mtb import Bridge, BridgeError, canonical, loads
 from mtb.store import Store
+from mtb.protocol import ASSERTIONS
 
 
 def check(ok, *message):
@@ -32,7 +33,8 @@ def summary(bridge,case,verdict,code=None,state="FINISHED"):
     check(result["state"]==state and result["verdict"]==verdict and (not code or diff.get("code")==code),
           task,diff)
     if verdict=="PASS":
-        check(result["assertions"]==sum(s["op"]=="assert.equal" for s in case["steps"]), task,"assertion count")
+        count=sum(s["op"] in ASSERTIONS for s in case["steps"])
+        check(result["assertions"]==count and count>0, task,"assertion count")
     if state=="FINISHED":
         check(bridge.export(task)==case, task,"recording")
     if state=="FINISHED" and code:
@@ -40,7 +42,7 @@ def summary(bridge,case,verdict,code=None,state="FINISHED"):
         check(prefix.scenario["steps"][-1]["id"]==diff["step"],task,"failed prefix")
     events=list(bridge.events(task))
     check(events[-1]["type"]==state,task,"terminal event")
-    if case["requestId"] in ("transfer-001","box-reload"):
+    if case["requestId"] in ("transfer-001","box-reload","conservation"):
         check(sum(e.get("op")=="player.transfer" and e["type"]=="CONFIRMED" for e in events)==1,
               task,"duplicate transfer")
     if case["requestId"]=="walk-and-power":
@@ -117,8 +119,18 @@ def run(args, audit):
         for name in ("box","actors/box-reload","actors/box-readback","actors/race","actors/race-denied",
                      "actors/partial-reconnect","actors/teams","actors/teams-after","actors/tool-use",
                      "actors/fake-box","actors/deny-interaction","blueprint/small","blueprint/wrong-state",
-                     "world/readback","world/walk-and-power"):
+                     "world/readback","world/walk-and-power","world/conservation"):
             execute(name)
+        if all(key in status["capabilities"] for key in ("sample:slots","sample:burn_remaining","sample:cooking")):
+            execute("sample/series")
+            execute("sample/series-timeout","BLOCKED","CONDITION_TIMEOUT")
+            last=audit["cases"][-1]
+            diff=last["firstDifference"]
+            check(diff["xyz"]==[824,80,808] and diff["observed"]["value"] is False
+                  and diff["window"]["samples"]==5 and diff["window"]["longest"]==0,
+                  "unexpected timeout evidence",diff)
+        else:
+            audit["series"]="UNSUPPORTED"
         execute("world/discovery","OBSERVED")
         for name,code in (("actors/insufficient","INSUFFICIENT_ITEMS"),("actors/obstructed","NO_LINE_OF_SIGHT"),
                           ("blueprint/shortage","MATERIAL_SHORTAGE"),("world/unloaded","CHUNK_UNLOADED"),

@@ -18,6 +18,7 @@ import zipfile
 from build import DIST, MODS, ROOT, VERSION, add, provenance, sha
 from check import artifacts
 from contract import generate
+from api_catalog import generate as api_docs
 
 MODULES = {"adapters","client","core","docs","mcp-server","platform","protocol","scenarios",
            "sdk-python","tests","tools"}
@@ -117,6 +118,7 @@ def publish(path, dest):
 def release():
     require((ROOT/".git").exists(), "Package in a Git checkout")
     generate(check=True)
+    api_docs(check=True)
     origin=provenance()
     require(not origin["sourceDirty"],"Commit the release tree before packaging")
     commit=origin["sourceCommit"]

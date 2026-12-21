@@ -104,6 +104,15 @@
     },
     "optional": {}
   },
+  "observe.series": {
+    "mode": "observe",
+    "required": {
+      "at": "pos",
+      "fields": "strings",
+      "ticks": "positive"
+    },
+    "optional": {}
+  },
   "wait.machine": {
     "mode": "observe",
     "required": {
@@ -112,7 +121,10 @@
       "expected": "any",
       "ticks": "positive"
     },
-    "optional": {}
+    "optional": {
+      "compare": "str",
+      "stable": "positive"
+    }
   },
   "observe.performance": {
     "mode": "observe",
@@ -144,7 +156,8 @@
       "ticks": "positive"
     },
     "optional": {
-      "meta": "meta"
+      "meta": "meta",
+      "stable": "positive"
     }
   },
   "assert.equal": {
@@ -152,6 +165,32 @@
     "required": {
       "field": "str",
       "expected": "any"
+    },
+    "optional": {}
+  },
+  "assert.range": {
+    "mode": "control",
+    "required": {
+      "field": "str",
+      "min": "number",
+      "max": "number"
+    },
+    "optional": {}
+  },
+  "assert.delta": {
+    "mode": "control",
+    "required": {
+      "before": "str",
+      "after": "str",
+      "expected": "number"
+    },
+    "optional": {}
+  },
+  "assert.total": {
+    "mode": "control",
+    "required": {
+      "fields": "strings",
+      "expected": "number"
     },
     "optional": {}
   },

@@ -77,6 +77,7 @@ public final class Contract {
             case "str": valid = !string(v).isEmpty(); break;
             case "bool": valid = v.isJsonPrimitive() && v.getAsJsonPrimitive().isBoolean(); break;
             case "int": integer(v); return;
+            case "number": valid = v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber(); break;
             case "nat": valid = integer(v) >= 0; break;
             case "positive": valid = integer(v) > 0; break;
             case "meta": valid = integer(v) >= 0 && integer(v) <= 15; break;
@@ -99,6 +100,40 @@ public final class Contract {
     }
 
     public String mode(String op) { return actions.getAsJsonObject(op).get("mode").getAsString(); }
+
+    private static void assertion(JsonObject step, Map<String,String> prior) {
+        String op = str(step,"op","");
+        List<String> fields = new ArrayList<>();
+        if ("assert.delta".equals(op)) {
+            fields.add(string(step.get("before")));
+            fields.add(string(step.get("after")));
+        } else if ("assert.total".equals(op)) {
+            JsonArray input = array(step.get("fields"));
+            must(input.size() >= 2 && input.size() <= 32, "Expected 2..32 numeric observations");
+            for (JsonElement path : input) fields.add(string(path));
+        } else {
+            fields.add(string(step.get("field")));
+            if ("assert.range".equals(op)) must(step.get("min").getAsBigDecimal()
+                    .compareTo(step.get("max").getAsBigDecimal()) <= 0, "Inverted range");
+        }
+        must(new HashSet<>(fields).size()==fields.size(), "Repeated assertion operand");
+        for (String field : fields) {
+            String[] path = field.split("\\.",-1);
+            must(path.length >= 2 && prior.containsKey(path[0]), "Not a prior output");
+            for (String part : path) must(!part.isEmpty(), "Invalid field");
+        }
+    }
+
+    private static void waitCondition(JsonObject step, String op) {
+        must(num(step,"stable",1) <= 1L + integer(step.get("ticks")), "Stability window exceeds deadline");
+        if (!"wait.machine".equals(op)) return;
+        JsonElement expected = step.get("expected");
+        String comparison = str(step,"compare","eq");
+        must(expected.isJsonPrimitive(), "Expected a scalar machine field");
+        if (!"eq".equals(comparison) && !"ne".equals(comparison))
+            must(expected.getAsJsonPrimitive().isNumber() && Arrays.asList("gt","gte","lt","lte").contains(comparison),
+                    "Expected a numeric threshold and a valid comparator");
+    }
 
     public void validate(JsonObject scene, String task) {
         for (Map.Entry<String,JsonElement> e : scene.entrySet()) must(TOP.contains(e.getKey()), "Unknown scenario field");
@@ -160,6 +195,20 @@ public final class Contract {
                     String field = string(step.get("field"));
                     if (!capabilities.contains(field)) missing.add(field);
                 }
+                if (op.equals("observe.series")) {
+                    JsonArray fields = array(step.get("fields"));
+                    int count = integer(step.get("ticks"));
+                    must(fields.size() >= 1 && fields.size() <= 8 && count <= 200 && count*fields.size() <= 1024,
+                            "Expected 1..8 fields, 1..200 ticks and at most 1024 values");
+                    Set<String> seen = new HashSet<>();
+                    for (JsonElement name : fields) {
+                        String field = string(name);
+                        must(KEY.matcher(field).matches() && seen.add(field), "Invalid or duplicate field");
+                        if (!capabilities.contains(field)) missing.add(field);
+                    }
+                    preflight.charge(count*fields.size());
+                }
+                if (op.equals("wait.machine") || op.equals("wait.block")) waitCondition(step,op);
                 if (op.equals("client.capture")) {
                     int view = num(step,"thirdPerson",0), fov = num(step,"fov",70);
                     must(view >= 0 && view <= 2 && fov >= 30 && fov <= 110,
@@ -187,11 +236,16 @@ public final class Contract {
                 if (op.equals("world.reachable")) {
                     int[] p = pos(step,"end");
                     preflight.check(p[0],p[1],p[2]);
+                    must(num(step,"maxStep",0)<=1 && num(step,"maxDrop",0)<=3 && num(step,"maxNodes",1024)<=8192,
+                            "Expected maxStep 0..1, maxDrop 0..3, maxNodes 1..8192");
                 }
-                if (op.equals("assert.equal")) {
-                    String[] path = string(step.get("field")).split("\\.",-1);
-                    must(path.length >= 2 && prior.containsKey(path[0]), "Not a prior output");
-                    for (String part : path) must(!part.isEmpty(), "Invalid field");
+                if (Assertions.handles(op)) assertion(step,prior);
+                if (op.equals("player.swap")) {
+                    String box = string(step.get("box"));
+                    must(box.endsWith(".box"), "Expected a prior box reference");
+                    reference(box,prior,actors);
+                    must(integer(step.get("slot")) <= 26 && integer(step.get("hotbar")) <= 8,
+                            "Expected chest slot 0..26 and hotbar index 0..8");
                 }
                 if (op.startsWith("blueprint.")) {
                     blueprints.check(step,preflight);
@@ -217,7 +271,7 @@ public final class Contract {
                                 "Expected 1..32 inventories");
                 }
                 String mode = mode(op);
-                if (flag(step,"load") || !("observe".equals(mode) || "assert.equal".equals(op) || "wait.ticks".equals(op))) {
+                if (flag(step,"load") || !("observe".equals(mode) || Assertions.handles(op) || "wait.ticks".equals(op))) {
                     String participant = str(step,"actor",owner);
                     if ("player.transfer".equals(op)) participant = actors.contains(str(step,"from",""))
                             ? str(step,"from","") : str(step,"to","");

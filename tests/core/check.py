@@ -28,6 +28,54 @@ def vectors():
         target[field[-1]] = value
         return case
 
+    def observe(*steps):
+        return change(["steps"], [{"id": "p", "op": "world.get", "at": [8,80,8]}, *steps])
+
+    def series(**options):
+        return {"op":"observe.series", "at":[8,80,8], "id":"a",
+                "fields":["sample:slots","sample:burn_remaining"], "ticks":8, **options}
+
+    def condition(**options):
+        return {"id":"a","op":"wait.machine","at":[8,80,8],"field":"sample:slots",
+                "ticks":8,"expected":3,"compare":"gte","stable":2, **options}
+
+    def assertion(name, **options):
+        return {"id":"test","op":"assert."+name,**options}
+
+    for name, step in [
+        ("range", assertion("range",field="p.meta",min=-1.25,max=5)),
+        ("delta", assertion("delta",before="p.xyz.0",after="p.xyz.2",expected=0)),
+        ("total", assertion("total",fields=["p.xyz.0","p.xyz.1"],expected=88)),
+        ("series",series()),("scalar",condition(compare="ne",expected="idle")),
+        ("threshold",condition()),("exact_deadline",condition(stable=9)),
+        ("waitblock",{"id":"a","op":"wait.block","at":[8,80,8],"block":"minecraft:stone","ticks":4,"stable":3}),
+    ]:
+        case=observe(step)
+        case["actor"]["id"]="observer"
+        yield name,case,"OK"
+    for name, step in [
+        ("inverted",assertion("range",field="p.meta",min=6,max=5)),
+        ("bool_limit",assertion("range",field="p.meta",min=False,max=10)),
+        ("bad_number",assertion("range",field="p.meta",min=0,max="1")),
+        ("self_delta",assertion("delta",before="p.xyz.0",after="p.xyz.0",expected=0)),
+        ("later_delta",assertion("delta",before="p.xyz.0",after="later.xyz.0",expected=0)),
+        ("empty_delta",assertion("delta",before="p.",after="p.xyz.0",expected=0)),
+        ("duplicate_total",assertion("total",fields=["p.xyz.0","p.xyz.0"],expected=16)),
+        ("single_total",assertion("total",fields=["p.meta"],expected=0)),
+        ("excess_total",assertion("total",fields=["p."+str(i) for i in range(33)],expected=0)),
+        ("absent_column",series(fields=["missing:slots"])),
+        ("duplicate_column",series(fields=["sample:slots"]*2)),
+        ("column_invalid",series(fields=["world.get"])),
+        ("no_columns",series(fields=[])),("too_many_ticks",series(ticks=201)),
+        ("series_blocks",series(ticks=9)),("bad_condition",condition(compare="unknown")),
+        ("nonnumeric_ordered",condition(expected=False)),("null_threshold",condition(expected=None,compare="eq")),
+        ("array_threshold",condition(expected=[1],compare="eq")),("stable_zero",condition(stable=0)),
+        ("stable_long",condition(stable=10)),
+        ("stable_block_long",{"id":"a","op":"wait.block","at":[8,80,8],"block":"minecraft:stone","ticks":4,"stable":6}),
+        ("route_nodes",{"id":"a","op":"world.reachable","at":[8,80,8],"end":[9,80,8],"maxNodes":8193}),
+    ]:
+        yield name,observe(step),"REJECT"
+
     for name, keys, value in [
         ("foreign", ["worldSession"], "other"),
         ("devices", ["runId"], "cOn"),
@@ -89,7 +137,8 @@ def run(gson, jdk):
         raise ValueError("Unexpected Gson 2.2.4")
     actions = loads((ROOT / "protocol/actions.json").read_bytes())
     bounds = {"min":[-32,5,-32],"max":[31,245,31]}
-    status = {"protocol":"1.0","worldSession":"qa-session-01","capabilities":list(actions),
+    status = {"protocol":"1.0","worldSession":"qa-session-01",
+              "capabilities":[*actions,"sample:slots","sample:burn_remaining"],
               "actors":[{"id":key,"kinds":["server_actor"],"write":key!="observer"}
                         for key in ("alice","observer")],
               "writable":["minecraft:stone"],"writes":True,"bounds":bounds,

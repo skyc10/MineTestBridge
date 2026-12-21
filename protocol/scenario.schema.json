@@ -34,6 +34,9 @@
       "type": "string",
       "minLength": 1
     },
+    "number": {
+      "type": "number"
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$",
@@ -354,7 +357,9 @@
               "$ref": "#/$defs/pos"
             },
             "maxNodes": {
-              "$ref": "#/$defs/positive"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8192
             }
           }
         },
@@ -412,6 +417,42 @@
             "id",
             "op",
             "at",
+            "fields",
+            "ticks"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "observe.series"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            },
+            "fields": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/key"
+              }
+            },
+            "ticks": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at",
             "field",
             "expected",
             "ticks"
@@ -430,10 +471,49 @@
               "$ref": "#/$defs/key"
             },
             "expected": {
-              "$ref": "#/$defs/any"
+              "type": [
+                "string",
+                "boolean",
+                "number"
+              ]
             },
             "ticks": {
               "$ref": "#/$defs/positive"
+            },
+            "compare": {
+              "enum": [
+                "eq",
+                "ne",
+                "gt",
+                "gte",
+                "lt",
+                "lte"
+              ]
+            },
+            "stable": {
+              "$ref": "#/$defs/positive"
+            }
+          },
+          "if": {
+            "properties": {
+              "compare": {
+                "enum": [
+                  "gt",
+                  "gte",
+                  "lt",
+                  "lte"
+                ]
+              }
+            },
+            "required": [
+              "compare"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "$ref": "#/$defs/number"
+              }
             }
           }
         },
@@ -529,6 +609,9 @@
             },
             "meta": {
               "$ref": "#/$defs/meta"
+            },
+            "stable": {
+              "$ref": "#/$defs/positive"
             }
           }
         },
@@ -553,6 +636,92 @@
             },
             "expected": {
               "$ref": "#/$defs/any"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "field",
+            "min",
+            "max"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "assert.range"
+            },
+            "field": {
+              "$ref": "#/$defs/str"
+            },
+            "min": {
+              "$ref": "#/$defs/number"
+            },
+            "max": {
+              "$ref": "#/$defs/number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "before",
+            "after",
+            "expected"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "assert.delta"
+            },
+            "before": {
+              "$ref": "#/$defs/str"
+            },
+            "after": {
+              "$ref": "#/$defs/str"
+            },
+            "expected": {
+              "$ref": "#/$defs/number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "fields",
+            "expected"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "assert.total"
+            },
+            "fields": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/str"
+              }
+            },
+            "expected": {
+              "$ref": "#/$defs/number"
             }
           }
         },

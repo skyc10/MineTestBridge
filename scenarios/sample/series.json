@@ -1,0 +1,23 @@
+{
+  "protocol":"1.0","worldSession":"qa-session-01","runId":"external","requestId":"series",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":96,"maxChunks":1},
+  "requires":["sample:slots","sample:burn_remaining","sample:cooking","observe.series","wait.machine","wait.block","assert.delta","assert.range"],
+  "steps":[
+    {"id":"stand","op":"player.teleport","at":[824,80,810]},
+    {"id":"base","op":"world.set","at":[824,79,808],"block":"minecraft:stone"},
+    {"id":"supply","op":"fixture.give","item":"minecraft:furnace","count":1,"slot":0},
+    {"id":"place","op":"player.interact","at":[824,79,808],"face":1},
+    {"id":"ready","op":"wait.block","at":[824,80,808],"block":"minecraft:furnace","stable":3,"ticks":10},
+    {"id":"settled","op":"assert.equal","field":"ready.window.stable","expected":3},
+    {"id":"available","op":"wait.machine","at":[824,80,808],"field":"sample:slots","compare":"gte","expected":3,"stable":4,"ticks":12},
+    {"id":"slots","op":"assert.equal","field":"available.value","expected":3},
+    {"id":"stable","op":"assert.equal","field":"available.window.stable","expected":4},
+    {"id":"observed","op":"observe.series","at":[824,80,808],"fields":["sample:slots","sample:burn_remaining","sample:cooking"],"ticks":8},
+    {"id":"length","op":"assert.equal","field":"observed.count","expected":8},
+    {"id":"first","op":"assert.equal","field":"observed.samples.0.values","expected":[3,0,false]},
+    {"id":"span","op":"assert.delta","before":"observed.firstTick","after":"observed.lastTick","expected":7},
+    {"id":"idle","op":"assert.equal","field":"observed.changes","expected":[0,0,0]},
+    {"id":"unlit","op":"assert.range","field":"observed.samples.7.values.1","min":0,"max":0}
+  ]
+}

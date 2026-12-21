@@ -69,7 +69,7 @@ final class RegistryOps {
                 case "mods": iterator = mods().entrySet().iterator(); break;
                 case "fields":
                     List<String> fields = new ArrayList<>(Arrays.asList("world.get","world.scan","world.chunk",
-                            "observe.tile","observe.performance","observe.timeline","inventory.read",
+                            "observe.tile","observe.machine","observe.series","observe.performance","observe.timeline","inventory.read",
                             "inventory.inspect","player.state","world.reachable","world.clearance"));
                     fields.addAll(MachineFields.describe().keySet());
                     iterator = fields.iterator();

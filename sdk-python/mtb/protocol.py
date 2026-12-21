@@ -22,6 +22,7 @@ DEVICE = re.compile(r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", re.I)
 RESOURCE = re.compile(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+")
 CAPABILITY = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]{0,127}")
 KINDS = ("server_actor", "fake_player", "real_client")
+ASSERTIONS = frozenset(("assert.equal", "assert.range", "assert.delta", "assert.total"))
 
 
 class BridgeError(Exception):
@@ -155,6 +156,8 @@ def _valid(value, kind: str) -> bool:
         return type(value) is bool
     if kind == "int":
         return integer(value)
+    if kind == "number":
+        return type(value) in (int, float)
     if kind == "nat":
         return integer(value, 0)
     if kind == "positive":
@@ -176,10 +179,27 @@ def _references(step: dict, prior: dict[str, str], actors: set[str]) -> None:
     op = step["op"]
     if "actor" in step:
         _require(step["actor"] in actors, "undeclared step actor", step=step["id"])
-    if op in ("assert.equal", "wait.until") and "field" in step:
-        source, sep, suffix = step["field"].partition(".")
-        _require(source in prior and sep and all(suffix.split(".")),
-                 "field must refer to an earlier step", step=step["id"])
+    if op in ASSERTIONS:
+        if op == "assert.delta":
+            fields = [step["before"], step["after"]]
+        elif op == "assert.total":
+            fields = step["fields"]
+            _require(2 <= len(fields) <= 32, "expected 2..32 numeric observations", step=step["id"])
+        else:
+            fields = [step["field"]]
+            if op == "assert.range":
+                _require(Decimal(str(step["min"])) <= Decimal(str(step["max"])),
+                         "inverted range", step=step["id"])
+        _require(len(set(fields)) == len(fields), "repeated assertion operand", step=step["id"])
+        for field in fields:
+            source, sep, suffix = field.partition(".")
+            _require(source in prior and sep and all(suffix.split(".")),
+                     "field must refer to an earlier step", step=step["id"])
+    if op == "player.swap":
+        _require(step["box"].endswith(".box") and prior.get(step["box"][:-4]) in
+                 ("fixture.box", "fixture.attachBox"), "expected a prior box fixture", step=step["id"])
+        _require(step["slot"] <= 26 and step["hotbar"] <= 8,
+                 "expected chest slot 0..26 and hotbar index 0..8", step=step["id"])
     if op.startswith("blueprint."):
         for key in ("source", "baseline"):
             if key in step:
@@ -218,6 +238,9 @@ def _location(step: dict, bounds: dict | None, chunks: set, maximum: int) -> Non
         _require(position(end), "position overflow", step=step["id"])
     elif step["op"] == "world.reachable":
         end = step["end"]
+        _require(step.get("maxStep", 0) <= 1 and step.get("maxDrop", 0) <= 3
+                 and step.get("maxNodes", 1024) <= 8192,
+                 "expected maxStep 0..1, maxDrop 0..3, maxNodes 1..8192", step=step["id"])
     if bounds is not None:
         _require(isinstance(bounds, dict) and all(position(bounds.get(k)) for k in ("min", "max")),
                  "invalid status bounds", "INVALID_STATUS")
@@ -247,7 +270,7 @@ def _permissions(scene: dict, status: dict) -> None:
     owner = scene["actor"]["id"]
     for step in scene["steps"]:
         op = step["op"]
-        if not step.get("load") and (_actions()[op]["mode"] == "observe" or op in ("wait.ticks", "assert.equal")):
+        if not step.get("load") and (_actions()[op]["mode"] == "observe" or op in ASSERTIONS or op == "wait.ticks"):
             continue
         identities = [owner]
         if "actor" in step:
@@ -294,6 +317,7 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
     prior = {}
     chunks = set()
     plans = Footprints()
+    series_cells = 0
     for step in steps:
         _require(isinstance(step, dict) and valid_id(step.get("id")), "invalid step id")
         _require(step["id"] not in prior, "duplicate step id", step=step["id"])
@@ -308,6 +332,25 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
                 _require(_valid(step[name], kind), f"invalid {kind} in {name}", step=step["id"])
         if op in ("observe.machine", "wait.machine"):
             needed.add(step["field"])
+        if op == "observe.series":
+            fields = step["fields"]
+            amount = len(fields) * step["ticks"]
+            _require(1 <= len(fields) <= 8 and step["ticks"] <= 200 and amount <= 1024,
+                     "expected 1..8 fields, 1..200 ticks and at most 1024 values", step=step["id"])
+            _require(len(set(fields)) == len(fields) and all(_valid(x, "key") for x in fields),
+                     "invalid or duplicate field", step=step["id"])
+            needed.update(fields)
+            series_cells += amount
+        if op in ("wait.machine", "wait.block"):
+            _require(step.get("stable", 1) <= step["ticks"] + 1,
+                     "stability window exceeds deadline", step=step["id"])
+        if op == "wait.machine":
+            comparison = step.get("compare", "eq")
+            scalar = step["expected"]
+            _require(type(scalar) in (str, bool, int, float), "expected a scalar machine field", step=step["id"])
+            _require(comparison in ("eq", "ne") or
+                     (comparison in ("gt", "gte", "lt", "lte") and _valid(scalar, "number")),
+                     "expected a numeric threshold and a valid comparator", step=step["id"])
         if "peer" in step:
             clients = {a["id"] for a in extras if a["kind"] == "real_client"}
             _require(scenario["actor"]["kind"] == "real_client" and step["peer"] in clients,
@@ -329,8 +372,8 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
             footprint = {"id": step["id"], "op": "world.bounds",
                          "at": placement.origin, "size": placement.size}
             _location(footprint, status.get("bounds") if status else None, chunks, limits["maxChunks"])
-            _require(plans.charged <= limits["maxBlocks"], "plan position budget exceeded",
-                     "BUDGET_EXCEEDED", step=step["id"])
+        _require(plans.charged + series_cells <= limits["maxBlocks"], "position budget exceeded",
+                 "BUDGET_EXCEEDED", step=step["id"])
         needed.add(op)
         prior[step["id"]] = op
     missing = []

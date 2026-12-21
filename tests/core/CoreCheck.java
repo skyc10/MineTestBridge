@@ -133,6 +133,63 @@ public final class CoreCheck {
         return obj("id","expected","op","assert.equal","field",field,"expected",expected);
     }
 
+    private static void observations() {
+        JsonObject source = obj("xyz",arr(1,2,3),"counts",arr(9007199254740992L,9007199254740993L),
+                "fraction",arr(0.1,0.2),"flag",true,"null",null);
+        Map<String,JsonObject> results = Collections.singletonMap("s",source);
+        check(flag(Assertions.evaluate(obj("op","assert.delta","before","s.counts.0","after","s.counts.1",
+                "expected",1),results),"passed"),"integer delta past 2^53");
+        check(flag(Assertions.evaluate(obj("op","assert.total","fields",arr("s.fraction.0","s.fraction.1"),
+                "expected",0.3),results),"passed"),"exact decimal sum");
+        check(flag(Assertions.evaluate(obj("op","assert.range","field","s.fraction.0","min",0.1,
+                "max",0.1),results),"passed"),"inclusive range");
+        bad("FIELD_UNAVAILABLE",()->Assertions.evaluate(obj("op","assert.delta","before","s.counts.7",
+                "after","s.counts.1","expected",1),results));
+        bad("FIELD_TYPE",()->Assertions.evaluate(obj("op","assert.total","fields",arr("s.flag","s.null"),
+                "expected",1),results));
+        bad("FIELD_TYPE",()->Assertions.evaluate(obj("op","assert.range","field","s.null","min",0,
+                "max",1),results));
+        bad("ASSERTION_FAILED",()->Assertions.evaluate(obj("op","assert.total","fields",arr("s.counts.0",
+                "s.counts.1"),"expected",18014398509481984L),results));
+        check(ObservationWindow.matches(value(9007199254740993L),value(9007199254740992L),"gt"),"large comparison");
+        check(ObservationWindow.matches(value("idle"),value("active"),"ne"),"string inequality");
+        check(ObservationWindow.matches(value(4),value(4.0),"gte"),"numeric threshold");
+        check(ObservationWindow.matches(value(4.0),value(4),"eq"),"integral decimal");
+        bad("FIELD_TYPE",()->ObservationWindow.matches(value("0"),value(0),"ne"));
+        bad("FIELD_TYPE",()->ObservationWindow.matches(value(false),value(true),"gt"));
+        ObservationWindow waiting = new ObservationWindow(obj("ticks",6,"stable",3));
+        check(!waiting.observe(10,true,obj()) && !waiting.observe(11,false,obj())
+                && !waiting.observe(12,true,obj()) && !waiting.observe(14,true,obj())
+                && !waiting.observe(15,true,obj()) && waiting.observe(16,true,obj()),"reset after mismatch and gap");
+        check(num(waiting.progress(),"missedTicks",0)==1 && num(waiting.progress(),"stable",0)==3,"window detail");
+        bad("INVALID_TICK",()->waiting.observe(16,true,obj()));
+        ObservationWindow timeout = new ObservationWindow(obj("ticks",2,"stable",2));
+        check(!timeout.observe(0,true,obj()) && !timeout.observe(1,false,obj()),"not yet stable");
+        try {
+            timeout.observe(2,true,source);
+            throw new AssertionError("timeout expected");
+        } catch (Problem p) {
+            check(p.code.equals("CONDITION_TIMEOUT") && source.equals(p.details.get("observed"))
+                    && num(p.details.getAsJsonObject("window"),"longest",0)==1,"timeout evidence");
+        }
+        FieldSeries series = new FieldSeries(obj("fields",arr("sample:a","sample:b"),"ticks",3));
+        check(!series.add(20,arr(false,9007199254740992L)),"series starts");
+        JsonObject saved = series.progress();
+        bad("INCOMPLETE_SERIES",series::result);
+        bad("OBSERVATION_GAP",()->series.add(22,arr(false,9007199254740992L)));
+        bad("INVALID_OBSERVATION",()->series.add(21,arr(false)));
+        bad("INVALID_OBSERVATION",()->series.add(21,arr(false,null)));
+        check(!series.add(21,arr(true,9007199254740993L)) && series.add(22,arr(false,9007199254740993L)),
+                "one row per tick");
+        JsonObject stream = series.result();
+        check(saved.get("changes").equals(arr(0,0)) && stream.get("changes").equals(arr(2,1))
+                && num(stream,"lastTick",0)==22 && stream.getAsJsonArray("samples").size()==3,"change counts");
+        bad("BUDGET_EXCEEDED",()->new FieldSeries(obj("fields",arr("a","b","c","d","e","f"),"ticks",200)));
+        FieldSeries large = new FieldSeries(obj("fields",arr("a","b"),"ticks",200));
+        String text = new String(new char[1024]).replace((char)0,'界');
+        bad("BUDGET_EXCEEDED",()->{for(int i=1;i<=200;i++) large.add(i,arr(text,text));});
+    }
+
     private static void engine() throws Exception {
         try (Engine engine = start()) {
             JsonObject outside=write("outside"); outside.add("at",arr(100,80,8));
@@ -162,6 +219,20 @@ public final class CoreCheck {
             publish(scene("missing",400,5,read("inspect"),assertion("inspect.unknown",0)));
             JsonObject unavailable=result(engine,"missing","FINISHED","BLOCKED");
             check(str(unavailable.getAsJsonObject("firstDifference"),"code","").equals("FIELD_UNAVAILABLE"),"missing");
+            publish(scene("numbers",400,5,read("initial"),read("last"),
+                    obj("id","within","op","assert.range","field","last.count","min",1,"max",2),
+                    obj("id","movement","op","assert.delta","before","initial.count","after","last.count","expected",0),
+                    obj("id","sum","op","assert.total","fields",arr("initial.count","last.count"),"expected",2)));
+            JsonObject numbers=result(engine,"numbers","FINISHED","PASS");
+            check(num(numbers,"assertions",0)==3 && num(numbers,"completed",0)==5,"numeric receipt count");
+            publish(scene("wrong",400,5,read("r"),
+                    obj("id","missing","op","assert.total","fields",arr("r.xyz.0","r.count"),"expected",10),
+                    write("never")));
+            JsonObject wrong=result(engine,"wrong","FINISHED","FAIL");
+            JsonObject difference=wrong.getAsJsonObject("firstDifference");
+            check(num(difference,"actual",-1)==9 && num(difference,"expected",-1)==10 &&
+                    difference.get("xyz").equals(arr(8,80,8)) && difference.getAsJsonArray("operands").size()==2 &&
+                    num(wrong,"assertions",0)==1 && num(wrong,"completed",0)==1,"sum evidence and failed stop");
             publish(scene("unloaded",400,5,read("unloaded")));
             JsonObject blocked=result(engine,"unloaded","FINISHED","BLOCKED");
             check(blocked.getAsJsonObject("firstDifference").has("evidence"),"failure evidence");
@@ -209,6 +280,7 @@ public final class CoreCheck {
     public static void main(String[] args) throws Exception {
         base=Paths.get(args[0]);
         contracts(base.resolve("vectors.json"),Paths.get(args[1]));
+        observations();
         engine();
         System.out.println("Core assertions: "+checks+" PASS (offline, Java 8 API, only Gson)");
     }

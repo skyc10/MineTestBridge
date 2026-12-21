@@ -26,7 +26,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 
 ## 动作索引
 
-下表共 69 项，所有步骤还需要 `id`、`op`。`pos` 是三整数 XYZ，`key` 是资源键，`nat` 非负，`positive` 正整数，`meta` 范围 0–15。`requires` 可列操作和字段。运行时只可用 `status.capabilities` 与策略允许的子集。`blueprint.*` 须二选一给出 `plan` 或前一步 `source`。观察时 `load=true` 另需写权限。详细语义见 [角色](Actors.md)、[蓝图](Blueprint.md)、[客户端](Client.md)、[Qz](Qz.md)、[GT](GT.md) 和 [GT UI](GT-Client.md)。
+下表共 73 项，所有步骤还需要 `id`、`op`。`pos` 是三整数 XYZ，`key` 是资源键，`nat` 非负，`positive` 正整数，`meta` 范围 0–15。`requires` 可列操作和字段。运行时只可用 `status.capabilities` 与策略允许的子集。`blueprint.*` 须二选一给出 `plan` 或前一步 `source`。观察时 `load=true` 另需写权限。详细语义见 [角色](Actors.md)、[蓝图](Blueprint.md)、[客户端](Client.md)、[Qz](Qz.md)、[GT](GT.md) 和 [GT UI](GT-Client.md)。
 
 | 操作 | 模式 | 必填参数与类型 | 选填参数与类型 |
 | --- | --- | --- | --- |
@@ -42,12 +42,16 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 | `world.reachable` | observe | `at` pos、`end` pos | `maxNodes` positive |
 | `observe.tile` | observe | `at` pos | `nbt` bool |
 | `observe.machine` | observe | `at` pos、`field` key | — |
-| `wait.machine` | observe | `at` pos、`field` key、`expected` any、`ticks` positive | — |
+| `observe.series` | observe | `at` pos、`fields` strings、`ticks` positive | — |
+| `wait.machine` | observe | `at` pos、`field` key、`expected` any、`ticks` positive | `compare` str、`stable` positive |
 | `observe.performance` | observe | `ticks` positive | — |
 | `observe.timeline` | observe | `at` pos、`ticks` positive | — |
 | `wait.ticks` | control | `ticks` positive | — |
-| `wait.block` | observe | `at` pos、`block` key、`ticks` positive | `meta` meta |
+| `wait.block` | observe | `at` pos、`block` key、`ticks` positive | `meta` meta、`stable` positive |
 | `assert.equal` | control | `field` str、`expected` any | — |
+| `assert.range` | control | `field` str、`min` number、`max` number | — |
+| `assert.delta` | control | `before` str、`after` str、`expected` number | — |
+| `assert.total` | control | `fields` strings、`expected` number | — |
 | `fault.remove` | fault | `at` pos | `block` key、`meta` meta |
 | `fault.obstruct` | fault | `at` pos、`block` key | `meta` meta |
 | `fault.power` | fault | `at` pos、`enabled` bool | — |
@@ -99,6 +103,21 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 | `gtclient.open` | interact | `at` pos、`reading` id | — |
 | `gtclient.inspect` | observe | `at` pos | `capture` id |
 | `gtclient.close` | interact | `at` pos | — |
+
+## 数值断言和逐刻观察
+
+[箱子守恒](../scenarios/world/conservation.json) 演示从七件物品中转入三件。前后库存均从游戏读取。引用形如 `after.counts.1`，仅指向本任务已经确认的步骤和下标，不能执行表达式。
+
+- `assert.range` 要求 `min ≤ field ≤ max`。上下界相等时也允许。支持有符号整数和小数。
+- `assert.delta` 计算 `after − before`，例如支出三件填 `expected=-3`。两个路径须不同。
+- `assert.total` 加总 2 至 32 个不同路径，与独立给定的 `expected` 对照。不要把同一库存的两个别名或不同单位相加。
+- 服务端按 JSON 数值做十进制比较，避免大整数转双精度后丢失差异。缺字段和类型错误分别返回 `FIELD_UNAVAILABLE` 和 `FIELD_TYPE`。布尔值、数字字符串和 null 不能充当数值。有效观测不符合预期时给出 `ASSERTION_FAILED`，差值和总量还会列出各项操作数。Python 原生浮点数的写入精度取决于输入，精确业务计量优先用整数单位。
+
+[空炉采样](../scenarios/sample/series.json) 使用外部只读 SPI。无插件时相关字段缺失，应在场景开始前拒绝。位置预算同时计入蓝图体积和采样字段读数。不要将观察值自动填回预期。
+
+- `observe.series` 在同一个方块实体上每刻读取 1–8 个不同字段，长度为 1–200 刻，总计最多 1,024 个值，行数据上限 256 KiB。每次字段读取消耗一个位置预算。`fields`、`columns`、`samples[i].values` 和 `changes` 的列顺序一致。后者统计相邻采样中值改变的次数。被替换的实体、不可读值或断档都不会被补值。只有同一刻各字段由同一游戏线程顺序读取的保证。
+- `wait.machine` 接受 `compare=eq|ne|lt|lte|gt|gte`，默认精确相等。两种相等判断要求类型一致，排序比较仅接受数值。`wait.machine` 和 `wait.block` 可传 `stable`，表示连续满足条件所需的服务端刻数，默认 1。初次观察算第 0 刻，包含截止刻。缺刻或不满足会重置连续计数。
+- `window` 保存实际观测区间、连续和最长命中数。运行时可查看 `progress.json`。先执行上述空炉场景后，再提交 [超时负例](../scenarios/sample/series-timeout.json)，预期第 4 刻仍未点燃，5 次读数均为 false，返回 `BLOCKED / CONDITION_TIMEOUT`。超时本身不会产生通过断言。
 
 ## 输出和限制
 

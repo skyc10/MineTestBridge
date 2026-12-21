@@ -22,7 +22,8 @@ public final class MachineFields {
     private MachineFields() {}
 
     public static synchronized void register(String name, String version, String type, String unit, Reader reader) {
-        if (!name.matches("[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_.-]{0,63}") || reader == null ||
+        if (name==null || !name.matches("[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_.-]{0,63}") || reader == null ||
+                version==null || version.isEmpty() || version.length()>128 || unit==null || unit.length()>64 ||
                 READERS.containsKey(name) || !Arrays.asList("string","number","boolean").contains(type))
             throw new IllegalArgumentException("Invalid or duplicate machine field " + name);
         String namespace = name.substring(0,name.indexOf(':'));
@@ -34,13 +35,21 @@ public final class MachineFields {
 
     static Map<String,JsonObject> describe() { return Collections.unmodifiableMap(FIELDS); }
 
-    static JsonObject read(ForgeContext ctx,int[] p,String name) {
-        Reader reader = READERS.get(name);
-        if (reader == null) throw new Problem("UNSUPPORTED","Missing observation field " + name,p);
+    static TileEntity target(ForgeContext ctx, int[] p) {
         ctx.requireLoaded(p[0],p[1],p[2]);
-        ctx.charge(1);
         TileEntity te = WorldOps.tile(ctx.world,p[0],p[1],p[2]);
         if (te == null || te.isInvalid()) throw new Problem("MISSING_TILE","No valid block entity",p);
+        return te;
+    }
+
+    static JsonObject read(ForgeContext ctx,int[] p,String name) {
+        return read(ctx,p,name,target(ctx,p));
+    }
+
+    static JsonObject read(ForgeContext ctx,int[] p,String name,TileEntity te) {
+        Reader reader = READERS.get(name);
+        if (reader == null) throw new Problem("UNSUPPORTED","Missing observation field " + name,p);
+        ctx.charge(1);
         JsonElement scalar = reader.read(te);
         if (scalar == null || scalar.isJsonNull()) throw new Problem("FIELD_UNAVAILABLE",name,p);
         if (!scalar.isJsonPrimitive()) throw new Problem("INVALID_OBSERVATION","Expected a scalar",p);

@@ -3,6 +3,8 @@ package mtb.forge;
 import com.google.gson.*;
 import java.util.*;
 import mtb.core.Problem;
+import mtb.core.FieldSeries;
+import mtb.core.ObservationWindow;
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.server.MinecraftServer;
@@ -18,6 +20,9 @@ final class WorldOps {
     private long started = -1;
     private VolumeScan scan;
     private PathProbe path;
+    private FieldSeries series;
+    private ObservationWindow window;
+    private TileEntity watched;
     private JsonArray timeline = new JsonArray();
     private final List<Long> samples = new ArrayList<>();
     private long peak;
@@ -87,6 +92,9 @@ final class WorldOps {
             started = -1;
             scan = null;
             path = null;
+            series = null;
+            window = null;
+            watched = null;
         }
         return result;
     }
@@ -143,15 +151,13 @@ final class WorldOps {
             case "observe.tile":
                 ctx.charge(1);
                 return TileProbe.read(ctx,p,flag(step,"nbt"));
-            case "observe.machine": case "wait.machine":
-                JsonObject reading = MachineFields.read(ctx,p,str(step,"field",""));
-                if ("observe.machine".equals(op) || reading.get("value").equals(step.get("expected"))) return reading;
-                if (elapsed >= ticks) {
-                    Problem failure = new Problem("CONDITION_TIMEOUT","Timed out waiting for machine field",p);
-                    failure.details.add("observed",reading);
-                    throw failure;
-                }
-                return null;
+            case "observe.machine": return MachineFields.read(ctx,p,str(step,"field",""));
+            case "observe.series": return sampleFields(ctx,step,p);
+            case "wait.machine":
+                JsonObject reading = MachineFields.read(ctx,p,str(step,"field",""),target(ctx,p));
+                boolean match = ObservationWindow.matches(reading.get("value"),step.get("expected"),
+                        str(step,"compare","eq"));
+                return await(ctx,step,reading,match);
             case "observe.timeline":
                 if (ticks > 2048) throw new Problem("BUDGET_EXCEEDED","At most 2048 samples");
                 // Vanilla weak power may query strong power in the next ring.
@@ -172,14 +178,59 @@ final class WorldOps {
                 return data;
             case "wait.block":
                 if (elapsed == 0) resolve(str(step,"block",""));
-                ctx.requireLoaded(x,y,z);
                 ctx.charge(1);
-                if (str(step,"block","").equals(key(ctx.world.getBlock(x,y,z))) &&
-                        (!step.has("meta") || ctx.world.getBlockMetadata(x,y,z) == num(step,"meta",0)))
-                    return obj("xyz",p,"elapsed",elapsed,"tick",ctx.tick,"matched",true);
-                if (elapsed >= ticks) throw new Problem("CONDITION_TIMEOUT","Block condition not satisfied",p);
-                return null;
+                JsonObject seen = block(ctx,x,y,z);
+                boolean same = str(step,"block","").equals(str(seen,"block",""))
+                        && (!step.has("meta") || num(seen,"meta",0)==num(step,"meta",0));
+                return await(ctx,step,seen,same);
             default: throw new Problem("UNSUPPORTED",op);
         }
+    }
+
+    private TileEntity target(ForgeContext ctx,int[] p) {
+        TileEntity current = MachineFields.target(ctx,p);
+        if (watched!=null && watched!=current)
+            throw new Problem("TILE_CHANGED","Block entity was replaced during observation",p);
+        watched = current;
+        return current;
+    }
+
+    private JsonObject await(ForgeContext ctx,JsonObject step,JsonObject reading,boolean match) {
+        if (window==null) window = new ObservationWindow(step);
+        boolean satisfied = window.observe(ctx.tick,match,reading);
+        JsonObject state = window.progress();
+        if (!satisfied) {
+            ctx.progress(obj("observed",reading,"window",state));
+            return null;
+        }
+        reading.add("window",state);
+        reading.add("elapsed",state.get("elapsed"));
+        reading.addProperty("matched",true);
+        return reading;
+    }
+
+    private JsonObject sampleFields(ForgeContext ctx,JsonObject step,int[] p) {
+        if (series==null) series = new FieldSeries(step);
+        TileEntity te = target(ctx,p);
+        JsonArray values = new JsonArray();
+        try {
+            for (JsonElement name : step.getAsJsonArray("fields"))
+                values.add(MachineFields.read(ctx,p,name.getAsString(),te).get("value"));
+            if (!series.add(ctx.tick,values)) {
+                ctx.progress(series.progress());
+                return null;
+            }
+        } catch (Problem failure) {
+            failure.details.add("progress",series.progress());
+            throw failure;
+        }
+        JsonObject result = series.result();
+        result.add("xyz",value(p));
+        result.addProperty("source",te.getClass().getName());
+        JsonArray columns = new JsonArray();
+        for (JsonElement name : step.getAsJsonArray("fields"))
+            columns.add(MachineFields.describe().get(name.getAsString()));
+        result.add("columns",columns);
+        return result;
     }
 }
