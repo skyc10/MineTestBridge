@@ -61,6 +61,21 @@ python3 -B tools/memory_plan.py --profile gtnh --clients 2
 
 预检拒绝会记录 `blocked` 和 `error`，`tasks` 为空、`matched=false`，不沿用旧停服结论。确认未启动后，先处理阻塞再用新批次号排队。若已启动、回执丢失或副作用未知，先对账进程、日志和任务终态。更换批次号不会清理场地，禁止自动重放可能已执行的操作。
 
+### 停服后核对批次
+
+在已验证的发行包根运行以下命令。`$W` 指向私有工作根，专服目录位于其下一层或两层。将示例运行号替换为本次应执行的完整清单，输出目录须为新目录。
+
+```bash
+python3 -B tools/audit_lab.py --work "$W" --release RELEASE.json --out "$W/batch-review" \
+    --expect base restored pairgt1 pairgt2
+```
+
+`index.json` 保存逐批结果，`index.md` 摘录运行号、状态、退出码、预检数值、已知阻塞码及任务首错步骤和坐标，不复制原始错误消息、路径或进程日志。两份文件都留在私有目录。退出码 `0` 对应 `CONSISTENT`，仅说明所列来源和回执一致。预期负例仍保留 `FAIL`、`BLOCKED` 或 `UNSUPPORTED`，只读观察保留 `OBSERVED`。审计不重跑断言，也不代替图像、性能和业务验收。任何缺口或矛盾都需复核，总状态为 `REVIEW`，退出码 `1`。
+
+- 缺少预期批次标为 `NOT_RUN`。`serverStarted=false` 且无相反证据才标 `NOT_STARTED`。先查 `blocked`、`portCheck`、`portRecheck` 和 `mcpPreflight`。启动器零等待复检失败可以有 `launcherExit`，但若还出现 JVM 退出码、世界会话、停服结果、实际任务或矛盾的检查记录，则标为 `REVIEW`。旧格式保留原有进程字段的证据边界，不推断新的启动器回执。
+- 专服套件、MCP 和各个 GT 阶段分别核对。`missingChecks` 列出缺失或不完整的检查。即使 MCP 中断，仍保留与本次世界及构建相符的套件任务。GT 只按 `gt` 与 `gtRuns` 共同确认的阶段取证，失败阶段内部可能已有写入，不猜测未记录的组号。检查器不扫描所有未引用的任务。
+- `missing` 按计划顺序列出缺少直接回执的任务。`notReached` 仅列已核实前一任务未达预期并导致中断的后续任务。若 `parallel` 在 `sample` 出现 `NO_FRAME_OVERLAP`，计划中的 `parallel-race` 可以据此确认未进入。若 `parallel-race` 在 `dual` 出现 `CLIENT_DESYNC`，保留这条实际争抢任务的结论和坐标。单纯缺少回执不能判断动作是否发生，先按原任务号核对，禁止自动重发。
+
 ## 交互调试
 
 在已初始化、停机且未占用的专服上启动下列受控窗口。另一个同机终端设置 `MTB_ROOT="$S/mtb"` 后使用安装版 SDK、CLI 或 [Codex MCP](SDK.md)。按 `interactive` 回执获取本次会话，先查状态。用完可提前创建该批次的 `supervisor/lab-debug01/finish` 空标记。到期时运行器请求取消当前任务并正常停服。不要在临近到期时提交长任务。
