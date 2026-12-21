@@ -14,6 +14,23 @@ spec.loader.exec_module(check)
 
 
 class ParallelChecks(unittest.TestCase):
+    def test_selection_default_and_optional_suites(self):
+        default = check.selection(None, False, False)
+        self.assertEqual(default["mode"], "all")
+        self.assertEqual(default["missing"], ["mcp", "fixtures"])
+        self.assertEqual(default["enabled"], list(check.UNITS[:-2]))
+        full = check.selection(None, True, True)
+        self.assertEqual(full["enabled"], list(check.UNITS))
+        from impact import plan
+        delta = check.selection(plan(["tests/qz/test_cards.py"]), False, False)
+        self.assertEqual(delta["mode"], "since")
+        self.assertEqual(delta["enabled"], ["core", "qz", "client"])
+        self.assertEqual(delta["missing"], ["fixtures"])
+        self.assertIn("mcp", delta["notSelected"])
+        doc = check.selection(plan(["README.md"]), True, True)
+        self.assertEqual(doc["enabled"], ["core"])
+        self.assertEqual(doc["missing"], [])
+
     def test_exactly_once_and_bounded_concurrency(self):
         threads, recorded = set(), []
         barrier = threading.Barrier(2, timeout=10)

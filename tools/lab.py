@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 
-from instance import BASE, instance, safe, require, settings, sha
+from instance import BASE, WORLD, instance, safe, require, settings, sha
 from build import MODS, VERSION
 import launch_checks
 import memory_plan
@@ -402,6 +402,13 @@ def check_memory(args, record):
 def run(args):
     server, policy = instance(args.server)
     settings(server, policy)
+    if getattr(args, "quick", False):
+        # Check after cloud.py's flock wait, before creating any batch or process.
+        require(policy["profile"] == "forge" and policy["writes"] is True and "snapshot" not in policy
+                and {p.name for p in safe(server / WORLD).iterdir()} == {".mtb-isolated"}
+                and {p.name for p in safe(server / "mtb").iterdir()} == {"policy.json"}
+                and not any(safe(server / "supervisor").iterdir()),
+                "Quick needs an unused writable Forge instance")
     require(valid_id(args.run_id), "Invalid run ID")
     throughput = getattr(args, "blueprint_throughput", False)
     require(not throughput or not args.game, "Use --blueprint-throughput only for server-side native work")
@@ -625,6 +632,7 @@ def arguments(argv=None):
     parser.add_argument("--gt-phase", choices=["discover","fixtures","reload","ports"], action="append", default=[])
     parser.add_argument("--gt-id", help="Shared GT group ID across reloads. Ports always use --run-id")
     parser.add_argument("--check-server",action="store_true",help="Run the fresh-world server regression")
+    parser.add_argument("--quick", action="store_true", help="Fresh Forge MCP and four server scenarios")
     parser.add_argument("--restore-from",type=Path,help="Exchange root of the stopped server before restore")
     parser.add_argument("--original-id",default="baseline",help="Original run ID for restored repro check")
     parser.add_argument("--check-mcp",action="store_true",help="Verify using the official MCP SDK in this interpreter")
@@ -634,6 +642,14 @@ def arguments(argv=None):
     renderer.add_argument("--vglrun", type=Path, help="Path to operator-provided VirtualGL wrapper, EGL device 0")
     renderer.add_argument("--software", action="store_true")
     args = parser.parse_args(argv)
+    if args.quick:
+        require(args.writes and not any((args.case, args.game, args.peer_game, args.reconnect,
+                args.gt_phase, args.gt_id, args.gt_fixtures, args.check_server, args.restore_from,
+                args.session_seconds, args.blueprint_throughput, args.allow_actions, args.allow_capture,
+                args.software, args.renderer, args.vglrun)), "Quick requires --writes and no other workload")
+        args.check_mcp = True
+        args.case = [str(BASE / "scenarios" / name) for name in (
+            "actors/box-reload.json", "world/conservation.json", "actors/swap.json", "blueprint/small.json")]
     require(valid_id(args.run_id) and (not args.check_mcp or valid_id(args.run_id+"-mcp"))
             and (not args.check_server or args.restore_from or valid_id(args.run_id+"-guards")),
             "Invalid run ID or generated suite ID")

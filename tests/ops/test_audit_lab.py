@@ -254,10 +254,20 @@ class LabAuditTest(unittest.TestCase):
         data = self.collect()
         self.assertEqual("CONSISTENT",data["status"])
         self.assertEqual({"FAIL":1},data["counts"])
+        item = data["labs"][0]["tasks"][0]
+        self.assertEqual("FAIL", item["expected"])
+        self.assertIs(item["matched"], True)
         self.assertIn("[8, 80, 8]",audit.markdown(data))
+        self.lab["tasks"][0]["expected"] = "PASS"
+        self.save()
+        contradictory = self.collect()["labs"][0]
+        self.assertIn("EXPECTATION_MISMATCH:" + self.task, contradictory["issues"])
+        self.assertNotIn("matched", contradictory["tasks"][0])
+        self.lab["tasks"][0]["expected"] = "FAIL"
         self.lab["planned"][0]["code"] = "OTHER"
         self.save()
         self.assertEqual("REVIEW", self.collect()["status"])
+        self.assertIs(self.collect()["labs"][0]["tasks"][0]["matched"], False)
 
     def test_receipt_must_keep_original_failure_step_and_xyz(self):
         diff = {"step":"check","code":"ASSERTION_FAILED","xyz":[8,80,8]}
@@ -270,6 +280,7 @@ class LabAuditTest(unittest.TestCase):
             self.lab["tasks"][0]["firstDifference"] = {**diff, key:wrong}
             self.save()
             self.assertIn("RECEIPT_MISMATCH:" + self.task, self.collect()["labs"][0]["issues"])
+            self.assertIs(self.collect()["labs"][0]["tasks"][0]["matched"], False)
 
     def test_mcp_pages_are_deduplicated_but_verdict_must_match(self):
         self.lab["checks"]["mcp"] = True

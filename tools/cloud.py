@@ -15,6 +15,8 @@ from instance import BASE, require, safe
 
 
 def command(argv, lock, wait, preset):
+    if preset == "quick":
+        argv = ["--quick", *argv]
     cfg = lab.arguments(argv)
     require(0 <= wait <= 7200, "Lock wait must be 0..7200 seconds")
     require(safe(lock.absolute()).is_file(), "Point --lock at the existing scheduler lock")
@@ -56,7 +58,7 @@ def main():
                                      epilog="See python3 tools/lab.py --help for the other arguments.")
     parser.add_argument("--lock",type=Path,required=True,help="Existing shared job lock")
     parser.add_argument("--lock-wait",type=int,default=1200)
-    parser.add_argument("--preset",choices=["server","visual","duo","custom"],default="custom")
+    parser.add_argument("--preset",choices=["quick","server","visual","duo","custom"],default="custom")
     cfg, argv = parser.parse_known_args()
     require(sys.platform.startswith("linux") and platform.machine()=="x86_64" and os.geteuid()!=0,
             "Run in an unprivileged x86_64 Linux session")

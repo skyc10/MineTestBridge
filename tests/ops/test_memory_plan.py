@@ -123,6 +123,31 @@ class SupervisorTest(unittest.TestCase):
         self.enterContext(patch.object(lab, "deployment_pin", lambda _, files: pin(self.root, files)))
         (self.server / f"mods/MineTestBridge-{lab.VERSION}.jar").write_bytes(b"fixture")
 
+    def test_quick_plan_and_recheck_after_queue(self):
+        cmd = cloud.command(self.argv + ["--installed", "python"], self.lock, 87, "quick")
+        self.assertEqual(["flock", "-w", "87", str(self.lock)], cmd[:4])
+        self.assertNotIn("xvfb-run", cmd)
+        opts = lab.arguments(cmd[cmd.index(str(ROOT / "tools/lab.py")) + 1:])
+        self.assertTrue(opts.check_mcp)
+        cases = [lab.load_case(path, opts.run_id)[0] for path in opts.case]
+        self.assertEqual(["box-reload","conservation","swap","rotation"], [c["requestId"] for c in cases])
+        for extra in (self.one, ["--case","x"], ["--check-server"], ["--gt-phase","ports"],
+                      ["--session-seconds","60"], ["--blueprint-throughput"]):
+            with self.assertRaises(ValueError):
+                cloud.command(self.argv + extra, self.lock, 87, "quick")
+        with self.assertRaises(ValueError):
+            cloud.command(self.argv[:-1], self.lock, 87, "quick")
+        with patch.object(lab, "load_case", side_effect=RuntimeError("ready")):
+            with self.assertRaisesRegex(RuntimeError, "ready"):
+                lab.run(opts)
+            for name in ("mtb/status.json","MTB_Test/level.dat","supervisor/process.json"):
+                path = self.server / name
+                path.touch()
+                with self.assertRaisesRegex(ValueError, "unused writable Forge"):
+                    lab.run(opts)
+                path.unlink()
+        self.assertFalse(self.output.exists())
+
     def test_cloud_exact_order_and_limits(self):
         flags = ["--server-heap-mib", "1700", "--reserve-mib", "2048"]
         for preset, extra, names in [

@@ -16,6 +16,7 @@ import time
 import zipfile
 
 from build import DEPS, DIST, MODS, ROOT, VERSION, classpath, sha
+from impact import UNITS, checkout_plan
 
 sys.path.insert(0,str(ROOT/"sdk-python"))
 from mtb import __version__, loads, validate
@@ -67,7 +68,7 @@ def source_digest(root):
             dirs[:] = sorted(d for d in dirs if d not in ignore)
             for name in sorted(names):
                 path = Path(folder) / name
-                if path.suffix in (".java",".py",".toml",".json",".info",".properties",".jsonl",".csv",".txt"):
+                if name.endswith((".java",".java.in",".py",".toml",".json",".info",".properties",".jsonl",".csv",".txt")):
                     h.update(path.relative_to(root).as_posix().encode() + b"\0" + bytes.fromhex(sha(path)))
     return h.hexdigest()
 
@@ -91,19 +92,39 @@ def execute_units(units, jobs):
             raise
 
 
+def selection(changes, mcp, fixtures):
+    disabled = [name for name, enabled in (("mcp", mcp), ("fixtures", fixtures)) if not enabled]
+    wanted = changes if changes is not None else {
+        "units": list(UNITS), "full": True, "notSelected": [], "reasons": ["default"]}
+    return {**wanted, "mode": "since" if changes is not None else "all",
+            "disabled": disabled, "missing": [u for u in wanted["units"] if u in disabled],
+            "enabled": [u for u in wanted["units"] if u not in disabled]}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",type=Path,required=True,help="New JSON record, never overwritten")
-    parser.add_argument("--with-fixtures",action="store_true",help="Require the 19-card handoff and Qz beta2")
+    parser.add_argument("--with-fixtures",action="store_true",help="Enable 19-card handoff and Qz beta2/beta3 checks")
+    parser.add_argument("--since", help="Limit offline suites to local Git changes since the given commit")
     parser.add_argument("--mcp-python",type=Path,help="Environment containing the official MCP Python SDK")
     parser.add_argument("--reuse",action="store_true",help="Check already built jars")
     parser.add_argument("--jobs", type=int, default=1, choices=range(1, 5),
                         help="Independent offline test workers after a single build (default 1)")
     args=parser.parse_args()
+    inputs = source_digest(ROOT)
+    try:
+        changes = checkout_plan(ROOT, args.since) if args.since is not None else None
+    except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+        parser.error(str(error))
+    scope = selection(changes, args.mcp_python, args.with_fixtures)
+    print("Offline suites:", ", ".join(scope["enabled"]), "mode:", scope["mode"], flush=True)
+    if scope["missing"]:
+        print("Disabled requested suites:", ", ".join(scope["missing"]), flush=True)
     args.out.parent.mkdir(parents=True,exist_ok=True)
     audit={"verdict":"NOT_RUN","python":sys.version.split()[0],"tests":[],"startedMs":int(time.time()*1000)}
     started_ns = time.monotonic_ns()
     audit["jobs"] = args.jobs
+    audit.update(selection=scope, scope="offline-" + scope["mode"], liveVerification="NOT_RUN")
     lock_rows = threading.Lock()
     (ROOT/"build").mkdir(exist_ok=True)
     with args.out.open("x", encoding="utf-8") as output, tempfile.TemporaryDirectory(dir=ROOT/"build") as directory:
@@ -139,7 +160,7 @@ def main():
             print("\n".join(details[-4:]),flush=True)
             return text
         try:
-            inputs = audit["sourceDigest"] = source_digest(ROOT)
+            audit["sourceDigest"] = inputs
             py=sys.executable
             audit["jdk"]=run("javac","javac","-version").strip()
             run("contract",py,"-B","tools/contract.py","--check")
@@ -204,7 +225,8 @@ def main():
                 units["mcp"] = lambda: run("mcp", args.mcp_python, "-B", "tests/python/check_mcp_sdk.py")
             if args.with_fixtures:
                 units["fixtures"] = fixture_checks
-            execute_units(units, args.jobs)
+            check(set(units) == set(UNITS) - set(scope["disabled"]), "Offline suite inventory drift")
+            execute_units({u: units[u] for u in scope["enabled"]}, args.jobs)
             check(inputs == source_digest(ROOT), "Source changed during offline checks")
             check(audit["artifacts"] == artifacts(), "JARs changed during offline checks")
             audit["verdict"]="PASS"
@@ -218,7 +240,7 @@ def main():
             audit["endedMs"]=int(time.time()*1000)
             audit["durationMs"] = (time.monotonic_ns() - started_ns) // 1_000_000
             json.dump(audit,output,ensure_ascii=False,indent=2)
-    print("Offline checks PASS")
+    print("Offline checks PASS (" + scope["mode"] + ", enabled suites only)")
 
 
 if __name__=="__main__":

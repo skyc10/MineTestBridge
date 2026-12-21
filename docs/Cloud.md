@@ -6,6 +6,7 @@
 
 | 场景 | 选择 | 证据 |
 | --- | --- | --- |
+| 最小回归 | `--preset quick --writes`，仅全新 Forge，发布验收加 `--installed "$VP"` | [一次启动](Parallel.md)检查 MCP、箱子、守恒、交换和小蓝图。尚待云端验证 |
 | 通用逻辑 | `--preset server`，无客户端 | 专服箱子、角色、负例、复现和 SDK。可叠加 `--check-mcp` |
 | GUI、外观、Qz | `--game` 开一端。箱子取证选 `--preset visual --allow-actions --allow-capture` | 原生回环连接，GTNH 先找空热键槽。图片只作取证 |
 | 单人同服重连 | 独立新世界，`--game A --writes --allow-actions --reconnect`，不混用其他预设或截图 | 保持专服、世界会话和隔离身份，确认原连接退出，再启动新客户端读取原箱 |

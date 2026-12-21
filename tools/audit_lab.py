@@ -356,6 +356,20 @@ def inspect(folder, target):
                         or plan["code"] and plan["code"] != item.get("code")):
                     unexpected.add(name)
                     issue("UNEXPECTED_RESULT:" + name)
+        # Only the direct case list carries a unique operator expectation.
+        for ref in lab["tasks"]:
+            name = ref["taskId"]
+            item = tasks[name]
+            expected = planned.get(name, {}).get("expected")
+            if (expected not in VERDICTS or actual.count(name) != 1 or not name.startswith(tag + ".")
+                    or item["state"] == "UNVERIFIED" or ref.get("worldSession") != lab["worldSession"]):
+                continue
+            if ref.get("expected", expected) != expected:
+                issue("EXPECTATION_MISMATCH:" + name)
+                continue
+            if all(key in ref for key in ("state", "verdict", "sha256", "assertions")):
+                item.update(expected=expected, matched=ref.get("matched") is True
+                            and name not in mismatches and name not in unexpected)
         # A failed, verified direct case stops lab.py before the next submission. Missing
         # evidence alone (e.g. a transport timeout) never establishes that a case did not run.
         if (row["missing"] and actual and list(planned)[:len(actual)] == actual
