@@ -1,0 +1,15 @@
+{
+  "protocol":"1.0",
+  "runId":"gt-smoke",
+  "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":200,"seconds":30,"maxBlocks":2,"maxChunks":1},
+  "requestId":"ports-missing",
+  "requires":["world.load","world.get","assert.equal","gt.ports"],
+  "steps":[
+    {"id":"load","op":"world.load","at":[108,120,108]},
+    {"id":"empty","op":"world.get","at":[108,120,108]},
+    {"id":"air","op":"assert.equal","field":"empty.block","expected":"minecraft:air"},
+    {"id":"missing","op":"gt.ports","at":[108,120,108]}
+  ]
+}

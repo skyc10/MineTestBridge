@@ -51,6 +51,7 @@ public final class GtChecks {
         GtAdapter.register();
         AdapterGuards.verify(declared);
         if (Boolean.getBoolean("mtb.gt.fixture")) return;
+        PortChecks.verify();
         JsonObject specs = read("protocol/base.json");
         for (Map.Entry<String,JsonElement> e : gt.entrySet()) specs.add(e.getKey(), e.getValue());
         JsonObject config = obj("bounds", obj("min", arr(96, 100, 96), "max", arr(111, 130, 111)),
@@ -61,7 +62,8 @@ public final class GtChecks {
         Set<String> all = new HashSet<>();
         for (Map.Entry<String,JsonElement> e : specs.entrySet()) all.add(e.getKey());
         Contract writable = new Contract(specs, all, policy);
-        for (String name : Arrays.asList("discovery", "fixtures", "reload", "occupied", "forbidden")) {
+        for (String name : Arrays.asList("discovery", "fixtures", "reload", "occupied", "forbidden",
+                "ports", "ports-missing")) {
             writable.validate(scene(name), "gt-smoke." + name);
             passed++;
         }
@@ -71,6 +73,25 @@ public final class GtChecks {
         reject("PERMISSION_DENIED", () -> readOnly.validate(install, task));
         readOnly.validate(scene("discovery"), "gt-smoke.discovery");
         passed++;
+        JsonObject portScene = scene("ports");
+        reject("PERMISSION_DENIED", () -> readOnly.validate(portScene, "gt-smoke.ports"));
+        JsonObject port = obj("id", "sample", "op", "gt.ports", "at", arr(100, 120, 100));
+        portScene.add("steps", arr(port));
+        portScene.add("requires", arr("gt.ports"));
+        readOnly.validate(portScene, "gt-smoke.ports");
+        passed++;
+        for (String key : Arrays.asList("side", "load", "machine", "slot", "energy", "nbt")) {
+            port.addProperty(key, true);
+            reject("INVALID_SCENARIO", () -> writable.validate(portScene, "gt-smoke.ports"));
+            port.remove(key);
+        }
+        port.add("at", arr(95, 120, 100));
+        reject("OUT_OF_BOUNDS", () -> writable.validate(portScene, "gt-smoke.ports"));
+        port.add("at", arr(100, 120, 100));
+        Set<String> noPorts = new HashSet<>(all);
+        noPorts.remove("gt.ports");
+        Contract oldGt = new Contract(specs, noPorts, policy);
+        reject("UNSUPPORTED", () -> oldGt.validate(portScene, "gt-smoke.ports"));
         all.remove("gt.fixture");
         Contract disabled = new Contract(specs, all, policy);
         reject("UNSUPPORTED", () -> disabled.validate(install, task));

@@ -9,10 +9,85 @@ sys.path.insert(0, str(ROOT / "sdk-python"))
 
 from mtb import Bridge, loads
 
+FACES = {"DOWN": (0, -1, 0), "UP": (0, 1, 0), "NORTH": (0, 0, -1),
+         "SOUTH": (0, 0, 1), "WEST": (-1, 0, 0), "EAST": (1, 0, 0)}
+POSITIONS = {"furnace": [100, 120, 100], "bus": [104, 120, 100],
+             "tank": [100, 120, 104], "power": [104, 120, 104]}
+
 
 def check(ok, detail):
     if not ok:
         raise RuntimeError(detail)
+
+
+def check_ports(results):
+    """Compare four idle fixtures with the direction rules of the pinned GT5U implementation."""
+    cache_differences = []
+    for key, position in POSITIONS.items():
+        sample = results[key]
+        before, after = results[key + "Before"], results[key + "After"]
+        xyz = sample["xyz"]
+        check(xyz == position and sample["source"] == "gregtech.tile", f"{key} {xyz}: wrong position or source")
+        check(before["tick"] <= sample["tick"] <= after["tick"] and sample["transfer"] == "NOT_TESTED",
+              f"{key} {xyz}: expected a server read bracketed by gt.read")
+        for field in ("source", "xyz", "block", "meta", "metaTileId", "name", "facing"):
+            check(before[field] == sample[field] == after[field], f"{key} {xyz}: unstable {field}")
+        for field in ("inventory", "fluids", "energy", "progress"):
+            check(before[field] == after[field], f"{key} {xyz}: changed {field} around the observation")
+        for field in ("stored", "capacity", "inputVoltage", "outputVoltage"):
+            check(before["energy"][field] == sample["energy"][field], f"{key} {xyz}: unexpected {field}")
+        front = before["facing"]
+        check(front in FACES and set(sample["sides"]) == FACES.keys(), f"{key} {xyz}: invalid facing or incomplete sides")
+        check(FACES.get(sample["backFacing"]) == tuple(-v for v in FACES[front]), f"{key} {xyz}: wrong rear face")
+        check(sample["energy"]["inputDeclared"] is (key in ("power", "furnace"))
+              and sample["energy"]["outputDeclared"] is False, f"{key} {xyz}: wrong EU declarations")
+        if key == "furnace":
+            check(sample["mainFacing"] in ("NORTH", "SOUTH", "EAST", "WEST")
+                  and sample["mainFacing"] != front, f"{key} {xyz}: invalid front texture face")
+        if key in ("bus", "tank"):
+            rules = sample["itemRules"]
+            check(rules["insertFaces"] == rules["extractFaces"] == [front],
+                  f"{key} {xyz}: expected front-only item access before filtering")
+        for side, offset in FACES.items():
+            face = sample["sides"][side]
+            where = f"{key} {xyz} {side}"
+            check(face["offset"] == list(offset) and FACES.get(face["opposite"]) == tuple(-v for v in offset)
+                  and face["covered"] is False, f"{where}: unexpected orientation or cover")
+            energy = face["energy"]
+            # Compare the evaluated side to the independent machine rule. Caches are separate observations.
+            expected = (key == "power" and side == front) or (key == "furnace" and side != sample["mainFacing"])
+            check(energy["input"] is expected and energy["output"] is False,
+                  f"{where}: expected EU input={expected}, output=False, observed {energy}")
+            check(isinstance(energy["cachedInput"], bool) and isinstance(energy["cachedOutput"], bool),
+                  f"{where}: missing EU cache readings")
+            if energy["input"] != energy["cachedInput"] or energy["output"] != energy["cachedOutput"]:
+                cache_differences.append({"xyz": xyz, "side": side, "energy": energy})
+            items = face["items"]
+            check(items["inventorySize"] == before["inventory"]["size"] and items["truncated"] is False
+                  and items["count"] == len(items["slots"]) == len(set(items["slots"]))
+                  and all(type(i) is int and 0 <= i < items["inventorySize"] for i in items["slots"]),
+                  f"{where}: incomplete or invalid slot list")
+            if key == "bus":
+                check(items["slots"] == [0, 1, 2, 3], f"{where}: exposed circuit slot or missing inventory slot")
+            if key == "power":
+                check(not items["slots"], f"{where}: unexpected energy hatch inventory")
+            fluids = face["fluids"]
+            visible = fluids["visible"]
+            check(visible["side"] == side and visible["truncated"] is False
+                  and visible["size"] == len(visible["tanks"]), f"{where}: incomplete or wrong fluid side")
+            # MetaTileEntity defaults to both declarations even on hatches with no actual tanks.
+            if key != "furnace":
+                check(fluids["inputDeclared"] is True and fluids["outputDeclared"] is True,
+                      f"{where}: unexpected GT fluid direction declarations")
+            if key == "furnace":
+                active_side = side != sample["mainFacing"]
+                check(fluids["outputDeclared"] is active_side and isinstance(fluids["inputDeclared"], bool)
+                      and (side == front or fluids["inputDeclared"] is active_side),
+                      f"{where}: wrong basic-machine fluid directions")
+            if key == "tank":
+                check(visible["size"] == 1 and visible["tanks"][0]["capacity"] == 16000
+                      and visible["tanks"][0]["empty"] is True, f"{where}: expected one empty LV input hatch")
+    return {"inspectedFaces": 24, "cacheDifferences": cache_differences, "transfer": "NOT_TESTED"}
 
 
 def submit(bridge, status, run_id, name, verdict, *, code=None, assertions=0):
@@ -30,9 +105,17 @@ def submit(bridge, status, run_id, name, verdict, *, code=None, assertions=0):
     check(report["assertions"] == assertions, f"{task}: expected {assertions} assertions")
     if code:
         error = report["firstDifference"]
-        check(error["code"] == code and error["xyz"] == data["steps"][0]["at"],
+        expected = data["steps"][-1]
+        check(error["code"] == code and error["step"] == expected["id"] and error["xyz"] == expected["at"],
               f"{task}: rejection did not match expected code and position")
-        check(not report["results"], f"{task}: a denied operation was confirmed")
+        check(set(report["results"]) == {s["id"] for s in data["steps"][:-1]},
+              f"{task}: expected the exact prefix up to the denied operation")
+    if name == "ports":
+        trace = [e for e in bridge.events(task) if e["type"] == "CONFIRMED" and e.get("op") == "gt.ports"]
+        check([e["step"] for e in trace] == ["furnace", "bus", "tank", "power"]
+              and all(e["data"] == report["results"][e["step"]] for e in trace),
+              f"{task}: inconsistent port observations")
+        print(json.dumps(check_ports(report["results"])))
     if name == "fixtures":
         again = bridge.run(data)
         check(again["duplicate"] and again["taskId"] == task, f"{task}: request was not deduplicated")
@@ -50,7 +133,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, help="MTB exchange root, defaults to MTB_ROOT")
     parser.add_argument("--run-id", required=True, help="unique for this isolated test world")
-    parser.add_argument("--phase", choices=("discover", "fixtures", "reload"), default="discover")
+    parser.add_argument("--phase", choices=("discover", "fixtures", "reload", "ports"), default="discover")
     parser.add_argument("--before-root", type=Path, help="previous exchange root if running from a restored copy")
     args = parser.parse_args()
     bridge = Bridge(args.root)
@@ -65,6 +148,9 @@ def main():
         submit(bridge, status, args.run_id, "fixtures", "PASS", assertions=14)
         submit(bridge, status, args.run_id, "occupied", "BLOCKED", code="GT_OCCUPIED")
         submit(bridge, status, args.run_id, "forbidden", "BLOCKED", code="INVALID_ARGUMENT")
+    elif args.phase == "ports":
+        submit(bridge, status, args.run_id, "ports", "PASS", assertions=28)
+        submit(bridge, status, args.run_id, "ports-missing", "BLOCKED", code="GT_NOT_MACHINE", assertions=1)
     else:
         source = Bridge(args.before_root) if args.before_root else bridge
         before = source.report(args.run_id + ".fixtures")

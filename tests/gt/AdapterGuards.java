@@ -39,6 +39,12 @@ public final class AdapterGuards {
             throw new AssertionError("GT advertised unexpected capabilities: " + Adapters.FACTORIES.keySet());
         }
         ForgeAdapter adapter = Adapters.FACTORIES.get("gt.read").get();
+        try {
+            adapter.execute(context(false, "server_actor"), obj("op", "gt.ports", "at", arr(95, 120, 100)));
+            throw new AssertionError("Expected out-of-bounds rejection before world access");
+        } catch (Problem p) {
+            if (!"OUT_OF_BOUNDS".equals(p.code) || p.xyz == null || p.xyz[0] != 95) throw new AssertionError(p);
+        }
         if (write) {
             deny(adapter, context(false, "server_actor"), "electric_furnace_lv", "PERMISSION_DENIED");
             deny(adapter, context(true, "fake_player"), "electric_furnace_lv", "PERMISSION_DENIED");

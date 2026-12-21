@@ -14,6 +14,7 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.IFluidHandler;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 
@@ -81,7 +82,7 @@ final class GtValues {
         return obj("size", size, "offset", offset, "hasMore", end < size, "slots", slots);
     }
 
-    private static JsonObject tanks(IGregTechTileEntity tile, ForgeDirection side) {
+    static JsonObject tanks(IFluidHandler tile, ForgeDirection side) {
         FluidTankInfo[] tanks = tile.getTankInfo(side);
         if (tanks == null) return null;
         JsonArray values = new JsonArray();

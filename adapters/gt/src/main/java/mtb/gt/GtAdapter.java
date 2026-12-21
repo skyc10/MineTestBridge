@@ -25,8 +25,8 @@ final class GtAdapter implements ForgeAdapter {
 
     static void register() {
         String[] ops = Boolean.getBoolean("mtb.gt.fixture")
-                ? new String[] {"gt.read", "gt.timeline", "gt.discover", "gt.fixture"}
-                : new String[] {"gt.read", "gt.timeline", "gt.discover"};
+                ? new String[] {"gt.read", "gt.ports", "gt.timeline", "gt.discover", "gt.fixture"}
+                : new String[] {"gt.read", "gt.ports", "gt.timeline", "gt.discover"};
         Adapters.register("gt", GtModule.VERSION, GtAdapter::new, ops);
     }
 
@@ -43,12 +43,14 @@ final class GtAdapter implements ForgeAdapter {
         int[] p = pos(step, "at");
         if ("gt.fixture".equals(op)) return GtFixture.install(ctx, step, p);
         if ("gt.timeline".equals(op)) return timeline(ctx, step, p);
-        if (!"gt.read".equals(op)) throw new Problem("UNSUPPORTED", "Unknown GT operation");
+        boolean ports = "gt.ports".equals(op);
+        if (!ports && !"gt.read".equals(op)) throw new Problem("UNSUPPORTED", "Unknown GT operation");
         ctx.requireLoaded(p[0], p[1], p[2]);
         ctx.charge(1);
         IGregTechTileEntity tile = tile(ctx, p);
         JsonObject out = identity(ctx, tile, p);
-        GtValues.inspect(tile, step, out);
+        if (ports) GtPorts.inspect(tile, out);
+        else GtValues.inspect(tile, step, out);
         return out;
     }
 
