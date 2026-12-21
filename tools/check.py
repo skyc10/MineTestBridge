@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import threading
 import hashlib
 import json
 import os
@@ -56,26 +58,71 @@ def artifacts():
     return results
 
 
+def source_digest(root):
+    """Fingerprint only test and build inputs. Ignore private data, compiled outputs and VCS state."""
+    h = hashlib.sha256()
+    ignore = {".local","build","dist","__pycache__","runtime","private"}
+    for module in ("adapters","client","core","mcp-server","platform","protocol","scenarios","sdk-python","tests","tools"):
+        for folder, dirs, names in os.walk(root / module):
+            dirs[:] = sorted(d for d in dirs if d not in ignore)
+            for name in sorted(names):
+                path = Path(folder) / name
+                if path.suffix in (".java",".py",".toml",".json",".info",".properties",".jsonl",".csv",".txt"):
+                    h.update(path.relative_to(root).as_posix().encode() + b"\0" + bytes.fromhex(sha(path)))
+    return h.hexdigest()
+
+
+def execute_units(units, jobs):
+    """Parallelize independent offline checks only. Each unit owns its sequential subprocess chain."""
+    if jobs == 1:
+        for unit in units.values():
+            unit()
+        return
+    # Longest chains first. No additional actions may be taken on behalf of a failed unit.
+    order = ("blueprint", "qz", "fixtures", "gt", "python", "actor", "client", "ops", "core", "mcp")
+    with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix="mtb-offline") as pool:
+        futures = [pool.submit(units[name]) for name in dict.fromkeys((*order, *units)) if name in units]
+        try:
+            for future in as_completed(futures):
+                future.result()
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            raise
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",type=Path,required=True,help="New JSON record, never overwritten")
     parser.add_argument("--with-fixtures",action="store_true",help="Require the 19-card handoff and Qz beta2")
     parser.add_argument("--mcp-python",type=Path,help="Environment containing the official MCP Python SDK")
     parser.add_argument("--reuse",action="store_true",help="Check already built jars")
+    parser.add_argument("--jobs", type=int, default=1, choices=range(1, 5),
+                        help="Independent offline test workers after a single build (default 1)")
     args=parser.parse_args()
     args.out.parent.mkdir(parents=True,exist_ok=True)
     audit={"verdict":"NOT_RUN","python":sys.version.split()[0],"tests":[],"startedMs":int(time.time()*1000)}
+    started_ns = time.monotonic_ns()
+    audit["jobs"] = args.jobs
+    lock_rows = threading.Lock()
     (ROOT/"build").mkdir(exist_ok=True)
     with args.out.open("x", encoding="utf-8") as output, tempfile.TemporaryDirectory(dir=ROOT/"build") as directory:
         tmp=Path(directory)
         def run(key,*cmd,cwd=ROOT,timeout=360):
             started=time.monotonic()
             print(key,flush=True)
-            result=subprocess.run(list(map(str,cmd)),cwd=cwd,timeout=timeout,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
-                                  env={**os.environ,"PYTHONUTF8":"1","PYTHONDONTWRITEBYTECODE":"1"})
+            try:
+                result=subprocess.run(list(map(str,cmd)),cwd=cwd,timeout=timeout,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                                      env={**os.environ,"PYTHONUTF8":"1","PYTHONDONTWRITEBYTECODE":"1"})
+            except (OSError, subprocess.TimeoutExpired) as error:
+                with lock_rows:
+                    audit["tests"].append({"name":key,"exitCode":None,"error":type(error).__name__,
+                                           "durationMs":round(1000*(time.monotonic()-started))})
+                raise
             text=result.stdout.decode("utf-8","replace")
             row={"name":key,"exitCode":result.returncode,"durationMs":round(1000*(time.monotonic()-started))}
-            audit["tests"].append(row)
+            with lock_rows:
+                audit["tests"].append(row)
             for match in re.finditer(r"Ran (\d+) tests? in ",text):
                 row["unittestCount"]=row.get("unittestCount",0)+int(match.group(1))
             if "skipped=" in text:
@@ -92,6 +139,7 @@ def main():
             print("\n".join(details[-4:]),flush=True)
             return text
         try:
+            inputs = audit["sourceDigest"] = source_digest(ROOT)
             py=sys.executable
             audit["jdk"]=run("javac","javac","-version").strip()
             run("contract",py,"-B","tools/contract.py","--check")
@@ -103,24 +151,24 @@ def main():
             for path in scenes:
                 validate(loads(path.read_bytes()))
             audit["scenarioTemplates"]=len(scenes)
-            run("core",py,"-B","tests/core/check.py")
-            for suite in ("python","ops","blueprint","qz"):
-                run(suite,py,"-B","-m","unittest","discover","-s",f"tests/{suite}","-v")
-            run("client",py,"-B","tests/client/check.py")
-            run("gt",py,"-B","tests/gt/check.py","--jar",DIST/f"mtb_gt-{VERSION}.jar")
-            run("gt-client",py,"-B","tests/gt-client/check.py","--jar",DIST/f"mtb_gtclient-{VERSION}.jar")
-            lock=json.loads((ROOT/"tools/deps.lock.json").read_bytes())
-            paths=[DEPS/k for k in lock if k.endswith(".jar") and not k.startswith("asm-")]
-            target=tmp/"actors"
-            target.mkdir()
-            run("actor-compile","javac","--release","8","-proc:none","-encoding","UTF-8","-cp",classpath(paths),
-                "-sourcepath",classpath([ROOT/"platform/forge1710/src/main/java",ROOT/"core/src/main/java"]),
-                "-d",target,ROOT/"tests/actors/ActorChecks.java")
-            run("actor-runtime","java","-cp",classpath([target,*paths]),"mtb.forge.ActorChecks",ROOT,cwd=tmp)
-            run("actor-swap",py,"-B","tests/actors/check_swap.py")
-            if args.mcp_python:
-                run("mcp",args.mcp_python,"-B","tests/python/check_mcp_sdk.py")
-            if args.with_fixtures:
+
+            def gt_checks():
+                # Both launchers use the same local GT dependency cache.
+                run("gt",py,"-B","tests/gt/check.py","--jar",DIST/f"mtb_gt-{VERSION}.jar")
+                run("gt-client",py,"-B","tests/gt-client/check.py","--jar",DIST/f"mtb_gtclient-{VERSION}.jar")
+
+            def actor_checks():
+                lock=json.loads((ROOT/"tools/deps.lock.json").read_bytes())
+                paths=[DEPS/k for k in lock if k.endswith(".jar") and not k.startswith("asm-")]
+                target=tmp/"actors"
+                target.mkdir()
+                run("actor-compile","javac","--release","8","-proc:none","-encoding","UTF-8","-cp",classpath(paths),
+                    "-sourcepath",classpath([ROOT/"platform/forge1710/src/main/java",ROOT/"core/src/main/java"]),
+                    "-d",target,ROOT/"tests/actors/ActorChecks.java")
+                run("actor-runtime","java","-cp",classpath([target,*paths]),"mtb.forge.ActorChecks",ROOT,cwd=tmp)
+                run("actor-swap",py,"-B","tests/actors/check_swap.py")
+
+            def fixture_checks():
                 folder=ROOT/"private/MTB-v1/fixtures"
                 records=loads((folder/"index.json").read_bytes())
                 check(len(records)==19,"Expected all 19 cards")
@@ -142,6 +190,23 @@ def main():
                 text=run("transforms","java","-Xmx384m","-cp",classpath([tmp,*cp]),"mtb.qz.CheckTransforms",*vec,cwd=tmp)
                 check("141579936 transformed cells" in text,"Wrong fixture version")
                 audit["transformedCells"]=141579936
+
+            units = {
+                "core": lambda: run("core", py, "-B", "tests/core/check.py"),
+                **{name: (lambda suite=name: run(suite, py, "-B", "-m", "unittest", "discover",
+                                                "-s", f"tests/{suite}", "-v"))
+                   for name in ("python", "ops", "blueprint", "qz")},
+                "client": lambda: run("client", py, "-B", "tests/client/check.py"),
+                "gt": gt_checks,
+                "actor": actor_checks
+            }
+            if args.mcp_python:
+                units["mcp"] = lambda: run("mcp", args.mcp_python, "-B", "tests/python/check_mcp_sdk.py")
+            if args.with_fixtures:
+                units["fixtures"] = fixture_checks
+            execute_units(units, args.jobs)
+            check(inputs == source_digest(ROOT), "Source changed during offline checks")
+            check(audit["artifacts"] == artifacts(), "JARs changed during offline checks")
             audit["verdict"]="PASS"
         except BaseException:
             audit["verdict"]="FAIL"
@@ -151,6 +216,7 @@ def main():
             audit["unittestCount"] = sum(row.get("unittestCount",0) for row in audit["tests"])
             audit["skips"] = sum(row.get("skips",0) for row in audit["tests"])
             audit["endedMs"]=int(time.time()*1000)
+            audit["durationMs"] = (time.monotonic_ns() - started_ns) // 1_000_000
             json.dump(audit,output,ensure_ascii=False,indent=2)
     print("Offline checks PASS")
 
