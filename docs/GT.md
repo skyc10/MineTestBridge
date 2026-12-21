@@ -1,6 +1,6 @@
 # GTNH 2.9.3 可选适配器
 
-`mtb_gt` 0.1.0 用于 Forge 1.7.10 专服。它从 GT5U 公开接口读取机器、配方和逐刻状态。无需修改 GT、被测模组或 MTB 核心。未安装适配器、未加载 `gregtech` 或 GT 版本不等于 `5.09.54.279` 时，不注册 GT 动作。通过 `mtb_status` 检查 `adapters.gt` 和各项 `capabilities`。
+`mtb_gt` 0.2.0 用于 Forge 1.7.10 专服。它从 GT5U 公开接口读取机器、配方和逐刻状态。无需修改 GT、被测模组或 MTB 核心。未安装适配器、未加载 `gregtech` 或 GT 版本不等于 `5.09.54.279` 时，不注册 GT 动作。通过 `mtb_status` 检查 `adapters.gt` 和各项 `capabilities`。
 
 ## 安装和运行
 
@@ -12,7 +12,7 @@
 例如，在源码根目录准备 `.local/gtnh.zip` 和两个 JAR。只有操作者已接受 [Minecraft EULA](https://aka.ms/MinecraftEULA) 时才使用以下初始化命令。第一终端保持运行，示例的 `java` 需指向适合完整 GTNH 2.9.3 Java 17–26 发行包的 JVM。
 
 ```powershell
-python -B tools/instance.py init runtime/gt01 --profile gtnh --pack .local/gtnh.zip --port 25743 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.1.0.jar --jar dist/mtb_gt-0.1.0.jar
+python -B tools/instance.py init runtime/gt01 --profile gtnh --pack .local/gtnh.zip --port 25743 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.2.0.jar --jar dist/mtb_gt-0.2.0.jar
 python -B tools/instance.py serve runtime/gt01 --java java --writes --gt-fixtures
 ```
 
@@ -173,7 +173,7 @@ python -B tests/gt/expect_ports.py --root $env:MTB_ROOT --task assembly01.probes
 python -B adapters/gt/deps.py --fetch
 python -B tools/build.py --with gt
 python -B tools/contract.py --check
-python -B tests/gt/check.py --jar dist/mtb_gt-0.1.0.jar
+python -B tests/gt/check.py --jar dist/mtb_gt-0.2.0.jar
 ```
 
 检查同时核对来源摘要、Java 8 字节码、SRG 关键成员、专服类边界、`mcmod.info` 和端口观察路径中禁止使用的传输与写入方法。

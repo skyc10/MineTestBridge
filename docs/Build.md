@@ -23,7 +23,7 @@ python -B tools/check.py --reuse --out build/check-01.json
 git status --short --branch
 python -B tools/release.py
 $rev = (git rev-parse HEAD).Substring(0,12)
-$zip = "dist/MineTestBridge-0.1.0-m4-$rev.zip"
+$zip = "dist/MineTestBridge-0.2.0-next-$rev.zip"
 python -B tools/release.py --verify $zip
 Get-FileHash -Algorithm SHA256 $zip
 ```
