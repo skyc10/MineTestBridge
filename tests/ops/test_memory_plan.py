@@ -123,6 +123,18 @@ class SupervisorTest(unittest.TestCase):
         self.enterContext(patch.object(lab, "deployment_pin", lambda _, files: pin(self.root, files)))
         (self.server / f"mods/MineTestBridge-{lab.VERSION}.jar").write_bytes(b"fixture")
 
+    def test_windows_venv_direct_supervisor(self):
+        base = self.root / "python.exe"
+        base.touch()
+        with patch.object(sys, "platform", "win32"), patch.object(sys, "prefix", "isolated"), \
+                patch.object(sys, "_base_executable", str(base), create=True):
+            self.assertEqual(lab.supervisor_python(), str(base))
+            base.unlink()
+            with self.assertRaises(ValueError):
+                lab.supervisor_python()
+            with patch.object(sys, "platform", "linux"):
+                self.assertEqual(lab.supervisor_python(), sys.executable)
+
     def test_quick_plan_and_recheck_after_queue(self):
         cmd = cloud.command(self.argv + ["--installed", "python"], self.lock, 87, "quick")
         self.assertEqual(["flock", "-w", "87", str(self.lock)], cmd[:4])

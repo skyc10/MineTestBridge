@@ -314,6 +314,17 @@ def reconnect(args, bridge, record, jobs, out, server_log, result, original):
     event["loginMs"] = int(time.time() * 1000)
 
 
+def supervisor_python():
+    # CPython Windows venv python.exe redirects to a child process. The stdlib-only
+    # supervisor must own the PID returned by Popen. Keep MCP in its original venv.
+    if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+        base = getattr(sys, "_base_executable", None)
+        require(base and Path(base).is_absolute() and Path(base).is_file()
+                and not Path(base).samefile(sys.executable), "Need a direct base Python for the supervisor")
+        return base
+    return sys.executable
+
+
 def own_jvm(receipt, owner, record):
     """A launcher PID alone cannot identify a previous stop or an unrelated server."""
     return (isinstance(receipt, dict) and receipt.get("instance") == record["instance"]
@@ -442,7 +453,7 @@ def run(args):
               "launchId": str(uuid.uuid4()), "blueprintThroughput": throughput}
     clock = PhaseClock(record)
     jobs = {}
-    cmd = [sys.executable, "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java),
+    cmd = [supervisor_python(), "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java),
            "--port-wait", "0", "--launch-id", record["launchId"]]
     if args.writes:
         cmd.append("--writes")

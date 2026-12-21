@@ -57,6 +57,27 @@ class Fixture(unittest.TestCase):
 
 
 class Guards(Fixture):
+    def test_frozen_audit_requires_intact_report_and_jars(self):
+        import audit_lab
+        commit = "1" * 40
+        report = self.jars(commit)
+        report["scope"] = "offline-all"
+        path = self.write("build/check.json", json.dumps(report).encode())
+        pin = {"stage":"complete", "commit":commit, "scope":"offline-all", "verdict":"PASS",
+               "checkSha256":freeze.sha(path),
+               "artifacts":{k:v["sha256"] for k,v in report["artifacts"].items()}}
+        self.write("build/freeze.json", json.dumps(pin).encode())
+        with patch.object(audit_lab, "VERSION", "1"):
+            self.assertEqual(audit_lab.frozen_info(self.root)["jars"], pin["artifacts"])
+            path.write_bytes(path.read_bytes() + b" ")
+            with self.assertRaises(ValueError):
+                audit_lab.frozen_info(self.root)
+            path.write_bytes(json.dumps(report).encode())
+            pin["artifacts"]["MineTestBridge-1.jar"] = "f"*64
+            self.write("build/freeze.json", json.dumps(pin).encode())
+            with self.assertRaises(ValueError):
+                audit_lab.frozen_info(self.root)
+
     def test_artifacts(self):
         commit = "1" * 40
         bad = self.jars(commit, dirty=True)
