@@ -1,0 +1,43 @@
+{
+  "动力仓/E": {
+    "step": "power",
+    "at": [104,120,104],
+    "expect": {
+      "name": "hatch.energy.tier.04",
+      "tier.name": "EV",
+      "energy.inputDeclared": true,
+      "energy.inputVoltage": 2048,
+      "energy.inputAmperage": 2,
+      "sides.DOWN.energy.output": false
+    }
+  },
+  "input-01": {
+    "step": "bus",
+    "at": [104,120,100],
+    "expect": {
+      "name": "hatch.input_bus.tier.01",
+      "itemRules.circuitSlot": 4,
+      "sides.NORTH.items.slots": [0,1,2,3]
+    }
+  },
+  "tank.main": {
+    "step": "tank",
+    "at": [100,120,104],
+    "expect": {
+      "name": "hatch.input.tier.01",
+      "sides.UP.fluids.inputDeclared": true,
+      "sides.UP.fluids.visible.tanks.0.capacity": 16000,
+      "sides.UP.fluids.visible.tanks.0.empty": true
+    }
+  },
+  "炉 1": {
+    "step": "furnace",
+    "at": [100,120,100],
+    "expect": {
+      "name": "basicmachine.e_furnace.tier.01",
+      "tier.name": "LV",
+      "sides.UP.energy.input": true,
+      "sides.DOWN.energy.input": true
+    }
+  }
+}
