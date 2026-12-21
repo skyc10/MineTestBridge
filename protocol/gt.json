@@ -4,6 +4,11 @@
     "required": {"at":"pos"},
     "optional": {"side":"str", "offset":"nat", "limit":"positive"}
   },
+  "gt.ports": {
+    "mode": "observe",
+    "required": {"at":"pos"},
+    "optional": {}
+  },
   "gt.timeline": {
     "mode": "observe",
     "required": {"at":"pos", "ticks":"positive"},

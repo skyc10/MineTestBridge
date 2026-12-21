@@ -5,7 +5,7 @@
 ## 安装和运行
 
 1. 按主文档创建新的本机回环隔离服，使用官方 GTNH 2.9.3 完整服务端。将 MTB 专服 JAR 和可选 `mtb_gt` JAR 放入该副本的 `mods/`，不要部署到日常服务器。客户端无需此插件。
-2. 默认仅注册 `gt.discover`、`gt.read`、`gt.timeline`。准备测试夹具还需要在该隔离服 JVM 启动参数中添加 `-Dmtb.gt.fixture=true`，启用 MTB 写入并授权 `alice/server_actor`。不要将整个 `gregtech:gt.blockmachines` 放入通用建造白名单。
+2. 默认注册 `gt.discover`、`gt.read`、`gt.ports` 和 `gt.timeline`。准备测试夹具还需要在该隔离服 JVM 启动参数中添加 `-Dmtb.gt.fixture=true`，启用 MTB 写入并授权 `alice/server_actor`。不要将整个 `gregtech:gt.blockmachines` 放入通用建造白名单。
 3. 示例使用 `[96,100,96]..[111,130,111]` 内的空地。每组选择新的测试世界和唯一运行编号。下一组不要复用上次的机器位置。
 4. 正常停服后移除可选 JAR 和 JVM 参数即可卸载。插件无自有方块或世界数据，测试世界中的 GT 机器仍需 GT。测试结束后归档该工作副本。
 
@@ -22,13 +22,15 @@ python -B tools/instance.py serve runtime/gt01 --java java --writes --gt-fixture
 $env:MTB_ROOT = (Resolve-Path runtime/gt01/mtb).Path
 python -B tests/gt/live.py --run-id gt01 --phase discover
 python -B tests/gt/live.py --run-id gt01 --phase fixtures
+python -B tests/gt/live.py --run-id gt01 --phase ports
 python -B tools/instance.py stop runtime/gt01
 ```
 
-确认上次退出记录中 `clean=true` 后，在第一终端执行 `python -B tools/instance.py serve runtime/gt01 --java java --writes`。重载时保留区块加载权限，可以关闭新建 GT 夹具的开关。确认会话改变后，在第二终端执行下面两行。如果新副本使用新的交换目录，额外传入 `--before-root <重启前交换目录>`，并将当前 `MTB_ROOT` 指向新实例。跨副本重载须另外核对停服快照摘要与来源，脚本只比较会话和已观测设备。
+确认上次退出记录中 `clean=true` 后，在第一终端执行 `python -B tools/instance.py serve runtime/gt01 --java java --writes`。重载时保留区块加载权限，可以关闭新建 GT 夹具的开关。确认会话改变后，在第二终端执行下列命令。若新副本使用新的交换目录，给 `reload` 额外传入 `--before-root <重启前交换目录>`，并将当前 `MTB_ROOT` 指向新实例。跨副本重载须另外核对停服快照摘要与来源，脚本只比较会话和已观测设备。再次读取端口时换新编号，避免与旧会话的请求冲突。
 
 ```powershell
 python -B tests/gt/live.py --run-id gt01 --phase reload
+python -B tests/gt/live.py --run-id gt02 --phase ports
 python -B tools/instance.py stop runtime/gt01
 ```
 
@@ -42,8 +44,38 @@ python -B tools/instance.py stop runtime/gt01
 | --- | --- |
 | `gt.discover` | `kind` 取 `machines`、`maps`、`recipes`。可指定 `namespace`、`offset` 和 `limit`。默认从 0 开始，8 条，最多 16 条。结果含 `items`、`scanned`、`hasMore`，有下一页时使用 `nextOffset`。 |
 | `gt.read` | 必填 `at`。按需指定 `side`，可取六向或默认 `UNKNOWN`。库存分页用 `offset` 和 `limit`，每次最多 64 个槽。返回 `xyz`、`tick`、注册名 `block`、原始 `meta`、机器逻辑名 `name`、诊断用 `metaTileId`、`facing`、`energy`、`progress`、`inventory`、`fluids` 和 `unavailable`。 |
+| `gt.ports` | 只接受 `at`。一次在同一服务端 tick 读取一个已加载机器的等级、端口、覆盖板和六面槽罐视图。仅计一个位置，不读邻居。详见下节。 |
 | `gt.timeline` | 必填 `at`、`ticks`，1 至 200 次采样。每个服务端 tick 只采集一次，记录各 `samples[].tick`、`energy` 和 `progress`。遇到替换、失效或未加载时停止。检查 `missedTicks`，不补造缺失样本。 |
 | `gt.fixture` | 必填 `at`、`machine`。检查主角色写权限、位置和区块预算，加载目标区块并核对 3³ 全空、无方块实体和游戏实体的范围。通过 GT 机器物品原生 `placeBlockAt` 初始化，再检查实体、机器类型与所有者。每台记 28 个位置单位，拒绝跨区块边缘。 |
+
+### 六面端口与 BioTech 对接
+
+先用 `mtb_status` 检查 `gt.ports`，旧版主 JAR 的动作表可能尚未包含它。向已有的场景加入下列步骤。坐标对应示例中的空载 EV 能源仓。仅调用 `gt.ports` 且无独立断言时，结果是 `OBSERVED`。只读角色可以查询已加载区块，未加载会得到 `CHUNK_UNLOADED`，不支持传入 `load` 或 `side`。
+
+```json
+[
+  {"id":"ev","op":"gt.ports","at":[104,120,104]},
+  {"id":"tier","op":"assert.equal","field":"ev.tier.name","expected":"EV"},
+  {"id":"voltage","op":"assert.equal","field":"ev.energy.inputVoltage","expected":2048}
+]
+```
+
+机器身份字段与 `gt.read` 一致。面使用世界方向 `DOWN`、`UP`、`NORTH`、`SOUTH`、`WEST`、`EAST`，例如 `ev.sides.NORTH.offset` 为 `[0,0,-1]`，`opposite` 为 `SOUTH`。以下字段分开保留机器声明、此刻接口回读和证据限制。
+
+| 字段 | 解释 |
+| --- | --- |
+| `facing`、`backFacing`、`mainFacing` | 前两个来自 GT 底座。基础机另读 `MTEBasicMachine.mMainFacing`，这是主纹理面。基础机的底座朝向用于输出。仓体的朝向按各自接口判断。 |
+| `tier` | 仅当对象提供 `MTETieredMachineBlock.mTier` 时读取等级索引 `index`，用该版 `GTValues.VN` 和 `V` 查 `name`、`nominalVoltage`。无此字段时不按电压反推等级。 |
+| `energy` | `inputDeclared`、`outputDeclared` 来自 `IGTEnet`。另列 `inputVoltage`、`outputVoltage`、`inputAmperage`、`outputAmperage`、`stored` 和 `capacity`。电压单位为 EU/包，电流为 GT 接口当前报告值。低等级总线也有名义电压，某些设备返回非零默认电流或电压哨兵值，需结合端口声明解读。 |
+| `sides.<方向>.covered` 与 `energy` | `covered` 来自 `hasCoverAtSide`。在标准 [BaseMetaTileEntity](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/metatileentity/BaseMetaTileEntity.java) 上，`input`、`output` 以 `inputEnergyFrom(side,false)`、`outputsEnergyTo(side,false)` 读取当刻的朝向与覆盖板检查。传 `true` 得到 `cachedInput`、`cachedOutput`。GT 底座初始化后的前 20 刻、切换朝向时或在其他实现上，这两组值可能有差异。两者都不表示已通过的 EU 流量。 |
+| `sides.<方向>.items` | `inventorySize` 为库存总槽数，`count` 和 `slots` 来自 `ISidedInventory.getAccessibleSlotsFromSide` 的数量及槽号。超过 64 个时只返回前 64 个，标记 `truncated`。库存超过 1,024 格时不触发 GT 全量槽扫描，报告 `INVENTORY_LIMIT`。返回范围内的负数或越界槽号报告 `INVALID_SLOT`。六面可以重复暴露同一槽，不能按面求和。 |
+| `itemRules` | 用固定版本的公开配置与已核对的类规则计算 `insertFaces`、`extractFaces` 候选方向，仅支持标准输入总线、输出总线、输入仓、能源仓和 `MTEBasicMachineWithRecipe` 的精确实现。按类型另列电路槽、过滤、单栈限制或锁定标志。附属类可以改变规则，未识别时不套用父类推断。 |
+| `sides.<方向>.fluids` | `inputDeclared` 和 `outputDeclared` 为 GT 的 `isLiquidInput` 和 `isLiquidOutput`。实际暴露的罐由 `visible` 给出，格式与 `gt.read.fluids` 相同。某些无罐设备仍声明允许液体方向。多个面看到同一个罐时不能叠加容量。 |
+| `unavailable`、`transfer` | 未实现或异常的子字段放在同层 `unavailable`，保留其余可读字段。无数据为 `NO_DATA`，异常只记类型。实际传输固定标注 `NOT_TESTED`。 |
+
+对接 [BioTech 的 B3 角色表](BioTech联调.md) 时逐个使用变换后的 I、L、O、E 坐标。先以外部安装要求给出世界朝向，再取 `sides.<该方向>` 比较。示例的 LV 输入总线有 4 个常规槽，配置槽不参与物料总数。输入总线六面都可列出常规槽，但插入、取出还受正面和过滤条件约束。[标准输出总线](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/metatileentity/implementations/MTEHatchOutputBus.java) 的外部插入候选为空，取出候选是正面。读取 E 仓时应核对等级、包电压和目标面的输入判定。需要检查相邻电缆或通道时，另按 `offset` 算出目标位置并显式查询，端口读数没有检查邻居。
+
+具体栈、配方、液体种类、覆盖板、私有禁入开关和网络连接都可能进一步限制传输。适配器不试投物品，不调用 `allowPutStack`、`canInsertItem` 或提取探针。[GT5U 的 canFill 和 canDrain](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/metatileentity/CommonMetaTileEntity.java) 会进入模拟注排路径，故一并排除。此操作不能证明机器成型、供电、产出或订单交付。真实工况须另用获授权的正式设备、前后库存、逐刻能量和订单记录验证。
 
 ### 发现语义
 
@@ -55,7 +87,7 @@ python -B tools/instance.py stop runtime/gt01
 
 ### 观察边界
 
-`gt.read` 和 `gt.timeline` 不隐式加载区块，必要时先用显式 `world.load`。`energy.stored` 取 GT 的 `getStoredEU()`，可能被容量截断。电压按每包 EU 读取，平均输入输出取 GT 自身统计。部分非电气设备的输入电压会返回哨兵值。进度以 tick 计，保留负值和零值。`progress.active` 与 `progress.allowed` 分别表示当前活动与运行许可。`inventory.slots[].valid` 区分 GT 提供的有效槽标志，虚拟配置槽不能计入物品守恒。`fluids` 只读取指定面可见的 `FluidTankInfo`，最多 16 个，单位 mB。不要跨面累加同一储罐。该插件不导出用户 UUID、完整 NBT，也不改写能量、流体、库存、订单或进度。
+`gt.read`、`gt.ports` 和 `gt.timeline` 不隐式加载区块，必要时先用显式 `world.load`。`energy.stored` 取 GT 的 `getStoredEU()`，可能被容量截断。电压按每包 EU 读取，平均输入输出取 GT 自身统计。部分非电气设备的输入电压会返回哨兵值。进度以 tick 计，保留负值和零值。`progress.active` 与 `progress.allowed` 分别表示当前活动与运行许可。`inventory.slots[].valid` 区分 GT 提供的有效槽标志，虚拟配置槽不能计入物品守恒。`fluids` 只读取指定面可见的 `FluidTankInfo`，最多 16 个，单位 mB。不要跨面累加同一储罐。该插件不导出用户 UUID、完整 NBT，也不改写能量、流体、库存、订单或进度。
 
 `gt.fixture` 提供受限的环境准备。它供应一件空设备，使用模拟角色登记归属，独立检查放置结果。它不测试材料扣除、真实网络登录、点击距离、UI、跨团队权限或真实电网。只允许下表的四个键，拒绝自定义 NBT、任意数字 ID 和其他机器。作业中断后先观察已有实体，不重新扣料或盲目再放。
 
@@ -75,20 +107,24 @@ python -B tools/instance.py stop runtime/gt01
 | occupied | 试图在 EV 能源仓处再放一台电炉，得到 `BLOCKED / GT_OCCUPIED`，坐标 `[104,120,104]`。 |
 | forbidden | 非允许机器得到 `BLOCKED / INVALID_ARGUMENT`，坐标 `[108,120,108]`。 |
 | reload | 进入新会话，只加载并观察已有设备，执行 12 个断言，脚本另比较名称、方块、元数据、位置和朝向。 |
+| [ports](../scenarios/gt/ports.json) | 复用四台空载夹具，显式加载并等待 30 刻。28 条断言检查名称、等级、方向、电压、槽和罐。脚本另核对 4 个坐标、前后面、24 个面的偏移、覆盖板、EU 入口、流体方向声明、可见槽罐和前后读数。 |
+| [ports-missing](../scenarios/gt/ports-missing.json) | 先断言 `[108,120,108]` 是空气，再查端口，预期 `BLOCKED / GT_NOT_MACHINE` 且坐标一致。只允许前 3 步被确认。 |
+
+`--phase ports` 依次运行以上两个端口场景。若已有四台夹具，可单独运行，无需 `--gt-fixtures`。该回归使用 `world.load` 固定区块，需具备加载权限。独立预期来自上表所引的 GT5U 5.09.54.279 实现。电炉除水平主纹理面外的五个面允许输入 EU，无外部 EU 输出。EV 能源仓只在底座正面接受 2,048 EU/包，声明 2 A。LV 总线六面可见槽号 `[0,1,2,3]`，电路槽为 4。每面查询 LV 输入仓都返回同一个 16,000 mB 空罐。脚本将实际的缓存差异单列为 `cacheDifferences`，保留 `transfer=NOT_TESTED`。保留脚本退出码和输出，服务器断言与后续脚本核验的结论分别记录。
 
 表中给出验收预期。实际通过项应以对应交付批次 `summary.json`、`events.jsonl` 和总测试记录为准。空载观察不能覆盖订单、外部供电和完整联机。
 
 ## 编译与离线检查
 
-使用主构建准备的 Forge 1.7.10 开发依赖和 Java 8 目标字节码。执行以下命令，首行仅在缺少本地 GT 开发依赖时需要联网。第二行验证三份 SHA-256、编译 GT 插件与实际接口，再执行 Java 协议和 Python SDK 校验，不启动游戏。
+使用主构建准备的 Forge 1.7.10 开发依赖和 Java 8 目标字节码。执行以下命令，首行仅在缺少本地 GT 开发依赖时需要联网。构建先汇总协议表，再验证三份 GT 开发包 SHA-256 并编译正式 JAR。离线检查以真实 GT 与 Forge 接口、合成数据测试六面判定、异常、截断、槽号越界及实机核验脚本的拒绝路径，不启动游戏。
 
 ```powershell
 python -B adapters/gt/deps.py --fetch
-python -B tests/gt/check.py
 python -B tools/build.py --with gt
+python -B tools/contract.py --check
 python -B tests/gt/check.py --jar dist/mtb_gt-0.1.0.jar
 ```
 
-后两行用于构建正式可安装 JAR，并核对来源摘要、Java 8 字节码、SRG 关键成员、专服类边界及 `mcmod.info`。
+检查同时核对来源摘要、Java 8 字节码、SRG 关键成员、专服类边界、`mcmod.info` 和端口观察路径中禁止使用的传输与写入方法。
 
 [固定的开发依赖及完整摘要](../adapters/gt/deps.py) 仅用于编译，不打入插件。已核对 [GT5U 5.09.54.279](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/LICENSE.txt)、[GTNHLib 0.11.60](https://github.com/GTNewHorizons/GTNHLib/blob/0.11.60/LICENSE.txt) 和 [ModularUI2 2.3.99-1.7.10](https://github.com/GTNewHorizons/ModularUI2/blob/2.3.99-1.7.10/LICENSE) 对应标签的 LGPL-3.0 许可证。GT5U 目标运行包 SHA-256 为 `2a41d8fb2efa751d8e00db95ad137d459526084010dac2818d8fd295c3c48071`。GT5U 源码包 SHA-256 为 `d04a26ddccd1e356440d40965886eb30c6e572ed1112da78c1eb4058ee4a7696`。不要将 dev JAR 安装到服务端。

@@ -37,8 +37,21 @@ def check_jar(jar, sources):
                     raise ValueError(f"{jar.name}: unexpected class {entry}")
                 if b"func_147438_o" in body:
                     raise ValueError(f"{jar.name}: tile access could create a missing entity in {entry}")
+                if entry.startswith(("mtb/gt/GtPort", "mtb/gt/GtValues")):
+                    # Check exact method names as UTF-8 constants in deobfuscated and SRG forms.
+                    banned = (b"canFill", b"canDrain", b"fill", b"drain", b"allowPutStack", b"allowPullStack",
+                              b"canInsertItem", b"canExtractItem", b"func_102007_a", b"func_102008_b",
+                              b"func_70299_a", b"func_70298_a", b"func_70296_d", b"injectEnergyUnits",
+                              b"drainEnergyUnits", b"increaseStoredEnergyUnits", b"decreaseStoredEnergyUnits",
+                              b"setFrontFacing", b"setActive", b"getTileEntity", b"markDirty")
+                    for method in banned:
+                        if b"\x01" + len(method).to_bytes(2, "big") + method in body:
+                            raise ValueError(f"{jar.name}: unexpected transfer or mutation API in {entry}: {method!r}")
         for name, members in {"GtAdapter": (b"field_150816_i",),
                               "GtFixture": (b"func_147439_a", b"placeBlockAt"),
+                              "GtPorts": (b"func_94128_d", b"func_70302_i_", b"inputEnergyFrom", b"outputsEnergyTo",
+                                          b"isLiquidInput"),
+                              "GtPortRules": (b"mTier", b"mMainFacing", b"getCircuitSlot"),
                               "GtValues": (b"func_70302_i_", b"func_70301_a")}.items():
             bytecode = archive.read(f"mtb/gt/{name}.class")
             if any(member not in bytecode for member in members):
@@ -55,6 +68,7 @@ def main():
     adapter = ROOT / "adapters/gt/src/main/java"
     if args.jar:
         check_jar(args.jar, adapter.rglob("*.java"))
+    subprocess.run([sys.executable, "-B", str(ROOT / "tests/gt/test_ports.py")], cwd=ROOT, timeout=30, check=True)
     units = [
         *(ROOT / "core/src/main/java").rglob("*.java"),
         *forge.rglob("*.java"),
