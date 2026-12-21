@@ -9,11 +9,6 @@ import static mtb.core.Json.*;
 final class Assertions {
     private Assertions() {}
 
-    static boolean handles(String op) {
-        return "assert.equal".equals(op) || "assert.range".equals(op)
-                || "assert.delta".equals(op) || "assert.total".equals(op);
-    }
-
     /** Operands are restricted to earlier receipts. No expression language or platform calls. */
     static JsonObject evaluate(JsonObject step, Map<String,JsonObject> results) {
         String op = str(step,"op","");

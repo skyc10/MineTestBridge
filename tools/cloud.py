@@ -40,6 +40,7 @@ def command(argv, lock, wait, preset):
         require(cfg.game and cfg.peer_game and cfg.writes and cfg.allow_actions,
                 "Duo needs --game and --peer-game, --writes and --allow-actions")
         for name in ("parallel.json","reject-multiview.json,BLOCKED,CAPTURE_PRIVATE",
+                     "parallel-empty.json,BLOCKED,STACK_MISMATCH","parallel-cleanup.json",
                      "parallel-chest.json","parallel-race.json"):
             extra.extend(["--case",str(BASE/"scenarios/client"/name)])
     cmd = ["flock","-w",str(wait),str(lock.absolute())]

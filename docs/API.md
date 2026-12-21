@@ -26,7 +26,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 
 ## 动作索引
 
-下表共 73 项，所有步骤还需要 `id`、`op`。`pos` 是三整数 XYZ，`key` 是资源键，`nat` 非负，`positive` 正整数，`meta` 范围 0–15。`requires` 可列操作和字段。运行时只可用 `status.capabilities` 与策略允许的子集。`blueprint.*` 须二选一给出 `plan` 或前一步 `source`。观察时 `load=true` 另需写权限。详细语义见 [角色](Actors.md)、[蓝图](Blueprint.md)、[客户端](Client.md)、[Qz](Qz.md)、[GT](GT.md) 和 [GT UI](GT-Client.md)。
+下表共 75 项，所有步骤还需要 `id`、`op`。`pos` 是三整数 XYZ，`key` 是资源键，`nat` 非负，`positive` 正整数，`meta` 范围 0–15。`requires` 可列操作和字段。运行时只可用 `status.capabilities` 与策略允许的子集。`blueprint.*` 须二选一给出 `plan` 或前一步 `source`。观察时 `load=true` 另需写权限。详细语义见 [角色](Actors.md)、[蓝图](Blueprint.md)、[客户端](Client.md)、[Qz](Qz.md)、[GT](GT.md) 和 [GT UI](GT-Client.md)。
 
 | 操作 | 模式 | 必填参数与类型 | 选填参数与类型 |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 | `world.break` | fixture | `at` pos | `block` key、`meta` meta |
 | `world.scan` | observe | `at` pos、`size` pos | `load` bool |
 | `world.clearance` | observe | `at` pos、`size` pos | — |
-| `world.reachable` | observe | `at` pos、`end` pos | `maxNodes` positive |
+| `world.reachable` | observe | `at` pos、`end` pos | `maxNodes` positive、`maxStep` nat、`maxDrop` nat |
 | `observe.tile` | observe | `at` pos | `nbt` bool |
 | `observe.machine` | observe | `at` pos、`field` key | — |
 | `observe.series` | observe | `at` pos、`fields` strings、`ticks` positive | — |
@@ -62,6 +62,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 | `inventory.read` | observe | `targets` strings、`item` key | `meta` nat |
 | `inventory.inspect` | observe | `target` str | — |
 | `player.transfer` | interact | `from` str、`to` str、`item` key、`count` positive | `meta` nat、`fromSlot` nat、`toSlot` nat |
+| `player.swap` | interact | `box` str、`slot` nat、`hotbar` nat | `actor` id |
 | `player.race` | interact | `from` str、`contenders` strings、`item` key | `meta` nat |
 | `player.teleport` | fixture | `at` pos | `actor` id |
 | `player.move` | interact | `at` pos | `actor` id |
@@ -78,6 +79,7 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 | `blueprint.build` | fixture | `at` pos | `plan` object、`source` id、`anchor` array、`rotation` int、`mirror` str、`load` bool、`supply` array |
 | `blueprint.verify` | observe | `at` pos | `plan` object、`source` id、`anchor` array、`rotation` int、`mirror` str、`load` bool、`baseline` id、`clearance` bool、`unchanged` bool、`offset` nat |
 | `gt.read` | observe | `at` pos | `side` str、`offset` nat、`limit` positive |
+| `gt.ports` | observe | `at` pos | — |
 | `gt.timeline` | observe | `at` pos、`ticks` positive | — |
 | `gt.discover` | observe | `kind` str | `namespace` str、`name` str、`map` str、`offset` nat、`limit` positive |
 | `gt.fixture` | fixture | `at` pos、`machine` str | — |

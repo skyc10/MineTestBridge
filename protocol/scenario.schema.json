@@ -360,6 +360,16 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 8192
+            },
+            "maxStep": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "maxDrop": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
             }
           }
         },
@@ -1009,6 +1019,42 @@
           "required": [
             "id",
             "op",
+            "box",
+            "slot",
+            "hotbar"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "player.swap"
+            },
+            "box": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\.box$"
+            },
+            "slot": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 26
+            },
+            "hotbar": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "actor": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
             "from",
             "contenders",
             "item"
@@ -1440,6 +1486,26 @@
             },
             "limit": {
               "$ref": "#/$defs/positive"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.ports"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
             }
           }
         },

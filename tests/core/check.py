@@ -42,6 +42,26 @@ def vectors():
     def assertion(name, **options):
         return {"id":"test","op":"assert."+name,**options}
 
+    def exchange(**fields):
+        return {"op":"player.swap", "id":"a", "box":"prepare.box", "slot":26, "hotbar":8, **fields}
+
+    for name,options,verdict in [
+        ("swap",{},"OK"), ("swap_same_name",{"box":"alice"},"REJECT"),
+        ("swap_later",{"box":"later.box"},"REJECT"), ("swap_self",{"box":"a.box"},"REJECT"),
+        ("swap_slot",{"slot":27},"REJECT"), ("swap_negative",{"slot":-1},"REJECT"),
+        ("swap_noninteger",{"hotbar":1.0},"REJECT"), ("swap_hotbar",{"hotbar":9},"REJECT"),
+        ("swap_other",{"actor":"observer"},"REJECT"), ("swap_actor",{"actor":"unknown"},"REJECT"),
+    ]:
+        case=change(["steps"],[box["steps"][0],exchange(**options)])
+        case["actors"]=[{"id":"observer","kind":"server_actor"}]
+        yield name,case,verdict
+    for name,options,verdict in [
+        ("step_drop",{"maxStep":1,"maxDrop":3,"maxNodes":8192},"OK"),
+        ("step_high",{"maxStep":2},"REJECT"),("drop_high",{"maxDrop":4},"REJECT"),
+        ("drop_negative",{"maxDrop":-1},"REJECT"),("step_bool",{"maxStep":True},"REJECT"),
+    ]:
+        yield name,observe({"op":"world.reachable","id":"a","at":[8,80,8],"end":[9,81,8],**options}),verdict
+
     for name, step in [
         ("range", assertion("range",field="p.meta",min=-1.25,max=5)),
         ("delta", assertion("delta",before="p.xyz.0",after="p.xyz.2",expected=0)),

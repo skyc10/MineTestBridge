@@ -108,6 +108,7 @@ def main():
                 "-sourcepath",classpath([ROOT/"platform/forge1710/src/main/java",ROOT/"core/src/main/java"]),
                 "-d",target,ROOT/"tests/actors/ActorChecks.java")
             run("actor-runtime","java","-cp",classpath([target,*paths]),"mtb.forge.ActorChecks",ROOT,cwd=tmp)
+            run("actor-swap",py,"-B","tests/actors/check_swap.py")
             if args.mcp_python:
                 run("mcp",args.mcp_python,"-B","tests/python/check_mcp_sdk.py")
             if args.with_fixtures:

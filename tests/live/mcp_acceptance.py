@@ -91,6 +91,20 @@ async def verify(args):
             watch = await tool("mtb_snapshot",at=[712,80,712],size=[1,1,1],timeoutSeconds=30)
             check(watch["verdict"]=="OBSERVED" and watch["results"]["read"]["cells"][0]["block"]=="minecraft:chest",
                   "Expected a real loaded chest")
+            # The chest and its expected inventory are specified by the independent acceptance fixture.
+            follow = await tool("mtb_explore",sourceTask=watch["taskId"],follow=["tile:read:0"])
+            check(not follow["automaticSubmission"] and follow["observationOnly"],"Unexpected automatic submission")
+            tile = await tool("mtb_run",scenario=follow["scenario"],waitSeconds=60,strictCapabilities=True)
+            check(tile["verdict"]=="OBSERVED" and not tile["assertions"],"Observed tile is not a test oracle")
+            tile_id = follow["scenario"]["steps"][0]["id"]
+            checks = {tile_id+".size":27,tile_id+".block":"minecraft:chest",
+                      tile_id+".slots.0.item":"minecraft:stone",tile_id+".slots.0.count":1}
+            repeat = await tool("mtb_explore",sourceTask=tile["taskId"],
+                                expectations={"source":"acceptance-v1","checks":checks})
+            checked = await tool("mtb_run",scenario=repeat["scenario"],waitSeconds=60,strictCapabilities=True)
+            check(checked["verdict"]=="PASS" and checked["assertions"]==4,"Independent chest contract failed")
+            audit["exploration"]={"snapshot":watch["taskId"],"tile":tile["taskId"],"checked":checked["taskId"],
+                                  "expected":repeat["expectations"],"assertions":checked["assertions"]}
             found = await tool("mtb_discover",namespace="minecraft",kind="items",limit=4,timeoutSeconds=30)
             check(found["verdict"]=="OBSERVED" and len(found["results"]["read"]["items"])==4, "Live registry")
             plan = await tool("mtb_explore",namespace="minecraft",at=[712,80,712],limit=3)

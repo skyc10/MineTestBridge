@@ -84,7 +84,9 @@
       "end": "pos"
     },
     "optional": {
-      "maxNodes": "positive"
+      "maxNodes": "positive",
+      "maxStep": "nat",
+      "maxDrop": "nat"
     }
   },
   "observe.tile": {
@@ -294,6 +296,17 @@
       "toSlot": "nat"
     }
   },
+  "player.swap": {
+    "mode": "interact",
+    "required": {
+      "box": "str",
+      "slot": "nat",
+      "hotbar": "nat"
+    },
+    "optional": {
+      "actor": "id"
+    }
+  },
   "player.race": {
     "mode": "interact",
     "required": {
@@ -450,6 +463,9 @@
   },
   "gt.read": {
     "mode": "observe",
+    "explore": {
+      "tile": true
+    },
     "required": {
       "at": "pos"
     },
@@ -458,6 +474,16 @@
       "offset": "nat",
       "limit": "positive"
     }
+  },
+  "gt.ports": {
+    "mode": "observe",
+    "explore": {
+      "tile": true
+    },
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
   },
   "gt.timeline": {
     "mode": "observe",

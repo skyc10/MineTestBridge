@@ -49,6 +49,17 @@ def summary(bridge,case,verdict,code=None,state="FINISHED"):
         for key in ("unpowered","powered","lost"):
             samples=result["results"][key]["samples"]
             check(all(b["tick"]==a["tick"]+1 for a,b in zip(samples,samples[1:])),key,"dropped timeline tick")
+    if case["requestId"]=="swap":
+        for key,expected in (("first",3),("second",3),("take",1),("put",1)):
+            step=result["results"][key]
+            check(step["verifiedAfterClose"] and len(step["receipts"])==expected and
+                  all(row["mode"]==2 and row["accepted"] is True for row in step["receipts"]),key,"number-key receipts")
+        check(sum(e.get("op")=="player.swap" and e["type"]=="CONFIRMED" for e in events)==4,task,"swap count")
+    if case["requestId"]=="swap-no-change":
+        evidence=diff["evidence"]
+        check(diff.get("step")=="stop" and diff.get("xyz")==[776,80,520]
+              and evidence["before"]==evidence["after"] and evidence["transaction"]["receipts"]==[],
+              task,"ambiguous exchange was not refused before the first click")
     if case["requestId"]=="negative":
         check(diff.get("xyz")==[872,80,872] and diff["actual"]=="minecraft:air",task,diff)
         check(len(prefix.scenario["steps"])+1 == len(case["steps"]),task,"unexecuted suffix retained")
@@ -119,7 +130,8 @@ def run(args, audit):
         for name in ("box","actors/box-reload","actors/box-readback","actors/race","actors/race-denied",
                      "actors/partial-reconnect","actors/teams","actors/teams-after","actors/tool-use",
                      "actors/fake-box","actors/deny-interaction","blueprint/small","blueprint/wrong-state",
-                     "world/readback","world/walk-and-power","world/conservation"):
+                     "world/readback","world/walk-and-power","world/conservation","actors/swap",
+                     "blueprint/walk-heights"):
             execute(name)
         if all(key in status["capabilities"] for key in ("sample:slots","sample:burn_remaining","sample:cooking")):
             execute("sample/series")
@@ -133,6 +145,8 @@ def run(args, audit):
             audit["series"]="UNSUPPORTED"
         execute("world/discovery","OBSERVED")
         for name,code in (("actors/insufficient","INSUFFICIENT_ITEMS"),("actors/obstructed","NO_LINE_OF_SIGHT"),
+                          ("actors/swap-no-change","NO_CHANGE"),("blueprint/walk-limit","SEARCH_LIMIT"),
+                          ("blueprint/walk-unloaded","CHUNK_UNLOADED"),
                           ("blueprint/shortage","MATERIAL_SHORTAGE"),("world/unloaded","CHUNK_UNLOADED"),
                           ("world/unknown","UNKNOWN_BLOCK"),("world/timeout","CONDITION_TIMEOUT")):
             execute(name,"BLOCKED",code)

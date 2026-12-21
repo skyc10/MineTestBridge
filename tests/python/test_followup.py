@@ -133,7 +133,7 @@ class ObservationTest(QueueTest):
             self.status(**status)
             key = "adapter:point:1:demo.inspect"
             plan = self.plan()
-            self.assertEqual([key], [k for k in plan["choices"] if k.startswith("adapter:")])
+            self.assertEqual([key], [k for k in plan["choices"] if k.startswith("adapter:") and ":demo." in k])
             self.assertNotIn("demo.inspect", plan["scenario"]["requires"])
             self.assertEqual([{"id": "adapter-1", "op": "demo.inspect", "at": [16, 80, 8]}],
                              self.plan(follow=[key])["scenario"]["steps"])
@@ -145,6 +145,22 @@ class ObservationTest(QueueTest):
             observation_fixture(self.root)
             self.status(**{**status, "actors": []})
             self.assertNotIn(key, self.plan()["choices"])
+        self.no_submission()
+
+    def test_gt_tile_followups_match_loaded_adapter_and_do_not_auto_submit(self):
+        self.status(writes=False)
+        keys = ["adapter:point:1:gt.ports", "adapter:point:1:gt.read"]
+        plan = self.plan()
+        self.assertEqual(keys, sorted(k for k in plan["choices"] if ":gt." in k))
+        self.assertFalse(set(keys) & set(plan["selected"]))
+        scene = self.plan(follow=keys)["scenario"]
+        self.assertEqual(["gt.ports", "gt.read"], [step["op"] for step in scene["steps"]])
+        self.assertEqual([[16, 80, 8]] * 2, [step["at"] for step in scene["steps"]])
+        self.assertEqual(2, scene["limits"]["maxBlocks"])
+        validate(scene, self.bridge.status(), strict_capabilities=True)
+        self.status(writes=False, capabilities=[k for k in _actions() if not k.startswith("gt.")])
+        self.assertFalse(any(":gt." in k for k in self.plan()["choices"]))
+        self.error("INVALID_REFERENCE", self.plan, follow=keys)
         self.no_submission()
 
     def test_plan_response_and_nesting_limits(self):

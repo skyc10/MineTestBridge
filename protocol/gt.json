@@ -1,11 +1,13 @@
 {
   "gt.read": {
     "mode": "observe",
+    "explore": {"tile":true},
     "required": {"at":"pos"},
     "optional": {"side":"str", "offset":"nat", "limit":"positive"}
   },
   "gt.ports": {
     "mode": "observe",
+    "explore": {"tile":true},
     "required": {"at":"pos"},
     "optional": {}
   },

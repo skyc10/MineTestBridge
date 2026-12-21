@@ -22,7 +22,8 @@ from api_catalog import generate as api_docs
 
 MODULES = {"adapters","client","core","docs","mcp-server","platform","protocol","scenarios",
            "sdk-python","tests","tools"}
-TOP = {"README.md","DEVLOG.md","AGENTS.md","COPYING","LICENSE",".gitattributes",".gitignore"}
+TOP = {"README.md","DEVLOG.md","AGENTS.md","COPYING","LICENSE",".gitattributes",".gitignore",
+       "tests/actors/native/EmptyRecipes.java.in"}
 SOURCE_TYPES = {".md",".java",".py",".json",".toml",".info"}
 WHEELS = {f"{package}-{VERSION}-py3-none-any.whl" for package in ("minetestbridge","minetestbridge_mcp")}
 JARS = {f"dist/{filename}-{VERSION}.jar" for filename,_ in MODS.values()}

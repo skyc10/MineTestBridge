@@ -101,6 +101,11 @@ public final class Contract {
 
     public String mode(String op) { return actions.getAsJsonObject(op).get("mode").getAsString(); }
 
+    static boolean isAssertion(String op) {
+        return "assert.equal".equals(op) || "assert.range".equals(op)
+                || "assert.delta".equals(op) || "assert.total".equals(op);
+    }
+
     private static void assertion(JsonObject step, Map<String,String> prior) {
         String op = str(step,"op","");
         List<String> fields = new ArrayList<>();
@@ -239,7 +244,7 @@ public final class Contract {
                     must(num(step,"maxStep",0)<=1 && num(step,"maxDrop",0)<=3 && num(step,"maxNodes",1024)<=8192,
                             "Expected maxStep 0..1, maxDrop 0..3, maxNodes 1..8192");
                 }
-                if (Assertions.handles(op)) assertion(step,prior);
+                if (isAssertion(op)) assertion(step,prior);
                 if (op.equals("player.swap")) {
                     String box = string(step.get("box"));
                     must(box.endsWith(".box"), "Expected a prior box reference");
@@ -271,7 +276,7 @@ public final class Contract {
                                 "Expected 1..32 inventories");
                 }
                 String mode = mode(op);
-                if (flag(step,"load") || !("observe".equals(mode) || Assertions.handles(op) || "wait.ticks".equals(op))) {
+                if (flag(step,"load") || !("observe".equals(mode) || isAssertion(op) || "wait.ticks".equals(op))) {
                     String participant = str(step,"actor",owner);
                     if ("player.transfer".equals(op)) participant = actors.contains(str(step,"from",""))
                             ? str(step,"from","") : str(step,"to","");
