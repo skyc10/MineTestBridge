@@ -101,6 +101,7 @@ else:
 | `discover(kind, namespace=None, offset=0, limit=20, timeout=10)` | 发起只读任务，分页结果在 `results.read` |
 | `snapshot(at, size, timeout=10)` | 读取至多 32,768 格，`results.read` 含 `firstTick,lastTick,complete,unloaded,cells` |
 | `plan_observation(namespace=None, at=None, offset=0, limit=20)` | 只读握手，生成可审查场景和缺失能力清单，`offset,limit` 须按关键字传入 |
+| `plan_observation(source_task=task_id, follow=None, expectations=None, archived=False)` | 核验已完成观察，提取字段结构和候选操作。可按关键字指定 `at,offset,limit`。不提交 |
 | `export(task_id, through_failure=False)` | 校验并导出原始场景，可选择保留导致首次失败的步骤前缀 |
 | `replay(task_id, run_id, request_id, world_session=..., source=旧Bridge)` | 显式在新的隔离副本提交归档场景，也可指定 `through_failure=True` |
 
@@ -130,7 +131,7 @@ if plan["scenario"]:
     print(observed["verdict"], observed["results"])
 ```
 
-若要复用，保存 `plan["scenario"]` 或从已完成任务 `export`。确认文档、配方或人工约定后再另建含独立断言的回归场景。未启用 GT、Qz 或客户端时，仍可使用普通动作。
+若要复用，保存 `plan["scenario"]` 或从已完成任务 `export`。未启用 GT、Qz 或客户端时，仍可使用普通动作。
 
 机器观察字段使用 `namespace:field`，如 `sample:slots`。`mtb_status` 的 `machineFields` 提供类型、单位、适配器版本和执行侧。`mtb_explore` 单列当前可用字段，用 `machineFieldsNextOffset` 续页。场景可把字段名列入 `requires`。即使省略，SDK 和游戏端也会检查 `observe.machine`、`wait.machine` 指定的 `field` 能力。字段读取依赖已加载的实际方块实体。下面两步只适用于已知待测箱子有 27 个槽的场合。
 
@@ -140,6 +141,65 @@ if plan["scenario"]:
   {"id":"capacity","op":"assert.equal","field":"slots.value","expected":27}
 ]
 ```
+
+### 从一次观察生成下一份场景
+
+以独立的 [箱子夹具](../scenarios/actors/box-reload.json) 为例。先由操作者确认该世界已准备好位于 `[520,80,520]` 的单箱，随后只对这个已加载位置执行一次 `snapshot`。生成器使用该次**只读快照的任务号**。放箱任务含有写操作，不能作为观察来源。
+
+```powershell
+$mtb = ".\.venv\Scripts\mtb.exe"
+$snapshot = & $mtb snapshot --at 520 80 520 --size 1 1 1 | ConvertFrom-Json
+$task = $snapshot.taskId
+& $mtb explore --source-task $task
+& $mtb explore --source-task $task --follow tile:read:0 --scene-only
+& $mtb explore --source-task $task --expectations .\sdk-python\examples\box-expectations.json
+```
+
+第一条 `explore` 显示原场景和结果的摘要、结构与候选项。只在 `choices` 出现 `tile:read:0` 时使用第二条，它生成方块实体读取步骤。第三条使用[外部夹具规格](../sdk-python/examples/box-expectations.json)，仅适用于 `snapshot` 生成的 `read` 步骤。上述三个计划都不入队。可运行 [Python 示例](../sdk-python/examples/follow_observation.py) 选择后续操作，显式加 `--box-contract` 才会应用这份规格。
+
+```python
+from pathlib import Path
+from mtb import Bridge, canonical
+
+bridge = Bridge()
+task = "observe.replace-me"  # 替换为已完成的只读任务号
+plan = bridge.plan_observation(source_task=task)
+print(plan["observations"], plan["focus"], list(plan["choices"]), plan["unavailable"])
+if "tile:read:0" in plan["choices"]:
+    tile = bridge.plan_observation(source_task=task, follow=["tile:read:0"])
+    if tile["scenario"]:
+        with Path("inspect-tile.json").open("xb") as out:
+            out.write(canonical(tile["scenario"]))
+```
+
+默认先检查当前握手，以新请求号和目标会话生成可重读步骤。原角色有写权限也可以作为证据来源，实际执行的每步必须是 `mode=observe` 且没有 `load=true`。通过 `archived=True`、CLI `--archived` 或 MCP `archived: true` 可在停服后仅按原环境离线规划。此时 `target=archive`，场景保留原会话号。若要在另一个世界使用，需先核对夹具、坐标、版本与能力，重新绑定目标会话。计划不会自动提交，且只证明生成时的输入可用。
+
+| 计划字段 | 如何使用 |
+| --- | --- |
+| `source` | `taskId,worldSession,actor,sha256,resultsSha256`。首个摘要对应原始请求字节，后者对应规范化结果对象 |
+| `observations` | 每步的类型和路径样本，如 `read.cells.0.block`。每步最多 48 项，每个数组取前三个元素，嵌套最多八层，`truncated` 表示省略。注册表最多列出前 16 个格式受限的键。查完整数据使用 `report` |
+| `focus` | 优先选择已加载的方块实体，其次为已加载方块，再次为未加载格。`at` 可切换到归档点读或扫描内的精确坐标。未加载格只建议查询区块状态，不推断方块 |
+| `choices` | 可给 `follow` 的键与步骤。`repeat:read` 重读原步骤，`next:blocks` 按已核验的游标翻页。`get:read:0`、`tile:read:0`、`chunk:read:0` 针对当前焦点，末尾是扫描的 Y/Z/X 零基索引，单点为 0 |
+| `machineFields` | 只有当前页带服务端类型声明的已注册字段才会成为选项，例如 `machine:read:0:sample:slots`。需显式选择新增字段，注册不保证当前方块实体能提供值 |
+| `selected,scenario` | 默认重读可复用的原步骤。`follow` 可指定不重复的键列表，CLI 可多次传 `--follow`。继续使用相同的 `at,offset,limit`。缺少受权角色或无可选读操作时 `scenario=null` |
+| `unavailable` | 列出缺失的操作、字段、描述和手动操作边界。`MANUAL_ONLY` 保留结构，未生成动作。`NOT_LOADED` 表示源坐标当时未加载 |
+
+支持自动重读 `discover`、带本地 `explore` 声明的分页注册表（如 GT 的 `machines,maps`）、`world.chunk/get/scan/clearance`、`observe.tile` 和已确认的 `observe.machine`。其他只读操作可查看结果结构。来源任务保留原有注册表筛选条件，禁止同时传入 `namespace`。位置、区块数与步骤数按所选操作重算，目标环境再做权限、预算、坐标和能力预检。来源与输出各限 32 步，输出含断言，最多读取 32,768 个位置，时间预算不超过 1,200 tick 与 90 秒。当前场景超限时缩小 `follow` 的选择。
+
+### 独立预期与证据边界
+
+首次探索永远不会生成断言。对已验证的观察显式传入 `expectations` 才会在重读后附加 `assert.equal`。无 `follow` 时仅重读有预期的步骤。指定 `follow` 时必须选中对应 `repeat:步骤号`。新增的实体、机器或注册表下一页需先单独观察，确认实际存在的字段后才可引用。路径支持点分对象键和十进制数组索引，未加载格的 `block`、越界下标和未观察过的步骤都会得到 `INVALID_REFERENCE`。
+
+```json
+{
+  "source": "actors-box-reload-v1",
+  "checks": {"read.cells.0.block": "minecraft:chest"}
+}
+```
+
+`source` 是 1 至 40 字符的协议标识符，用来定位独立规格、设计文档或人工约定。`checks` 将已观察路径映射到外部给定的 JSON 值，限 1 至 16 条，整体不超过 16 KiB。生成的断言号包含来源，例如 `external-actors-box-reload-v1-1`。完整计划保存 `expectations.origin=external`、规格摘要和 `independence=caller_declared`。请连同规格原件保存计划。SDK 无法证明调用者声明的来源确实独立，不会用归档的观察值填充预期。计划本身没有测试结论。
+
+归档必须是 `FINISHED / OBSERVED`、零断言、无错误。生成前核对请求摘要、身份、角色、环境、完成步骤数，以及从 `RECEIVED` 到 `FINISHED` 的连续事件。每次 `INTENT` 与 `CONFIRMED` 都需匹配请求和结果。扫描另核对体积、坐标顺序和未加载计数。证据不全或内容冲突会终止生成。此检查不能防止有权修改整个交换目录的人同时改写所有记录。快照跨 tick，当前状态可能已经改变。
 
 ## 按步骤取回世界帧或 GUI 截图
 
@@ -179,7 +239,7 @@ codex mcp get mtb
 | MCP 工具 | 参数与返回 |
 | --- | --- |
 | `mtb_status` | 空对象，返回握手、角色、权限、活跃能力与预算 |
-| `mtb_explore` | 可选 `namespace,at,offset,limit`，只生成候选场景，不提交 |
+| `mtb_explore` | 可选 `namespace,at,offset,limit`。复用已完成观察时改用 `sourceTask`，可加 `follow,expectations,archived`，不提交 |
 | `mtb_discover` | `kind` 必填，可选 `namespace,offset,limit,timeoutSeconds` |
 | `mtb_snapshot` | `at,size` 必填，可选 `timeoutSeconds` |
 | `mtb_run` | `scenario` 必填，可选 `strictCapabilities,waitSeconds`。给定正数等待时间时附带结果页 |
@@ -187,6 +247,8 @@ codex mcp get mtb
 | `mtb_cancel` | `taskId` 必填。取消 MCP 请求只影响此次 RPC，持久游戏任务需显式调用本工具 |
 | `mtb_report` | `taskId` 必填，`name` 限定为 `summary.json,scenario.json,repro.json,environment.json,world-diff.json,report.md`，可选 `offset,limit` |
 | `mtb_image` | 只接受 `taskId,stepId`，例如 `{"taskId":"viewer.visual","stepId":"still"}`。成功时首个内容块是原生 `image/png`，第二个为元数据文本，支持的协议版本另有 `structuredContent` |
+
+MCP 的 `mtb_explore` 首次复查可传 `{"sourceTask":"observe.replace-me"}`。检查 `choices` 后可传 `{"sourceTask":"observe.replace-me","follow":["tile:read:0"]}`。若已有独立规格，可把上面的预期对象直接放入 `expectations`。MCP 不接收规格文件路径。
 
 MCP 每次最长等待 60 秒。小报告返回 `data`。大报告按 Unicode 字符分页，每页最多 65,536 字符，依次拼接 `text`，`complete=true` 时停止。`textSha256` 针对拼接后的 UTF-8 文本，JSON 已按 SDK 规范化。大于 192 KiB 的结果页可能标为 `compact=true`，保留结论、首个偏差和事件索引，可通过报告获取细节。若 `done=false`，继续使用相同任务编号。每次传入 `cursor` 时仅返回之后的事件。
 
