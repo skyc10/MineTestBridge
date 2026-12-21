@@ -1,0 +1,23 @@
+package net.minecraft.item.crafting;
+
+import net.minecraft.inventory.InventoryCrafting;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
+
+/**
+ * Test-only dependency of the EntityPlayer constructor. The unbootstrapped registry has no
+ * recipes. Accept only the empty 2x2 crafting grid created by the vanilla player container.
+ */
+public final class CraftingManager {
+    public static CraftingManager getInstance() {
+        return new CraftingManager();
+    }
+
+    public ItemStack findMatchingRecipe(InventoryCrafting grid, World world) {
+        if (grid.getSizeInventory() != 4) throw new AssertionError("Unexpected crafting inventory");
+        for (int i = 0; i < 4; i++) {
+            if (grid.getStackInSlot(i) != null) throw new AssertionError("Crafting is outside this test");
+        }
+        return null;
+    }
+}

@@ -60,7 +60,8 @@ final class ActorTrade {
         return obj("player", slots(player.inventory), "box", slots(box), "cursor", stack(player.inventory.getItemStack()));
     }
 
-    private ContainerChest open() {
+    static ContainerChest open(ForgeContext ctx, EntityPlayerMP player, TileEntityChest box, int[] a,
+            JsonObject log) {
         if (player.openContainer != player.inventoryContainer || player.inventory.getItemStack() != null) {
             throw at("BUSY", "Expected an empty cursor and no open container", a);
         }
@@ -72,6 +73,7 @@ final class ActorTrade {
                 if (empty < 0 || empty > 8) throw at("OCCUPIED", "Opening requires an empty hotbar slot", a);
                 player.inventory.currentItem = empty;
             }
+            if (player.getHeldItem() != null) throw at("OCCUPIED", "Opening requires an empty hand", a);
             JsonArray events = new JsonArray();
             log.add("events", events);
             JsonObject interaction = ActorWorld.activate(ctx, player, a, -1, events);
@@ -99,7 +101,7 @@ final class ActorTrade {
         if (fromSlot < -1 || toSlot < -1 || fromSlot >= size(from) || toSlot >= size(to)) {
             throw at("INVALID_SLOT", "Outside source or destination inventory", a);
         }
-        ContainerChest window = open();
+        ContainerChest window = open(ctx, player, box, a, log);
         bagBalance.unchanged(a);
         boxBalance.unchanged(a);
         for (int i = 0; i < size(from); i++) {

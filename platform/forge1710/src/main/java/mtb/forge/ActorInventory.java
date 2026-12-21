@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import mtb.core.Problem;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -20,6 +21,7 @@ import static mtb.core.Json.arr;
 import static mtb.core.Json.num;
 import static mtb.core.Json.obj;
 import static mtb.core.Json.pos;
+import static mtb.core.Json.str;
 import static mtb.forge.ActorWorld.at;
 import static mtb.forge.ActorWorld.permitted;
 
@@ -120,6 +122,8 @@ final class ActorInventory {
                 return inspect(ctx, step.get("target").getAsString(), null);
             case "player.transfer":
                 return transfer(ctx, step, evidence);
+            case "player.swap":
+                return swap(ctx, step, evidence);
             case "player.race":
                 return race(ctx, step, evidence);
             default:
@@ -160,7 +164,6 @@ final class ActorInventory {
             String unique = boxes.containsKey(id) ? Arrays.toString(resolve(id)) : id;
             if (!seen.add(unique)) throw new Problem("DUPLICATE_TARGET", "Repeated inventory " + id);
             JsonObject snapshot = inspect(ctx, id, item);
-            if (boxes.containsKey(id) && !result.has("xyz")) result.add("xyz", snapshot.get("xyz"));
             counts.add(snapshot.get("count"));
             total += snapshot.get("count").getAsInt();
             inventories.add(snapshot);
@@ -168,10 +171,22 @@ final class ActorInventory {
         result.add("counts", counts);
         result.add("inventories", inventories);
         result.addProperty("total", total);
-        if (!result.has("xyz") && inventories.get(0).getAsJsonObject().has("xyz")) {
-            result.add("xyz", inventories.get(0).getAsJsonObject().get("xyz"));
-        }
+        JsonElement point = readLocation(inventories);
+        if (point != null) result.add("xyz",point);
         return result;
+    }
+
+    /** A total across different chests has no single failure position. Use the existing snapshots only. */
+    JsonElement readLocation(JsonArray inventories) {
+        JsonElement point = null;
+        for (JsonElement entry : inventories) {
+            JsonObject snapshot = entry.getAsJsonObject();
+            if (boxes.containsKey(snapshot.get("target").getAsString())) {
+                if (point != null) return null;
+                point = snapshot.get("xyz");
+            }
+        }
+        return point == null ? inventories.get(0).getAsJsonObject().get("xyz") : point;
     }
 
     private JsonObject transfer(ForgeContext ctx, JsonObject step, JsonObject evidence) {
@@ -208,6 +223,59 @@ final class ActorInventory {
                 member.closeWindow();
             } finally {
                 evidence.add("after", snapshot(ctx, member, box));
+            }
+        }
+    }
+
+    private JsonObject swap(ForgeContext ctx, JsonObject step, JsonObject evidence) {
+        String id = str(step,"actor",ctx.actorId);
+        ActorOps.requireWrite(ctx,id);
+        String reference = str(step,"box","");
+        int[] a = resolve(reference);
+        evidence.add("xyz",arr(a[0],a[1],a[2]));
+        int slot = num(step,"slot",-1), hotbar = num(step,"hotbar",-1);
+        ActorSwap.range(slot,hotbar,a);
+        ActorOps.Member member = ctx.actors.member(ctx,id);
+        EntityPlayerMP player = member.located();
+        member.prepare(ctx);
+        ctx.charge(1);
+        TileEntityChest box = ActorWorld.chest(ctx,a);
+        ActorWorld.single(ctx,a);
+        ActorSwap swap = new ActorSwap(player.inventory,box,slot,hotbar,a);
+        JsonArray receipts = new JsonArray();
+        JsonObject log = obj("xyz",a, "actor",id, "kind",member.kind, "networked",false, "tick",ctx.tick,
+                "uuid",player.getUniqueID().toString(), "profile",player.getGameProfile().getName(),
+                "box",reference, "slot",slot, "hotbar",hotbar, "path","NetHandlerPlayServer.processClickWindow",
+                "mode",2, "before",swap.snapshot(), "receipts",receipts, "clicks",swap.clicks,
+                "accepted",false, "verifiedAfterClose",false);
+        evidence.add("before",snapshot(ctx,member,box));
+        evidence.add("transaction",log);
+        if (player.openContainer != player.inventoryContainer) throw at("BUSY","Window already open",a);
+        try {
+            swap.authorize(ctx);
+            ActorConnection handler = (ActorConnection)player.playerNetServerHandler;
+            ContainerChest window = ActorTrade.open(ctx,player,box,a,log);
+            swap.run(player,window,(hovered,button) -> {
+                if (player.playerNetServerHandler != handler || ActorWorld.chest(ctx,a) != box) {
+                    throw at("TRANSACTION_MISMATCH","Chest or player transport changed during exchange",a);
+                }
+                if (!handler.numberKey(hovered,button,receipts)) {
+                    throw at("TRANSACTION_REJECTED","Server rejected hotbar number key",a);
+                }
+            });
+            log.addProperty("accepted",true);
+            member.closeWindow();
+            if (ActorWorld.chest(ctx,a) != box) throw at("CONSERVATION","Original chest is no longer present",a);
+            ActorWorld.single(ctx,a);
+            swap.verifyAfterClose(player);
+            log.addProperty("verifiedAfterClose",true);
+            return log;
+        } finally {
+            try {
+                member.closeWindow();
+            } finally {
+                log.add("after",swap.snapshot());
+                evidence.add("after",snapshot(ctx,member,box));
             }
         }
     }

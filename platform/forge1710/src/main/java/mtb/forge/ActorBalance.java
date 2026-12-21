@@ -25,6 +25,20 @@ final class ActorBalance {
         verify(-1, null, 0, a);
     }
 
+    /** A number key can replace one whole stack, with a second hotbar slot used for staging. */
+    void exchange(int slot, ItemStack incoming, int spare, ItemStack staged, int[] a) {
+        if (source.getSizeInventory() != initial.length || slot < 0 || slot >= initial.length
+                || spare == slot || spare < -1 || spare >= initial.length || spare == -1 && staged != null) {
+            throw at("CONSERVATION", "Unexpected swap inventory layout", a);
+        }
+        for (int i = 0; i < initial.length; i++) {
+            ItemStack expected = i == slot ? incoming : i == spare ? staged : initial[i];
+            if (!ItemStack.areItemStacksEqual(expected, source.getStackInSlot(i))) {
+                throw at("CONSERVATION", "Unexpected inventory change at slot " + i, a);
+            }
+        }
+    }
+
     void verify(int slot, ItemStack identity, int delta, int[] a) {
         if (source.getSizeInventory() != initial.length || slot >= initial.length || slot < -1
                 || (slot == -1) != (delta == 0)) {

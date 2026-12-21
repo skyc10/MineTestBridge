@@ -1,0 +1,14 @@
+{
+  "protocol":"1.0", "runId":"actors", "requestId":"swap-no-change", "worldSession":"qa-session-01",
+  "requires":["fixture.box","player.transfer","player.swap","inventory.read","assert.equal"],
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":32,"maxChunks":1},
+  "steps":[
+    {"id":"setup","op":"fixture.box","at":[776,80,520],"item":"minecraft:stone","count":2},
+    {"id":"seed","op":"player.transfer","from":"alice","to":"setup.box","item":"minecraft:stone","count":1,"fromSlot":0,"toSlot":0},
+    {"id":"before","op":"inventory.read","targets":["alice","setup.box"],"item":"minecraft:stone"},
+    {"id":"equal","op":"assert.equal","field":"before.counts","expected":[1,1]},
+    {"id":"stop","op":"player.swap","box":"setup.box","slot":0,"hotbar":0},
+    {"id":"unused","op":"inventory.read","targets":["alice","setup.box"],"item":"minecraft:stone"}
+  ]
+}

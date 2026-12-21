@@ -67,6 +67,13 @@ final class ActorConnection extends NetHandlerPlayServer {
     }
 
     static C0EPacketClickWindow request(int window, int slot, int button, short transaction, ItemStack seen) {
+        return request(window, slot, button, transaction, 0, seen);
+    }
+
+    static C0EPacketClickWindow request(int window, int slot, int button, short transaction, int mode, ItemStack seen) {
+        if (button < 0 || !(mode == 0 && button <= 1 || mode == 2 && button <= 8 && seen == null)) {
+            throw new Problem("INVALID_ARGUMENT", "Expected an ordinary click or a hotbar number key");
+        }
         // The populated constructor is @SideOnly(CLIENT). Decode the 1.7.10 wire format locally.
         C0EPacketClickWindow request = new C0EPacketClickWindow();
         PacketBuffer bytes = new PacketBuffer(Unpooled.buffer());
@@ -75,7 +82,7 @@ final class ActorConnection extends NetHandlerPlayServer {
             bytes.writeShort(slot);
             bytes.writeByte(button);
             bytes.writeShort(transaction);
-            bytes.writeByte(0); // regular click
+            bytes.writeByte(mode);
             bytes.writeItemStackToBuffer(seen);
             request.readPacketData(bytes);
             if (!ItemStack.areItemStacksEqual(request.func_149546_g(), seen)) {
@@ -94,6 +101,19 @@ final class ActorConnection extends NetHandlerPlayServer {
      * A stale view must be allowed to produce a true server-side rejection.
      */
     boolean click(Slot slot, int button, ItemStack seen, JsonArray receipts) {
+        return click(slot, button, 0, seen, receipts);
+    }
+
+    boolean numberKey(Slot slot, int hotbar, JsonArray receipts) {
+        // GuiContainer only permits number keys with an empty cursor. In mode 2 vanilla
+        // Container.slotClick returns null even on success, so the C0E prediction is null.
+        if (playerEntity.inventory.getItemStack() != null) {
+            throw new Problem("BUSY", "Number keys require an empty cursor");
+        }
+        return click(slot, hotbar, 2, null, receipts);
+    }
+
+    private boolean click(Slot slot, int button, int mode, ItemStack seen, JsonArray receipts) {
         Container window = playerEntity.openContainer;
         if (slot.slotNumber < 0 || slot.slotNumber >= window.inventorySlots.size()
                 || !window.canInteractWith(playerEntity) || !window.isPlayerNotUsingContainer(playerEntity)
@@ -101,7 +121,7 @@ final class ActorConnection extends NetHandlerPlayServer {
             throw new Problem("CONTAINER_REFUSED", "Container is no longer available");
         }
         short transaction = ++sequence;
-        C0EPacketClickWindow request = request(window.windowId, slot.slotNumber, button, transaction, seen);
+        C0EPacketClickWindow request = request(window.windowId, slot.slotNumber, button, transaction, mode, seen);
         reply = null;
         processClickWindow(request);
         if (reply == null || reply.get("window").getAsInt() != window.windowId
@@ -110,6 +130,7 @@ final class ActorConnection extends NetHandlerPlayServer {
         }
         reply.addProperty("slot", slot.slotNumber);
         reply.addProperty("button", button);
+        reply.addProperty("mode", mode);
         receipts.add(reply);
         return reply.get("accepted").getAsBoolean();
     }
