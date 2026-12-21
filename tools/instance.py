@@ -117,8 +117,8 @@ def copy_tree(src, dst):
 def init(args):
     require(args.eula_accepted,"Operator acceptance required, see https://aka.ms/MinecraftEULA")
     industry = getattr(args, "industry_fixtures", False)
-    require(not industry or (args.profile == "forge" and args.allow_writes and not args.restore),
-            "Industry fixtures require a fresh writable Forge instance")
+    require(not industry or (args.profile in ("forge","gtnh") and args.allow_writes and not args.restore),
+            "Industry fixtures require a fresh writable Forge or GTNH instance")
     require(1024 <= args.port <= 65535, "Choose an unprivileged loopback port")
     target = args.instance.absolute()
     require(not target.exists() and not target.is_symlink() and target.resolve() == target,
@@ -226,6 +226,28 @@ def snapshot(args):
     print(json.dumps({"snapshot":str(out),"files":len(manifest),"sha256":sha(out/"manifest.json")}))
 
 
+# SHA-256 of the sorted path -> SHA-256 map inside the official pack's mods/.
+GT_TIME_MODS = "dc5c0c3b899f8aff68e6a0ce7599b215f2c80f31833572c9fec1843075f55b4a"
+
+
+def check_scheduler_mods(root, experiment):
+    from build import VERSION
+    expected = {f"MineTestBridge-{VERSION}.jar", f"mtb_time-{VERSION}.jar"}
+    if experiment:
+        expected.add(f"mtb_gt-{VERSION}.jar")
+    mods = safe(root/"mods")
+    entries = {safe(p).name:p for p in mods.iterdir()}
+    require(expected <= entries.keys() and all(p.is_file() for p in entries.values()),
+            "Expected the dedicated main and scheduler JARs, no subdirectories")
+    if experiment:
+        stock = {k:sha(v) for k,v in entries.items() if k not in expected}
+        data = json.dumps(stock, sort_keys=True, separators=(",",":")).encode()
+        require(hashlib.sha256(data).hexdigest()==GT_TIME_MODS,
+                "Experimental GT time requires the unmodified GTNH 2.9.3 server mod set")
+    else:
+        require(entries.keys()==expected, "Time control requires just the matching main and time JARs")
+
+
 def serve(args):
     root, policy = instance(args.instance)
     settings(root,policy)
@@ -260,16 +282,18 @@ def serve(args):
         jvm.append("-Dmtb.writes=true")
     if throughput:
         jvm.append("-Dmtb.blueprint.throughput=true")
-    if getattr(args, "time_control", False):
-        require(not gtnh and args.writes and not args.disabled and not args.probe and not throughput
+    experiment = getattr(args, "gt_time_experiment", False)
+    timed = getattr(args, "time_control", False)
+    require(not experiment or timed and gtnh, "GT experiment requires --time-control on GTNH")
+    if timed:
+        require(gtnh == experiment and args.writes and not args.disabled and not args.probe and not throughput
                 and settings(root, policy).get("online-mode") == "true"
                 and json.loads(safe(root/"whitelist.json").read_bytes()) == [],
-                "Time control requires an unpaired writable Forge server")
-        from build import VERSION
-        expected = {f"MineTestBridge-{VERSION}.jar", f"mtb_time-{VERSION}.jar"}
-        require({safe(p).name for p in safe(root/"mods").iterdir()} == expected,
-                "Time control requires just the matching main and time JARs")
+                "Time control requires an unpaired writable dedicated server and GTNH needs --gt-time-experiment")
+        check_scheduler_mods(root, experiment)
         jvm.append("-Dmtb.time.control=true")
+        if experiment:
+            jvm.append("-Dmtb.time.gtnh=true")
     if args.gt_fixtures:
         require(gtnh and args.writes,"GT fixtures require GTNH and write opt-in")
         jvm.append("-Dmtb.gt.fixture=true")
@@ -301,7 +325,7 @@ def serve(args):
                                        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             meta = {"pid":process.pid,"log":log.name,"instance":policy["instance"],"startMs":int(time.time()*1000),
                     "serverHeapMiB":maximum, "launchId":launch_id, "supervisorPid":os.getpid(), "portCheck":check,
-                    "blueprintThroughput":throughput, "timeControl":getattr(args,"time_control",False)}
+                    "blueprintThroughput":throughput, "timeControl":timed, "gtTimeExperiment":experiment}
             requested,deadline = False,None
             try:
                 # A failed receipt or broken output pipe must not orphan the JVM.
@@ -409,7 +433,7 @@ def main():
     p.add_argument("--eula-accepted",action="store_true",help="Only after you accept https://aka.ms/MinecraftEULA")
     p.add_argument("--allow-writes",action="store_true")
     p.add_argument("--industry-fixtures",action="store_true",
-                   help="Allow minecraft:hopper in a new writable Forge test instance")
+                   help="Allow minecraft:hopper in a new writable Forge or GTNH test instance")
     p.add_argument("--clients",choices=[1,2],type=int,default=1,
                    help="Private real_client identity count, pair the roster before first boot")
     p.add_argument("--port",default=25741,type=int)
@@ -428,6 +452,7 @@ def main():
                    help="Measure the same bounded Forge TPS query, verify bridge isolation and stop")
     p.add_argument("--probe-samples",type=int,choices=range(1,25),default=6)
     p.add_argument("--time-control",action="store_true",help="Opt into bounded full ticks on an unpaired Forge server")
+    p.add_argument("--gt-time-experiment",action="store_true",help="Allow experimental controlled ticks on stock GTNH")
     p.add_argument("--gt-fixtures",action="store_true")
     p.add_argument("--allow-disconnect",action="store_true",help="Opt into the isolated viewer disconnect fault")
     command("stop").add_argument("--timeout",type=float,default=200)

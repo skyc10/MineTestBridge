@@ -30,12 +30,15 @@ public final class Loop implements IClassTransformer {
     public byte[] transform(String name, String transformed, byte[] original) {
         if (!SERVER.equals(transformed) || original == null) return original;
         try {
-            ClassNode type = new ClassNode(ASM5);
+            ClassNode type = new ClassNode();
             new ClassReader(original).accept(type,0);
             for (Object raw : type.methods) {
                 MethodNode method = (MethodNode)raw;
                 if (!"run".equals(method.name) || !"()V".equals(method.desc)) continue;
-                if (!rewrite(method.instructions,type.name)) return original;
+                if (!rewrite(method.instructions,type.name)) {
+                    System.err.println("MTB_TIME_UNAVAILABLE LOOP_SHAPE");
+                    return original;
+                }
                 ClassWriter out = new ClassWriter(ClassWriter.COMPUTE_MAXS);
                 type.accept(out);
                 return out.toByteArray();

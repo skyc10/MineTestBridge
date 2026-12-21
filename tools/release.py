@@ -98,7 +98,7 @@ def verify(path):
             require(all(sums[name]==value for name,value in meta[key].items()), "Mismatched "+key)
         require(set(sums)==set(meta["sources"])|set(meta["artifacts"])|{"RELEASE.json"},"Unexpected payload")
         require(set(meta["artifacts"])==JARS|{f"wheels/{w}" for w in WHEELS},
-                "Expected seven JARs and two wheels")
+                "Expected eight JARs and two wheels")
         for key,(filename,_) in MODS.items():
             path_in_jar = "mtb/build.json" if key=="main" else f"mtb/{key}/build.json"
             with zipfile.ZipFile(io.BytesIO(archive.read(f"dist/{filename}-{VERSION}.jar"))) as jar:
@@ -141,7 +141,7 @@ def release():
         meta = {"project":"MineTestBridge","version":VERSION,"protocol":"1.0","stage":"next-preview",
                 "liveVerification":"PENDING","sourceCommit":commit,"license":"LGPL-3.0-only",
                 "target":{"minecraft":"1.7.10","forge":"10.13.4.1614","gtnh":"2.9.3"},
-                "instructions":"docs/tests/0.4.0-修订复测.md","fullSuite":"docs/tests/Gemini-复测任务.md","handoff":"docs/BioTech联调.md",
+                "instructions":"docs/tests/0.5.0-修订复测.md","fullSuite":"docs/tests/Gemini-复测任务.md","handoff":"docs/BioTech联调.md",
                 "sources":{k:digest(v) for k,v in files.items()},
                 "artifacts":{k:digest(v) for k,v in payload.items()}}
         require({meta["instructions"],meta["fullSuite"],meta["handoff"]}<=files.keys(),"Missing handoff")

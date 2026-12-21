@@ -55,6 +55,19 @@ public final class TimeCheck {
             try { Gate.arm(invalid[0],invalid[1]); throw new AssertionError("Invalid permit"); }
             catch (IllegalStateException expected) {}
         }
-        System.out.println("Time adapter loop, shape rejection, one-shot gate and reset OK");
+        check(Gate.maxRate()==10);
+        System.setProperty("mtb.time.gtnh","true");
+        try {
+            check(Gate.maxRate()==3);
+            Gate.arm(3,0);
+            check(Gate.residual(100)==0 && Gate.delay(50)<=17 && Gate.credit(70)==51 && Gate.residual(1)==0);
+            try { Gate.arm(4,0); throw new AssertionError("GTNH permit out of range"); }
+            catch (IllegalStateException expected) {}
+            check(Gate.delay(50)==50 && Gate.credit(52)==52);
+        } finally {
+            System.clearProperty("mtb.time.gtnh");
+        }
+        check(Gate.maxRate()==10);
+        System.out.println("Time adapter loop, shape rejection, GTNH cap, one-shot gate and reset OK");
     }
 }

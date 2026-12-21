@@ -2,11 +2,13 @@
 
 这条用例检验一台 LV 电炉在相邻真实 GT 电池箱供电时能否烧出一件普通石头。只需独立专服、主 JAR 和同版 `mtb_gt`。设备准备由有写权限的 `server_actor` 完成。供电、配方处理和出料依靠 GT 自然更新。验证范围止于电炉输出槽，未接传输管线或外部仓库。
 
-## 五个动作
+## 基本供电动作
+
+断供、恢复、8 件短批和物流堵塞见[工业故障链](GtFaults.md)。
 
 | 动作 | 输入与权限 | 作用 |
 | --- | --- | --- |
-| `gt.powerSetup` | 必填 `at`，可选布尔 `emptyBuffer` 与 `fullStack`，启用 `--gt-fixtures`、`--writes`，主角色有写权限，允许 `minecraft:cobblestone` | 在指定位置安装一台 LV 电炉，东侧安装向西输出的 LV 2×2 电池箱。向箱内准备四枚各 100,000 EU 的 LV 锂电池，向电炉上面允许的输入槽准备一个圆石。返回当刻双端实测及 `fixture` 明细。 |
+| `gt.powerSetup` | 必填 `at`，可选布尔 `emptyBuffer` 、`fullStack` 与 `shortBatch`，启用 `--gt-fixtures`、`--writes`，主角色有写权限，允许 `minecraft:cobblestone` | 在指定位置安装一台 LV 电炉，东侧安装向西输出的 LV 2×2 电池箱。向箱内准备四枚各 100,000 EU 的 LV 锂电池，向电炉上面允许的输入槽准备一个圆石。返回当刻双端实测及 `fixture` 明细。 |
 | `gt.powerRead` | 仅 `at`，同 `gt.read` 一起注册，不依赖上述开关 | 在同一专服刻读取电炉及其东邻电池箱。两个位置须已加载。每次计两个位置，不创建角色、设备或区块租约。 |
 | `gt.powerConnect` | `at`，夹具权限 | 仅对同一任务刚装的空电池箱一次性放入四枚电池，拒绝更换过的机器。 |
 | `gt.waitFull` | `at`、`ticks`，只读 | 逐刻检查输出为 64 件且机器空闲，最多 12,000 刻，含首次采样预留 2 × (ticks + 1) 位置预算。 |
@@ -45,6 +47,6 @@ python3 -B tools/audit_lab.py --work "$W" --release RELEASE.json --expect lv1 lv
 - `source.totalEU` 来自 `MTEBasicBatteryBuffer.getStoredEnergy()[0]`，包含电池与内部缓存。不要再次加上 `source.internalEU`。电炉 `machine.rawEU` 来自 `getEUVar()`，可能暂时比标称 2,048 EU 多一个 32 EU 包。顶层 `totalEU` 是两端之和。
 - 固定的 [GT5U 5.09.54.279 FurnaceBackend](https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.279/src/main/java/gregtech/api/recipe/maps/FurnaceBackend.java) 使用 128 刻、4 EU/t 作为基础配方。工作负载至少 512 EU。实际机器可能按 GT 的超频规则缩短周期。场景要求总能量减少 512 至 10,000 EU，上界是本次单件测试的异常防线。不能据此认定精确配方耗电或损失率。
 - 归档工具检查 200 个连续样本，要求完整的 128 刻加工轨迹、未饱和区间逐刻缓存差与 32 EU 包一致。用 4 EU/t × 128 与实测缓存净增推算接收包数。供电端净减少扣除推算输入量得到供电侧额外消耗。该值未分离放电、转换与其他损耗，传输损失仍记 `NOT_ISOLATED`。两个端点直接相连，不能推断电缆传输损失。
-- 初始电池箱的备料方法参考 BioTech 的原速 LV 筛选机夹具。场景不包含 BioTech 配方或业务代码。已提供[无电起步](../scenarios/gt/power-empty.json)、[满仓](../scenarios/gt/power-full.json)及[满仓重读](../scenarios/gt/power-full-reload.json)。按[完整用例](tests/0.4.0-修订复测.md)执行后加 `--faults` 审计。运行中切断供电、满仓卸料后的连续订单及外部物流仍待验证。
+- 初始电池箱的备料方法参考 BioTech 的原速 LV 筛选机夹具。场景不包含 BioTech 配方或业务代码。已提供[无电起步](../scenarios/gt/power-empty.json)、[满仓](../scenarios/gt/power-full.json)及[满仓重读](../scenarios/gt/power-full-reload.json)。按[完整用例](tests/0.5.0-修订复测.md)执行后加 `--faults` 审计。运行中切断供电与漏斗卸料分组复核。
 
-离线执行 `python -B tests/gt/check.py --jar dist/mtb_gt-0.4.0.jar`。检查器验证权限、边界、动作参数、编译、字节码与合成回执。实机结论只认对应提交的游戏归档。
+离线执行 `python -B tests/gt/check.py --jar dist/mtb_gt-0.5.0.jar`。检查器验证权限、边界、动作参数、编译、字节码与合成回执。实机结论只认对应提交的游戏归档。

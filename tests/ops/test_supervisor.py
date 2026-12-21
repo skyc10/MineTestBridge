@@ -39,18 +39,21 @@ class Probe(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.initialize()
 
-    def test_industry_only_for_new_writable_forge(self):
+    def test_industry_only_for_new_writable_servers(self):
         _, baseline = self.initialize()
         self.assertNotIn("minecraft:hopper", baseline["writable"])
         args=argparse.Namespace(instance=self.root/"line",port=25254,profile="forge",allow_writes=True,
                                 eula_accepted=True,jar=None,restore=None,clients=1,pack=self.root/"no.zip",
                                 industry_fixtures=True)
         with patch.object(instance,"unpack"):
-            for name, value in (("allow_writes",False), ("profile","gtnh"), ("restore",self.target)):
+            for name, value in (("allow_writes",False), ("profile","unknown"), ("restore",self.target)):
                 with patch.object(args,name,value), self.assertRaisesRegex(ValueError,"fresh writable Forge"):
                     instance.init(args)
                 self.assertFalse(args.instance.exists())
             instance.init(args)
+            with patch.object(args, "profile", "gtnh"), patch.object(args,"instance",self.root/"gt"):
+                instance.init(args)
+                self.assertIn("minecraft:hopper",instance.instance(args.instance)[1]["writable"])
         _, policy = instance.instance(args.instance)
         self.assertEqual(policy["writable"], baseline["writable"] + ["minecraft:hopper"])
         self.assertNotIn("hopper", instance.ITEMS)

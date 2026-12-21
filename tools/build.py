@@ -17,7 +17,7 @@ from contract import generate
 ROOT = Path(__file__).resolve().parents[1]
 DEPS = ROOT / ".local/deps"
 DIST = ROOT / "dist"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 MODS = {
     "main": ("MineTestBridge", ("core", "platform/forge1710")),
     "time": ("mtb_time", ("adapters/time",)),
@@ -25,6 +25,7 @@ MODS = {
     "client": ("mtb_client", ("client/forge1710",)),
     "gt": ("mtb_gt", ("adapters/gt",)),
     "gtclient": ("mtb_gtclient", ("adapters/gt-client",)),
+    "biotech": ("mtb_biotech", ("adapters/biotech",)),
     "qz": ("mtb_qz", ("adapters/qz",)),
 }
 
@@ -113,6 +114,10 @@ def build(selected, work):
             paths.extend([work/"client", work/"gt"])
         if module in {"gt", "gtclient"}:
             paths.extend(runpy.run_path(str(ROOT / "adapters/gt/deps.py"))["prepare"]())
+        if module == "biotech":
+            paths.append(work/"client")
+            paths.extend(p for p in runpy.run_path(str(ROOT/"adapters/gt/deps.py"))["prepare"]()
+                         if p.name.startswith("ModularUI2-"))
         if module == "qz":
             paths.append(work/"client")
             paths.extend(runpy.run_path(str(ROOT/"adapters/qz/check_deps.py"))["compile_paths"]())
@@ -123,7 +128,9 @@ def build(selected, work):
                  DEPS/"mcp-srg.srg", classes, output])
         jar = work / f"{filename}-{VERSION}.jar"
         with zipfile.ZipFile(jar,"w") as z:
-            plugin = ("ModSide: SERVER\r\nFMLCorePlugin: mtb.time.hook.Plugin\r\nFMLCorePluginContainsFMLMod: true\r\n"
+            # GTNH JarJar 0.4.1 accesses a private FML field when ModSide is present.
+            # The transformer is opt-in and the mod checks physical server side at init.
+            plugin = ("FMLCorePlugin: mtb.time.hook.Plugin\r\nFMLCorePluginContainsFMLMod: true\r\n"
                       if module == "time" else "")
             add(z,"META-INF/MANIFEST.MF", f"Manifest-Version: 1.0\r\nImplementation-Version: {VERSION}\r\n{plugin}\r\n".encode("ascii"))
             for base in [output, *resources]:
@@ -164,7 +171,7 @@ def main():
     selected = set(MODS) if "all" in args.optional else {"main",*args.optional}
     if "gtclient" in selected:
         selected.update({"client", "gt"})
-    if "qz" in selected:
+    if selected & {"biotech","qz"}:
         selected.add("client")
     (ROOT/"build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT/"build") as tmp:

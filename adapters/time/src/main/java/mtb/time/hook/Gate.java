@@ -12,11 +12,12 @@ public final class Gate {
 
     public static void enter() { loop=Thread.currentThread(); }
     public static boolean available() { return Thread.currentThread()==loop; }
+    public static int maxRate() { return Boolean.getBoolean("mtb.time.gtnh") ? 3 : 10; }
     public static long grants() { return grants; }
     public static long lastDelay() { return lastDelay; }
 
     public static void arm(int rate, int holdMs) {
-        if (!available() || pending || rate<1 || rate>10 || holdMs<0 || holdMs>1000)
+        if (!available() || pending || rate<1 || rate>maxRate() || holdMs<0 || holdMs>1000)
             throw new IllegalStateException("Invalid time window");
         interval=(50+rate-1)/rate;
         hold=holdMs;

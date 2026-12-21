@@ -339,6 +339,9 @@ def validate(scenario: dict, status: dict | None = None, *, strict_capabilities:
                 _require(_valid(step[name], kind), f"invalid {kind} in {name}", step=step["id"])
         if op in ("observe.machine", "wait.machine"):
             needed.add(step["field"])
+        if "exclusiveTrue" in spec:
+            _require(sum(step.get(k, False) for k in spec["exclusiveTrue"]) <= 1,
+                     "mutually exclusive options", step=step["id"])
         if "sampling" in spec:
             sample = spec["sampling"]
             _require(step["ticks"] <= sample["maxTicks"] and step["ticks"] < limits["ticks"],

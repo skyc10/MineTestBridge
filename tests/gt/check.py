@@ -22,7 +22,7 @@ def check_jar(jar, sources):
         if archive.testzip() is not None:
             raise ValueError(f"{jar.name}: corrupt archive")
         metadata = json.loads(archive.read("mcmod.info"))[0]
-        if (metadata["modid"], metadata["version"], metadata["mcversion"]) != ("mtb_gt", "0.4.0", "1.7.10"):
+        if (metadata["modid"], metadata["version"], metadata["mcversion"]) != ("mtb_gt", "0.5.0", "1.7.10"):
             raise ValueError(f"{jar.name}: unexpected mod id or version")
         digest = sha256()
         for src in sorted(sources):
@@ -57,7 +57,7 @@ def check_jar(jar, sources):
                               "GtFixture": (b"func_147439_a", b"placeBlockAt"),
                               "GtPower": (b"getStoredEnergy", b"getEUVar", b"getOutputSlot", b"func_70301_a"),
                               "GtPowerSetup": (b"placeBlockAt", b"getWithCharge", b"getInputSlot",
-                                               b"func_102007_a", b"func_70299_a"),
+                                               b"func_102007_a", b"func_70299_a", b"onWrenchRightClick"),
                               "GtPorts": (b"func_94128_d", b"func_70302_i_", b"inputEnergyFrom", b"outputsEnergyTo",
                                           b"isLiquidInput"),
                               "GtPortRules": (b"mTier", b"mMainFacing", b"getCircuitSlot"),
@@ -79,6 +79,7 @@ def main():
         check_jar(args.jar, adapter.rglob("*.java"))
     subprocess.run([sys.executable, "-B", str(ROOT / "tests/gt/test_ports.py")], cwd=ROOT, timeout=30, check=True)
     subprocess.run([sys.executable, "-B", str(ROOT / "tests/gt/test_power.py")], cwd=ROOT, timeout=30, check=True)
+    subprocess.run([sys.executable, "-B", str(ROOT / "tests/gt/test_faults.py")], cwd=ROOT, timeout=30, check=True)
     units = [
         *(ROOT / "core/src/main/java").rglob("*.java"),
         *forge.rglob("*.java"),

@@ -5,7 +5,8 @@ from __future__ import annotations
 import hashlib
 import re
 
-from mtb import Bridge, BridgeError, Capture, canonical
+from mtb import Bridge, BridgeError, Capture, canonical, run_batch
+from mtb.batch import MAX_CASES, MAX_TIMEOUT
 from mtb.protocol import integer
 from mtb.store import REPORTS
 
@@ -56,12 +57,24 @@ TOOLS = [
     _tool("mtb_snapshot", "Read an XYZ region without loading missing chunks. Use small positive dimensions. "
           "The observation is in results.read.", {"at": POS, "size": POS, "timeoutSeconds": WAIT},
           ["at", "size"]),
-    _tool("mtb_run", "Submit one complete MTB 1.0 scenario using the live worldSession. "
-          "Reuse the exact request on transport retries. waitSeconds optionally returns a result page.", {
+    _tool("mtb_run", "Submit either one protocol 1.0 scenario (optional waitSeconds 0..60) or a one-shot "
+          "ordered batch on an exclusive server (default 300s, max 7200s). Batch uses strict preflight, "
+          "one fresh runId and one worldSession. Stop at first mismatch. Never resubmit a batch on timeout. "
+          "Use mtb_result for each task. MATCHED does not promote observations to PASS.", {
               "scenario": {"type": "object", "description": "Protocol 1.0 JSON scenario with actor, "
                            "runId, requestId, worldSession, limits and ordered steps."},
-              "strictCapabilities": {"type": "boolean"}, "waitSeconds": WAIT,
-          }, ["scenario"], mutates=True),
+              "batch": {"type": "array", "minItems": 1, "maxItems": MAX_CASES, "items": {
+                  "type": "object", "additionalProperties": False, "required": ["scenario", "expected"],
+                  "properties": {
+                      "scenario": {"type": "object", "description": "Complete protocol 1.0 scenario."},
+                      "expected": {"type": "string", "enum": ["PASS", "OBSERVED", "BLOCKED"]},
+                      "code": {"type": "string", "description": "Required only for expected BLOCKED."},
+                      "after": {"type": "array", "items": {"type": "string"}, "uniqueItems": True,
+                                "description": "Prerequisite request IDs earlier in this batch."},
+                  }}},
+              "strictCapabilities": {"type": "boolean"},
+              "waitSeconds": {"type": "number", "minimum": 0, "maximum": MAX_TIMEOUT},
+          }, mutates=True),
     _tool("mtb_result", "Read task state, verdict, first difference and events after cursor. "
           "Pass nextCursor to continue. done indicates a terminal summary.", {
               "taskId": TASK, "cursor": OFFSET, "limit": {"type": "integer", "minimum": 1, "maximum": 200},
@@ -81,6 +94,12 @@ TOOLS = [
           }, ["taskId"]),
 ]
 _INDEX = {tool["name"]: tool["inputSchema"] for tool in TOOLS}
+_INDEX["mtb_run"]["oneOf"] = [
+    {"required": ["scenario"], "not": {"required": ["batch"]}, "properties": {"waitSeconds": WAIT}},
+    {"required": ["batch"], "properties": {"strictCapabilities": False, "scenario": False,
+                                           "waitSeconds": {"exclusiveMinimum": 0}}},
+]
+
 
 
 def _valid(value, spec):
@@ -110,6 +129,10 @@ def check_arguments(name, args):
     if (not isinstance(args, dict) or set(schema["required"]) - args.keys()
             or args.keys() - fields.keys()):
         raise ValueError("arguments do not match tool schema")
+    if name == "mtb_run" and (("scenario" in args) == ("batch" in args)
+                              or ("batch" in args and "strictCapabilities" in args)
+                              or ("scenario" in args and not _valid(args.get("waitSeconds", 0), WAIT))):
+        raise ValueError("use one scenario or one strictly validated batch")
     for key, value in args.items():
         if not _valid(value, fields[key]):
             raise ValueError(f"invalid argument {key}")
@@ -152,7 +175,7 @@ def _compact(info):
     return slim
 
 
-def call(bridge: Bridge, name: str, args: dict) -> dict | Capture:
+def call(bridge: Bridge, name: str, args: dict, *, cancelled=None) -> dict | Capture:
     check_arguments(name, args)
     if name == "mtb_status":
         return bridge.status()
@@ -167,6 +190,8 @@ def call(bridge: Bridge, name: str, args: dict) -> dict | Capture:
     if name == "mtb_snapshot":
         return _compact(bridge.snapshot(args["at"], args["size"], args.get("timeoutSeconds", 10)))
     if name == "mtb_run":
+        if "batch" in args:
+            return run_batch(bridge, args["batch"], timeout=args.get("waitSeconds", 300), cancelled=cancelled)
         receipt = bridge.run(args["scenario"], strict_capabilities=args.get("strictCapabilities", False))
         if not args.get("waitSeconds"):
             return receipt

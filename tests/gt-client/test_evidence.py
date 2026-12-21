@@ -48,7 +48,7 @@ def paired():
 
 class AuditChecks(unittest.TestCase):
     def test_historical_and_preview_versions_are_separate(self):
-        for version in ("0.1.0", "0.2.0", "0.2.1", "0.3.0", "0.4.0"):
+        for version in ("0.1.0", "0.2.0", "0.2.1", "0.3.0", "0.4.0", "0.5.0"):
             record = {"world":"MTB_Test", "side":"dedicated_server", "mode":"real_ticks", "protocol":"1.0",
                       "mods":{"gregtech":"5.09.54.279","modularui2":"2.3.99-1.7.10","minetestbridge":version},
                       "adapters":dict.fromkeys(("gt","client","gtclient"),version)}

@@ -1,0 +1,28 @@
+{
+  "protocol":"1.0", "runId":"bioread", "requestId":"manual", "worldSession":"qa-session-01",
+  "actor":{"id":"viewer","kind":"real_client"},
+  "limits":{"ticks":3600,"seconds":240,"maxBlocks":32,"maxChunks":1},
+  "requires":["client.emptyHand","assert.equal","biotech.open","biotech.inspect","biotech.close","client.gui"],
+  "steps":[
+    {"id":"empty","op":"client.emptyHand"},
+    {"id":"clear","op":"assert.equal","field":"empty.server.hand.empty","expected":true},
+    {"id":"open","op":"biotech.open"},
+    {"id":"verified","op":"assert.equal","field":"open.server.confirmed","expected":true},
+    {"id":"manual","op":"assert.equal","field":"open.client.panel","expected":"biotech.archive"},
+    {"id":"paired","op":"assert.equal","field":"open.server.chatHidden","expected":true},
+    {"id":"version","op":"assert.equal","field":"open.server.targetVersion","expected":"0.2.0-preview.1"},
+    {"id":"first","op":"assert.equal","field":"open.client.leaf.page","expected":1},
+    {"id":"label","op":"assert.equal","field":"open.client.leaf.title","expected":"种子图鉴台"},
+    {"id":"read","op":"biotech.inspect"},
+    {"id":"w","op":"assert.equal","field":"read.client.width","expected":304},
+    {"id":"h","op":"assert.equal","field":"read.client.height","expected":228},
+    {"id":"catalog","op":"assert.equal","field":"read.client.leaf.tier","expected":"ULV"},
+    {"id":"nav","op":"assert.equal","field":"read.client.leaf.current","expected":"当前进度"},
+    {"id":"next","op":"assert.equal","field":"read.client.leaf.next","expected":"下一级"},
+    {"id":"prev","op":"assert.equal","field":"read.client.leaf.previous","expected":""},
+    {"id":"close","op":"biotech.close"},
+    {"id":"closed","op":"assert.equal","field":"close.server.closed","expected":true},
+    {"id":"screen","op":"client.gui"},
+    {"id":"world","op":"assert.equal","field":"screen.client.screen","expected":"world"}
+  ]
+}

@@ -9,7 +9,7 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 @Mod(modid = "mtb_gt", version = GtModule.VERSION, name = "MineTestBridge GregTech",
         acceptableRemoteVersions = "*", dependencies = "after:minetestbridge;after:gregtech")
 public final class GtModule {
-    static final String VERSION = "0.4.0";
+    static final String VERSION = "0.5.0";
     static final String TARGET = "5.09.54.279";
 
     @Mod.EventHandler

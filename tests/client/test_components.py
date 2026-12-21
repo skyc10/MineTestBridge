@@ -7,7 +7,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "client/forge1710/src/main/java/mtb/client"
-JAR = ROOT / "dist/mtb_client-0.4.0.jar"
+JAR = ROOT / "dist/mtb_client-0.5.0.jar"
 
 
 class ComponentChecks(unittest.TestCase):

@@ -1,5 +1,10 @@
 # MTB 1.0 开发契约
 
+## 0.5.0 扩展
+
+`gt.powerSetup` 的 `shortBatch` 和 `fullStack` 通过 `exclusiveTrue` 声明不能同时为真。新增两个 GT 故障动作及四个可选 BioTech 手册动作。SDK/MCP [批次](../docs/Batch.md)在同一会话中逐条提交普通 1.0 场景，保留单任务的终态与摘要。批次期望和步骤依赖不进入游戏动作。
+
+
 JSON 使用 UTF-8 无 BOM、无重复键。每个实例有独立 mtb/ 交换根，SDK 使用 MTB_ROOT 指向此目录。只交换数据。标识符 runId、requestId、step.id、actor.id、worldSession 取 [A-Za-z0-9][A-Za-z0-9_-]{0,63}，拒绝 Windows 设备名。动作与能力用点分名称。世界坐标整数 XYZ。所有操作按服务端上限审核。
 
 ## 场景

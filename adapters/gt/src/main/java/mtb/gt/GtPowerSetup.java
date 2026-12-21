@@ -29,6 +29,8 @@ final class GtPowerSetup {
     private IGregTechTileEntity installedMachine, installedSource;
     private boolean connected, fed;
     private int[] anchor;
+    private boolean cut, restored;
+    private long waitFrom = -1;
 
     private static void permit(ForgeContext ctx, int[] p) {
         if (!Boolean.getBoolean("mtb.gt.fixture") || !"server_actor".equals(ctx.actorKind)
@@ -40,7 +42,11 @@ final class GtPowerSetup {
     JsonObject install(ForgeContext ctx, int[] p, JsonObject step) {
         permit(ctx,p);
         boolean empty = mtb.core.Json.flag(step,"emptyBuffer");
-        int count = mtb.core.Json.flag(step,"fullStack") ? 64 : 1;
+        if (cut) throw failure("GT_LINE_STATE","Finish recovery before setting up another line",p);
+        boolean full = mtb.core.Json.flag(step,"fullStack");
+        boolean batch = mtb.core.Json.flag(step,"shortBatch");
+        if (full && batch) throw failure("INVALID_ARGUMENT","Choose one input size",p);
+        int count = full ? 64 : batch ? 8 : 1;
         int x = p[0], y = p[1], z = p[2];
         ctx.check(x, y, z);
         if ((x & 15) < 1 || (x & 15) > 13 || (z & 15) < 1 || (z & 15) > 14) {
@@ -98,7 +104,69 @@ final class GtPowerSetup {
         anchor=p.clone();
         connected=!empty;
         fed=false;
+        restored=false;
+        waitFrom=-1;
         return out;
+    }
+
+    /** Inject a supply fault via GT's own wrench callback, never by changing a machine field.
+     * The short first-cycle window catches an active order before its cache could pay for it. */
+    JsonObject switchOutput(ForgeContext ctx, int[] p, boolean disconnect) {
+        permit(ctx,p);
+        if (!java.util.Arrays.equals(anchor,p) || !connected || restored || cut == disconnect)
+            throw failure("GT_LINE_STATE","Expected this task's connected, unused line or its pending cut",p);
+        int[] q=GtPower.source(p);
+        JsonObject before=GtPower.read(ctx,p);
+        ctx.charge(2);
+        if (GtPower.device(ctx,p,false)!=installedMachine || GtPower.device(ctx,q,true)!=installedSource)
+            throw failure("GT_TILE_CHANGED","Power line was replaced",p);
+        ForgeDirection from=disconnect ? WEST : EAST, to=from.getOpposite();
+        if (installedSource.getFrontFacing()!=from || !installedSource.outputsEnergyTo(from,false)
+                || before.getAsJsonObject("source").get("occupiedSlots").getAsInt()!=4)
+            throw failure("GT_LINE_STATE","Battery direction or supply changed",q);
+        JsonObject m=before.getAsJsonObject("machine");
+        if (disconnect) {
+            if (waitFrom < 0) waitFrom=ctx.tick;
+            int progress=m.get("progress").getAsInt();
+            if (m.getAsJsonObject("output").get("count").getAsInt()!=0 || progress>5)
+                throw failure("GT_LINE_STATE","Missed first processing window",p);
+            if (!m.get("active").getAsBoolean() || progress<1) {
+                if (ctx.tick-waitFrom>=100)
+                    throw failure("GT_WAIT_LIMIT","No active first order within 100 ticks",p);
+                if ((ctx.tick-waitFrom)%10==0) ctx.progress(obj("elapsed",ctx.tick-waitFrom,"limit",100));
+                return null;
+            }
+            if (m.get("duration").getAsInt()!=128 || m.get("euPerTick").getAsInt()!=4
+                    || m.get("rawEU").getAsLong() >= (128-progress)*4L)
+                throw failure("GT_LINE_STATE","Expected an LV cycle with insufficient cached energy",p);
+        }
+        // The native callback scans the six neighbours. Only the original furnace may touch the buffer.
+        ctx.charge(14); // Five clearances, six callback neighbours, one turn and two final reads.
+        for (ForgeDirection side : VALID_DIRECTIONS) {
+            if (side==WEST) continue;
+            int x=q[0]+side.offsetX, y=q[1]+side.offsetY, z=q[2]+side.offsetZ;
+            ctx.requireLoaded(x,y,z);
+            if (ctx.world.getBlock(x,y,z)!=Blocks.air || GtAdapter.peek(ctx,x,y,z)!=null)
+                throw failure("GT_OCCUPIED","Unexpected neighbour at the supply",new int[]{x,y,z});
+        }
+        EntityPlayerMP owner=ctx.actors.player(ctx,ctx.actorId);
+        if (!owner.getUniqueID().equals(installedSource.getOwnerUuid())
+                || !owner.getUniqueID().equals(installedMachine.getOwnerUuid())
+                || !ctx.world.canMineBlock(owner,q[0],q[1],q[2])
+                || !owner.canPlayerEdit(q[0],q[1],q[2],to.ordinal(),owner.getHeldItem()))
+            throw failure("PERMISSION_DENIED","Cannot turn this supply",q);
+        if (!installedSource.getMetaTileEntity().onWrenchRightClick(UP,to,owner,.5F,1F,.5F,null)
+                || installedSource.getFrontFacing()!=to || !installedSource.outputsEnergyTo(to,false)
+                || installedSource.outputsEnergyTo(from,false))
+            throw failure("GT_SWITCH_FAILED","GT did not switch the battery output",q);
+        cut=disconnect;
+        restored=!disconnect;
+        JsonObject after=GtPower.snapshot(ctx,p);
+        if (!m.equals(after.getAsJsonObject("machine")) || !before.get("totalEU").equals(after.get("totalEU")))
+            throw failure("GT_SWITCH_FAILED","Unexpected same-tick machine or energy change",p);
+        after.add("switch",obj("path","onWrenchRightClick","from",from.name(),"to",to.name(),
+                "actor",ctx.actorId,"before",before));
+        return after;
     }
 
     private static void cells(IGregTechTileEntity source, int[] q) {
@@ -114,7 +182,7 @@ final class GtPowerSetup {
     /** Only the last line constructed by this task, never an arbitrary existing machine. */
     JsonObject supply(ForgeContext ctx, int[] p, boolean connect) {
         permit(ctx,p);
-        if (!java.util.Arrays.equals(anchor,p) || (connect ? connected : (!connected || fed)))
+        if (!java.util.Arrays.equals(anchor,p) || cut || (connect ? connected : (!connected || fed)))
             throw failure("GT_LINE_STATE","Requires this task's fresh line and unused supply operation",p);
         int[] q=GtPower.source(p);
         JsonObject before=GtPower.read(ctx,p);

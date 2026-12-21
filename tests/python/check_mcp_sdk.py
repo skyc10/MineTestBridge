@@ -16,9 +16,9 @@ from mcp.client.stdio import stdio_client
 from mtb_test_support import (
     BOX, TASK, FRAME, OBSERVATION, complete, echo_observation, environment, frame_evidence,
     observation_fixture, pixel_sample,
-    reproduction_fixture, setup_queue,
+    reproduction_fixture, sample_status, setup_queue,
 )
-from mtb import loads
+from mtb import canonical, loads
 
 NAMES = {
     "mtb_status", "mtb_discover", "mtb_snapshot", "mtb_run",
@@ -67,6 +67,13 @@ async def verify(root: Path, installed_python: str | None):
             check(rejected["error"]["code"] == "INVALID_REFERENCE" and not (root / "inbox").exists(),
                   "follow-up scope and no automatic submission")
             request = loads(BOX.read_bytes())
+            (root/"status.json").write_bytes(canonical(sample_status(
+                world="MTB_Test",instance="fixture",side="dedicated_server")))
+            invalid = [dict(scenario=request,expected="PASS"),
+                       dict(scenario={**request,"requestId":"tail","worldSession":"stale"},expected="PASS")]
+            preflight = await tool("mtb_run",batch=invalid,waitSeconds=120,failure=True)
+            check(preflight["error"]["code"]=="STALE_SESSION" and preflight["error"]["caseIndex"]==1
+                  and not (root/"inbox").exists(), "batch preflight must not submit prefix")
             receipt = await tool("mtb_run", scenario=request)
             check(not receipt["duplicate"] and receipt["taskId"] == TASK, "submit")
             duplicate = await tool("mtb_run", scenario=request)

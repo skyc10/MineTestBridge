@@ -2,7 +2,7 @@
   "modid": "minetestbridge",
   "name": "MineTestBridge",
   "description": "Opt-in, loopback-only native test bridge for isolated dedicated servers.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "mcversion": "1.7.10",
   "authorList": ["MineTestBridge"],
   "dependencies": []

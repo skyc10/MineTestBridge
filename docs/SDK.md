@@ -1,6 +1,6 @@
 # Python SDK、CLI 与 Codex 接入
 
-MTB 0.4.0 使用 Python 3.11+ 和 [协议 1.0](../protocol/README.md)。SDK 与 MCP 都走同一个本机交换目录。游戏服务端持有世界与角色权限，每次启动签发新的 `worldSession`。客户端只发送 JSON 数据，不能通过 MCP 启停进程、执行命令或指定任意文件。
+MTB 0.5.0 使用 Python 3.11+ 和 [协议 1.0](../protocol/README.md)。SDK 与 MCP 都走同一个本机交换目录。游戏服务端持有世界与角色权限，每次启动签发新的 `worldSession`。客户端只发送 JSON 数据，不能通过 MCP 启停进程、执行命令或指定任意文件。
 
 ## 先接入一个已启动的隔离服
 
@@ -8,12 +8,12 @@ MTB 0.4.0 使用 Python 3.11+ 和 [协议 1.0](../protocol/README.md)。SDK 与 
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index --find-links .\wheels minetestbridge-mcp==0.4.0
+.\.venv\Scripts\python.exe -m pip install --no-index --find-links .\wheels minetestbridge-mcp==0.5.0
 $env:MTB_ROOT = (Resolve-Path .\runtime\forge\mtb).Path
 .\.venv\Scripts\mtb.exe status
 ```
 
-两个 wheel 一同提供，MCP 只依赖同版本 SDK。只使用 SDK 时把包名换成 `minetestbridge==0.4.0`。没有额外运行时依赖。也可在完整源码目录直接运行，保留并列的 `protocol/` 目录。
+两个 wheel 一同提供，MCP 只依赖同版本 SDK。只使用 SDK 时把包名换成 `minetestbridge==0.5.0`。没有额外运行时依赖。也可在完整源码目录直接运行，保留并列的 `protocol/` 目录。
 
 ```powershell
 $env:PYTHONPATH = 'sdk-python;mcp-server'
@@ -281,7 +281,7 @@ codex mcp get mtb
 | `mtb_explore` | 可选 `namespace,at,offset,limit`。复用已完成观察时改用 `sourceTask`，可加 `follow,expectations,archived`，不提交 |
 | `mtb_discover` | `kind` 必填，可选 `namespace,offset,limit,timeoutSeconds` |
 | `mtb_snapshot` | `at,size` 必填，可选 `timeoutSeconds` |
-| `mtb_run` | `scenario` 必填，可选 `strictCapabilities,waitSeconds`。给定正数等待时间时附带结果页 |
+| `mtb_run` | `scenario` 或 `batch` 二选一。场景可选 `strictCapabilities`、`waitSeconds`（0–60 秒），批次默认等待 300 秒，最多 7,200 秒。见[多场景调度](Batch.md) |
 | `mtb_result` | `taskId` 必填，可选 `cursor,limit,waitSeconds`。用 `nextCursor` 续读 |
 | `mtb_cancel` | `taskId` 必填。取消 MCP 请求只影响此次 RPC，持久游戏任务需显式调用本工具 |
 | `mtb_report` | `taskId` 必填，`name` 限定为 `summary.json,scenario.json,repro.json,environment.json,world-diff.json,report.md`，可选 `offset,limit` |

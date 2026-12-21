@@ -10,6 +10,9 @@ import net.minecraft.block.Block;
 import static mtb.core.Json.*;
 
 final class Window implements ForgeAdapter {
+    private final boolean experiment;
+    Window(boolean experiment) { this.experiment = experiment; }
+
     private int count, previousServer;
     private long first, previousWorld, startNs, tokens, firstNs;
     private boolean started;
@@ -21,10 +24,11 @@ final class Window implements ForgeAdapter {
         MinecraftServer server=MinecraftServer.getServer();
         if (!server.isDedicatedServer() || !server.isServerRunning() || !Gate.available()
                 || !Boolean.getBoolean("mtb.time.control") || !ctx.allowed(ctx.actorId)
+                || experiment != Boolean.getBoolean("mtb.time.gtnh")
                 || !"server_actor".equals(ctx.actorKind) || server.getCurrentPlayerCount()!=0)
             throw new Problem("PERMISSION_DENIED","Time control requires an empty opted-in test server");
         int ticks=num(step,"ticks",0), rate=num(step,"rate",0), hold=num(step,"holdMs",0);
-        if (ticks<1 || ticks>1200 || rate<1 || rate>10 || hold<0 || hold>1000)
+        if (ticks<1 || ticks>1200 || rate<1 || rate>Gate.maxRate() || hold<0 || hold>1000)
             throw new Problem("INVALID_ARGUMENT","Invalid tick window");
         int current=server.getTickCounter();
         long world=ctx.world.getTotalWorldTime(), now=System.nanoTime();
@@ -77,6 +81,7 @@ final class Window implements ForgeAdapter {
                         "firstIntervalNs",firstNs,"elapsedNs",now-startNs,"grants",Gate.grants()-tokens,
                         "startTick",first,"endTick",ctx.tick,"serverTick",current,"worldTick",world,
                         "worldDelta",count,"stopReason",hit ? "BLOCK" : "LIMIT");
+                if (experiment) completed.addProperty("scheduler","gtnh-2.9.3-experimental");
                 if (until!=null) {
                     completed.add("xyz",value(at));
                     completed.addProperty("block",Block.blockRegistry.getNameForObject(actual));

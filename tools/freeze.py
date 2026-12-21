@@ -19,7 +19,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = {"main": "MineTestBridge", "time": "mtb_time", "sample": "mtb_sample", "gt": "mtb_gt",
-           "client": "mtb_client", "gtclient": "mtb_gtclient", "qz": "mtb_qz"}
+           "client": "mtb_client", "gtclient": "mtb_gtclient", "qz": "mtb_qz", "biotech": "mtb_biotech"}
 HANDOFF = "private/MTB-v1/"
 INDEX = HANDOFF + "fixtures/hashes.json"
 PINNED = {

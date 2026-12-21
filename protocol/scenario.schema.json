@@ -1665,6 +1665,63 @@
             },
             "fullStack": {
               "$ref": "#/$defs/bool"
+            },
+            "shortBatch": {
+              "$ref": "#/$defs/bool"
+            }
+          },
+          "not": {
+            "required": [
+              "fullStack",
+              "shortBatch"
+            ],
+            "properties": {
+              "fullStack": {
+                "const": true
+              },
+              "shortBatch": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.powerCut"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "at"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "gt.powerRestore"
+            },
+            "at": {
+              "$ref": "#/$defs/pos"
             }
           }
         },
@@ -2318,6 +2375,77 @@
             },
             "at": {
               "$ref": "#/$defs/pos"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "biotech.open"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "biotech.inspect"
+            },
+            "capture": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op",
+            "button"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "biotech.turn"
+            },
+            "button": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "op": {
+              "const": "biotech.close"
             }
           }
         }

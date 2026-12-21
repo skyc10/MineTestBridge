@@ -543,8 +543,27 @@
     },
     "optional": {
       "emptyBuffer": "bool",
-      "fullStack": "bool"
-    }
+      "fullStack": "bool",
+      "shortBatch": "bool"
+    },
+    "exclusiveTrue": [
+      "fullStack",
+      "shortBatch"
+    ]
+  },
+  "gt.powerCut": {
+    "mode": "fault",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
+  },
+  "gt.powerRestore": {
+    "mode": "fault",
+    "required": {
+      "at": "pos"
+    },
+    "optional": {}
   },
   "gt.powerConnect": {
     "mode": "fixture",
@@ -762,6 +781,30 @@
     "required": {
       "at": "pos"
     },
+    "optional": {}
+  },
+  "biotech.open": {
+    "mode": "interact",
+    "required": {},
+    "optional": {}
+  },
+  "biotech.inspect": {
+    "mode": "observe",
+    "required": {},
+    "optional": {
+      "capture": "id"
+    }
+  },
+  "biotech.turn": {
+    "mode": "interact",
+    "required": {
+      "button": "id"
+    },
+    "optional": {}
+  },
+  "biotech.close": {
+    "mode": "interact",
+    "required": {},
     "optional": {}
   }
 }

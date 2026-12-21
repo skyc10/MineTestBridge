@@ -53,8 +53,10 @@ public final class AdapterGuards {
             expected.remove("gt.powerSetup");
             expected.remove("gt.powerConnect");
             expected.remove("gt.powerFeed");
+            expected.remove("gt.powerCut");
+            expected.remove("gt.powerRestore");
         }
-        if (!expected.equals(Adapters.FACTORIES.keySet()) || !"0.4.0".equals(Adapters.VERSIONS.get("gt"))) {
+        if (!expected.equals(Adapters.FACTORIES.keySet()) || !"0.5.0".equals(Adapters.VERSIONS.get("gt"))) {
             throw new AssertionError("GT advertised unexpected capabilities: " + Adapters.FACTORIES.keySet());
         }
         ForgeAdapter adapter = Adapters.FACTORIES.get("gt.read").get();
@@ -63,13 +65,20 @@ public final class AdapterGuards {
         powerGuard(adapter, context(false, "server_actor"), "gt.powerSetup", 104, 112, "PERMISSION_DENIED");
         powerGuard(adapter, context(true, "fake_player"), "gt.powerSetup", 104, 112, "PERMISSION_DENIED");
         powerGuard(adapter, context(true, "real_client"), "gt.powerSetup", 104, 112, "PERMISSION_DENIED");
-        for (String op : new String[]{"gt.powerConnect","gt.powerFeed"}) {
+        for (String op : new String[]{"gt.powerConnect","gt.powerFeed","gt.powerCut","gt.powerRestore"}) {
             powerGuard(adapter, context(false, "server_actor"), op, 104, 112, "PERMISSION_DENIED");
             powerGuard(adapter, context(true, "fake_player"), op, 104, 112, "PERMISSION_DENIED");
             powerGuard(adapter, context(true, "server_actor"), op, 104, 112,
                     write ? "GT_LINE_STATE" : "PERMISSION_DENIED");
         }
         if (write) {
+            try {
+                adapter.execute(context(true, "server_actor"), obj("op","gt.powerSetup","at",arr(104,112,104),
+                        "shortBatch",true,"fullStack",true));
+                throw new AssertionError("Conflicting input sizes accepted");
+            } catch (Problem p) {
+                if (!"INVALID_ARGUMENT".equals(p.code)) throw p;
+            }
             powerGuard(adapter, context(true, "server_actor"), "gt.powerSetup", 110, 112, "GT_CHUNK_EDGE");
             powerGuard(adapter, context(true, "server_actor"), "gt.powerSetup", 104, 130, "OUT_OF_BOUNDS");
             powerGuard(adapter, context(true, "server_actor", 39), "gt.powerSetup", 104, 112, "BUDGET_EXCEEDED");

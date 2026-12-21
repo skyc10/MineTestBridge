@@ -1,0 +1,16 @@
+{
+  "protocol":"1.0", "worldSession":"qa-session-01", "runId":"preview", "requestId":"preview",
+  "actor":{"id":"observer","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":1,"maxChunks":1},
+  "requires":["discover","assert.equal","assert.range"],
+  "steps":[
+    {"id":"mod","op":"discover","kind":"mods","namespace":"biotech"},
+    {"id":"single","op":"assert.equal","field":"mod.total","expected":1},
+    {"id":"key","op":"assert.equal","field":"mod.items.0.key","expected":"biotech"},
+    {"id":"version","op":"assert.equal","field":"mod.items.0.version","expected":"0.2.0-preview.1"},
+    {"id":"blocks","op":"discover","kind":"blocks","namespace":"biotech","limit":100},
+    {"id":"registered","op":"assert.range","field":"blocks.total","min":6,"max":100000},
+    {"id":"items","op":"discover","kind":"items","namespace":"biotech","limit":100},
+    {"id":"available","op":"assert.range","field":"items.total","min":6,"max":100000}
+  ]
+}

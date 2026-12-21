@@ -14,7 +14,7 @@ from mtb.bridge import TERMINAL, VERDICTS
 from mtb.protocol import check_task_id, digest, valid_id
 from mtb.store import Store
 
-PHASES = ("preflight", "startup", "serverSuite", "mcp", "gt", "login", "peerLogin",
+PHASES = ("preflight", "startup", "reuse", "serverSuite", "mcp", "gt", "login", "peerLogin",
           "cases", "reconnect", "interactive", "cleanup")
 
 

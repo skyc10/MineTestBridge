@@ -28,7 +28,8 @@ final class GtAdapter implements ForgeAdapter {
     static void register() {
         String[] ops = Boolean.getBoolean("mtb.gt.fixture")
                 ? new String[] {"gt.read", "gt.ports", "gt.timeline", "gt.discover", "gt.fixture",
-                        "gt.powerRead", "gt.powerSetup", "gt.powerConnect", "gt.powerFeed", "gt.waitFull"}
+                        "gt.powerRead", "gt.powerSetup", "gt.powerConnect", "gt.powerFeed", "gt.waitFull",
+                        "gt.powerCut", "gt.powerRestore"}
                 : new String[] {"gt.read", "gt.ports", "gt.timeline", "gt.discover", "gt.powerRead", "gt.waitFull"};
         Adapters.register("gt", GtModule.VERSION, GtAdapter::new, ops);
     }
@@ -47,6 +48,8 @@ final class GtAdapter implements ForgeAdapter {
         if ("gt.powerSetup".equals(op)) return power.install(ctx, p, step);
         if ("gt.powerConnect".equals(op) || "gt.powerFeed".equals(op))
             return power.supply(ctx, p, "gt.powerConnect".equals(op));
+        if ("gt.powerCut".equals(op) || "gt.powerRestore".equals(op))
+            return power.switchOutput(ctx, p, "gt.powerCut".equals(op));
         if ("gt.waitFull".equals(op)) {
             int limit = number(step, "ticks", 0, 1, 12000);
             if (waitStart < 0) waitStart = ctx.tick;

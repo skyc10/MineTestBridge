@@ -167,6 +167,40 @@ def check_launch(folder, lab):
     require(not checks["mcp"] or "portCheck" not in lab or "mcpPreflight" in lab, "Skipped MCP preflight")
 
 
+def mcp_batch_records(root, batches, session):
+    """The live acceptance script runs one positive and one intentional stop."""
+    require(isinstance(batches, list) and len(batches)==2, "Expected two MCP batch probes")
+    records = []
+    for i, batch in enumerate(batches):
+        run = batch["runId"]
+        require(valid_id(run) and batch["worldSession"]==session
+                and batch["status"]==("STOPPED" if i else "MATCHED")
+                and batch["matched"] is (i==0) and batch["quarantined"] is (i==1)
+                and isinstance(batch["tasks"],list) and len(batch["tasks"])==2, "Other batch")
+        base = safe(root/"batches")
+        body = safe(base/(run.lower()+".json")).read_bytes()
+        plan = loads(body)
+        require(digest(body)==batch["sha256"] and isinstance(plan,list) and len(plan)==2
+                and canonical(batch)==canonical(read(base/(run.lower()+".result.json"))), "Batch mismatch")
+        for j,(case,task) in enumerate(zip(plan,batch["tasks"])):
+            scene = case["scenario"]
+            key = check_task_id(task["taskId"])
+            require(scene["runId"]==run and scene["worldSession"]==session and key==run+"."+scene["requestId"]
+                    and task["expected"]==case["expected"] and task["sha256"]==digest(canonical(scene)),
+                    "Other case")
+            if i and j:
+                require(task["submitted"] is False and task["state"]=="NOT_RUN" and "verdict" not in task
+                        and not (root/"requests"/(key+".json")).exists() and not (root/"runs"/key).exists(),
+                        "Unexpected submission")
+            else:
+                require(task["submitted"] is True and task["matched"] is (i==0)
+                        and task["state"]=="FINISHED" and task["verdict"]==("PASS" if j else "OBSERVED"),
+                        "Unexpected acceptance probe")
+                records.append(task)
+    require(len({t["taskId"] for t in records})==3,"Repeated batch receipt")
+    return records
+
+
 def linked_records(folder, lab, row):
     """Keep independently linked, completed prefixes even when a later check failed."""
     checks = lab.get("checks", {})
@@ -197,6 +231,17 @@ def linked_records(folder, lab, row):
             except ERRORS:
                 incomplete(name)
 
+    if checks.get("reuse") is True:
+        import reuse
+        try:
+            receipt = read(folder/"reuse.json")
+            add("reuse",receipt["tasks"])
+            require(lab["reuse"]=="MATCH" and reuse.audit(folder.parent.parent,receipt), "Incomplete reset")
+        except reuse.ERRORS:
+            incomplete("reuse")
+    elif "reuse" in lab or (folder/"reuse.json").exists():
+        row["issues"].append("UNPLANNED_REUSE")
+
     if checks.get("suite") is True:
         try:
             suite = read(folder / "suite.json")
@@ -218,6 +263,8 @@ def linked_records(folder, lab, row):
             if "scenario" in audit:
                 add("mcp", [audit["scenario"]])
             add("mcp", audit.get("calls"), calls=True)
+            if "batches" in audit or checks.get("batches") is True:
+                add("mcp", mcp_batch_records(folder.parent.parent/"mtb",audit["batches"],lab["worldSession"]))
             require(lab["mcp"] == audit["verdict"] == "PASS" and "scenario" in audit
                     and audit["bridgeVersion"] == VERSION, "Incomplete MCP check")
             if "mcpPreflight" in lab:
@@ -270,13 +317,19 @@ def task_summary(root, task, lab):
         controlled = any(s.get("op") == "time.window" for s in scenario["steps"])
         require(summary["mode"] == ("controlled_ticks" if controlled else "real_ticks"), "Wrong task mode")
         if controlled and summary["verdict"] in ("PASS", "OBSERVED"):
-            require(lab.get("timeControl") is True and env["profile"] == "forge"
+            gt_time = env["profile"] == "gtnh"
+            require(lab.get("gtTimeExperiment",False) is gt_time
+                    and (not gt_time or f"mtb_gt-{VERSION}.jar" in lab["artifacts"]
+                         and env["adapters"].get("gt")==VERSION and not lab["clientArtifacts"])
+                    and lab.get("timeControl") is True and env["profile"] in ("forge","gtnh")
                     and env["adapters"].get("time") == VERSION
                     and f"mtb_time-{VERSION}.jar" in lab["artifacts"], "Missing scheduler provenance")
             for step in scenario["steps"]:
                 if step["op"] != "time.window":
                     continue
                 row = summary["results"][step["id"]]
+                require(not gt_time or row["scheduler"]=="gtnh-2.9.3-experimental" and 1 <= step["rate"] <= 3,
+                        "Other GT time profile")
                 require(row["mode"] == "controlled_ticks" and row["resumed"] is True
                         and 0 < row["ticks"] == row["grants"] == row["worldDelta"] <= step["ticks"]
                         and row["endTick"] - row["startTick"] == row["ticks"]
@@ -328,7 +381,7 @@ def inspect(folder, target):
         require(lab["runId"] == tag, "Lab name mismatch")
         row.update({k:lab.get(k) for k in ("profile","worldSession","matched","clean","serverExit","clientExit",
                                          "peerExit","serverStarted","memoryPlan","blocked","artifacts","clientArtifacts",
-                                         "blueprintThroughput","timeControl","coldSeal")})
+                                         "blueprintThroughput","timeControl","gtTimeExperiment","coldSeal")})
         row.update({k:lab[k] for k in sorted(LAUNCH_FIELDS) if k in lab})
         if "phaseMs" in lab:
             try:

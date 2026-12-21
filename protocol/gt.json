@@ -25,7 +25,18 @@
   "gt.powerSetup": {
     "mode": "fixture",
     "required": {"at":"pos"},
-    "optional": {"emptyBuffer":"bool", "fullStack":"bool"}
+    "optional": {"emptyBuffer":"bool", "fullStack":"bool", "shortBatch":"bool"},
+    "exclusiveTrue": ["fullStack", "shortBatch"]
+  },
+  "gt.powerCut": {
+    "mode": "fault",
+    "required": {"at":"pos"},
+    "optional": {}
+  },
+  "gt.powerRestore": {
+    "mode": "fault",
+    "required": {"at":"pos"},
+    "optional": {}
   },
   "gt.powerConnect": {
     "mode": "fixture",

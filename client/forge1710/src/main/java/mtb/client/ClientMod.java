@@ -14,7 +14,7 @@ import io.netty.buffer.ByteBuf;
 import java.io.IOException;
 import net.minecraft.network.INetHandler;
 
-@Mod(modid = "mtb_client", name = "MineTestBridge Client", version = "0.4.0",
+@Mod(modid = "mtb_client", name = "MineTestBridge Client", version = "0.5.0",
      dependencies = "after:minetestbridge", acceptableRemoteVersions = "*")
 public final class ClientMod {
     @SidedProxy(clientSide = "mtb.client.visual.ClientProxy", serverSide = "mtb.client.server.ServerProxy")

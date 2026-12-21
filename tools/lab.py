@@ -130,8 +130,8 @@ def verify_pairing(server, clients):
     if not clients:
         return
     expected = {name: digest for name, digest in server.items()
-                if name.startswith(("mtb_client-", "mtb_gtclient-", "mtb_qz-"))}
-    for prefix in ("mtb_client-", "mtb_gtclient-", "mtb_qz-"):
+                if name.startswith(("mtb_client-", "mtb_gtclient-", "mtb_biotech-", "mtb_qz-"))}
+    for prefix in ("mtb_client-", "mtb_gtclient-", "mtb_biotech-", "mtb_qz-"):
         count = sum(name.startswith(prefix) for name in expected)
         require(count == 1 if prefix == "mtb_client-" else count <= 1,
                 "Check paired JAR count for " + prefix)
@@ -413,6 +413,17 @@ def check_memory(args, record):
 def run(args):
     server, policy = instance(args.server)
     settings(server, policy)
+    reuse_check = getattr(args, "reuse_check", False)
+    experiment = getattr(args, "gt_time_experiment", False)
+    if getattr(args, "time_control", False):
+        require((policy["profile"] == "gtnh") == experiment,
+                "Select --gt-time-experiment only and always for controlled GTNH runs")
+    if reuse_check:
+        require(policy["profile"] == "gtnh" and policy["writes"] is True and "snapshot" not in policy
+                and settings(server,policy).get("online-mode")=="true" and read(server/"whitelist.json")==[]
+                and {p.name for p in safe(server / WORLD).iterdir()} == {".mtb-isolated"}
+                and {p.name for p in safe(server / "mtb").iterdir()} == {"policy.json"}
+                and not any(safe(server / "supervisor").iterdir()), "Reuse check requires an unused private GTNH instance")
     if getattr(args, "quick", False):
         # Check after cloud.py's flock wait, before creating any batch or process.
         require(policy["profile"] == "forge" and policy["writes"] is True and "snapshot" not in policy
@@ -434,7 +445,7 @@ def run(args):
     if args.reconnect:
         require(len(pair.identities(policy)) == 1, "Use a fresh single-viewer roster for --reconnect")
         cases.extend(reconnect_cases(policy["profile"], args.run_id))
-    require(args.game or cases or args.gt_phase or args.check_server or args.check_mcp or args.session_seconds,
+    require(reuse_check or args.game or cases or args.gt_phase or args.check_server or args.check_mcp or args.session_seconds,
             "Supply at least one test or a bounded session")
     if args.game:
         pair.isolated(args.game)
@@ -451,6 +462,10 @@ def run(args):
               "checks":{"suite":args.check_server, "mcp":args.check_mcp, "gt":args.gt_phase},
               "artifacts": {}, "clientArtifacts": {}, "launcherStarted": False, "serverStarted": False,
               "launchId": str(uuid.uuid4()), "blueprintThroughput": throughput}
+    if args.check_mcp:
+        record["checks"]["batches"] = True
+    if reuse_check:
+        record["checks"]["reuse"] = True
     clock = PhaseClock(record)
     jobs = {}
     cmd = [supervisor_python(), "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java),
@@ -462,6 +477,9 @@ def run(args):
     if getattr(args, "time_control", False):
         cmd.append("--time-control")
         record["timeControl"] = True
+        if experiment:
+            cmd.append("--gt-time-experiment")
+            record["gtTimeExperiment"] = True
     if args.gt_fixtures:
         cmd.append("--gt-fixtures")
     if args.reconnect:
@@ -520,6 +538,7 @@ def run(args):
                     "Supervisor blueprint configuration differs from the lab")
             require(process.get("timeControl",False) is getattr(args,"time_control",False),
                     "Supervisor time control differs from the lab")
+            require(process.get("gtTimeExperiment",False) is experiment, "GT scheduler opt-in mismatch")
             require(status.get("coldSeal") == policy.get("coldSeal"), "Cold source identity differs from policy")
             if "coldSeal" in policy:
                 require(read(control/"cold.json").get("sealSha256") == policy["coldSeal"], "Unmatched cold copy")
@@ -531,6 +550,15 @@ def run(args):
                           build=status["build"], jarSha256=status["jarSha256"])
             server_log = control / process["log"]
             report(ready=session, profile=policy["profile"], adapters=status["adapters"])
+            if reuse_check:
+                import reuse
+                clock.switch("reuse")
+                checked = reuse.run(server)
+                with (out/"reuse.json").open("x", encoding="utf-8") as file:
+                    json.dump(checked,file,ensure_ascii=False,allow_nan=False)
+                record["reuse"] = checked["status"]
+                report(reuse=checked)
+                require(checked["status"]=="MATCH", "Isolate this instance after a failed reset")
             if args.check_server:
                 clock.switch("serverSuite")
                 suite = [sys.executable,"-B",str(BASE/"tests/live/server_suite.py"),"--root",str(server/"mtb"),
@@ -650,6 +678,8 @@ def arguments(argv=None):
     parser.add_argument("--writes", action="store_true")
     parser.add_argument("--allow-actions", action="store_true")
     parser.add_argument("--allow-capture", action="store_true")
+    parser.add_argument("--reuse-check",action="store_true",help="Check reversible writes on a fresh isolated GTNH instance")
+    parser.add_argument("--gt-time-experiment",action="store_true",help="Opt into bounded GTNH scheduling")
     parser.add_argument("--time-control",action="store_true",help="Enable the optional Forge schedule adapter")
     parser.add_argument("--gt-fixtures", action="store_true")
     parser.add_argument("--gt-phase", choices=["discover","fixtures","reload","ports"], action="append", default=[])
@@ -665,8 +695,14 @@ def arguments(argv=None):
     renderer.add_argument("--vglrun", type=Path, help="Path to operator-provided VirtualGL wrapper, EGL device 0")
     renderer.add_argument("--software", action="store_true")
     args = parser.parse_args(argv)
+    if args.reuse_check:
+        require(args.writes and not any((args.time_control,args.game,args.quick,args.check_server,args.check_mcp,
+                args.blueprint_throughput,args.session_seconds,args.reconnect,args.gt_phase,args.restore_from)),
+                "Reuse needs an isolated writable server and runs before optional cases")
+    require(not args.gt_time_experiment or args.time_control, "GT experiment requires --time-control")
     if args.time_control:
-        require(args.writes and not (args.game or args.quick or args.gt_fixtures or args.blueprint_throughput),
+        require(args.writes and (not args.gt_fixtures or args.gt_time_experiment)
+                and not (args.game or args.quick or args.blueprint_throughput),
                 "Time control requires an independent writable server-only run")
     if args.quick:
         require(args.writes and not any((args.case, args.game, args.peer_game, args.reconnect,

@@ -178,7 +178,10 @@ def main():
                 run("gt",py,"-B","tests/gt/check.py","--jar",DIST/f"mtb_gt-{VERSION}.jar")
                 run("gt-client",py,"-B","tests/gt-client/check.py","--jar",DIST/f"mtb_gtclient-{VERSION}.jar")
 
+                run("biotech",py,"-B","tests/biotech/check.py","--jar",DIST/f"mtb_biotech-{VERSION}.jar")
+
             def core_checks():
+                run("time-audit",py,"-B","-m","unittest","discover","-s","tests/time","-p","test_gtnh_audit.py")
                 run("core",py,"-B","tests/core/check.py")
                 fixture=tmp/"server.class"
                 with zipfile.ZipFile(DEPS/"forge-dev.jar") as source:

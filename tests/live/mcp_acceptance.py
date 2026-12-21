@@ -31,7 +31,7 @@ async def verify(args, audit):
     async with stdio_client(params) as (read, write):
         async with ClientSession(read,write) as session:
             init = await session.initialize()
-            check(init.serverInfo.name == "MineTestBridge" and init.serverInfo.version == "0.4.0","Unexpected server")
+            check(init.serverInfo.name == "MineTestBridge" and init.serverInfo.version == "0.5.0","Unexpected server")
             audit["bridgeVersion"] = init.serverInfo.version
             audit["mcpVersion"] = init.protocolVersion
             audit["catalog"] = sorted(t.name for t in (await session.list_tools()).tools)
@@ -39,7 +39,10 @@ async def verify(args, audit):
             async def tool(tool_name, *, failure=False, **fields):
                 start = time.monotonic()
                 audit["inFlight"] = {"name":tool_name}
-                if tool_name == "mtb_run":
+                if "batch" in fields:
+                    audit["inFlight"]["taskIds"] = [c["scenario"]["runId"] + "." + c["scenario"]["requestId"]
+                                                    for c in fields["batch"]]
+                elif tool_name == "mtb_run":
                     body = fields["scenario"]
                     audit["inFlight"]["taskId"] = body["runId"] + "." + body["requestId"]
                 response = await session.call_tool(tool_name, arguments=fields)
@@ -48,6 +51,8 @@ async def verify(args, audit):
                 audit["calls"].append({"name":tool_name, "elapsedMs":round((time.monotonic()-start)*1000),
                                        "taskId":data.get("taskId"), "verdict":data.get("verdict"),
                                        "error":data.get("error")})
+                if "batch" in fields and "tasks" in data:
+                    audit.setdefault("batches", []).append(data)
                 check(response.isError == failure, (tool_name,str(data)[:500]))
                 del audit["inFlight"]
                 return data
@@ -122,9 +127,40 @@ async def verify(args, audit):
             await tool("mtb_cancel",taskId=pending["taskId"])
             stopped = await tool("mtb_result",taskId=pending["taskId"],waitSeconds=30)
             check(stopped["state"]=="CANCELLED" and stopped["verdict"]=="BLOCKED","Cancellation ineffective")
+            await verify_batches(tool, args, scene)
             check({c["name"] for c in audit["calls"]} == set(audit["catalog"]),"Untested advertised MCP tool")
     audit["verdict"]="PASS"
     print(json.dumps(audit["scenario"],ensure_ascii=False),len(audit["catalog"]),"live MCP tools PASS")
+
+
+async def verify_batches(tool, args, scene):
+    # Re-read the same acceptance chest, with predeclared requirements independent of observations.
+    prefix = "batch-" + hashlib.sha256(args.run_id.encode()).hexdigest()[:32]
+    read = dict(id="box", op="observe.tile", at=[712,80,712])
+    def cases(run):
+        first = {**scene, "runId":run, "actor":{"id":"observer","kind":"server_actor"},
+                 "requires":["observe.tile"], "requestId":"inspect", "steps":[read]}
+        second = {**first, "requestId":"check", "steps":[read,
+                  dict(id="item",op="assert.equal",field="box.slots.0.item",expected="minecraft:stone"),
+                  dict(id="count",op="assert.equal",field="box.slots.0.count",expected=1)]}
+        return [dict(scenario=first,expected="OBSERVED"),
+                dict(scenario=second,expected="PASS",after=["inspect"])]
+    normal = cases(prefix)
+    result = await tool("mtb_run", batch=normal, waitSeconds=30)
+    check(result["status"]=="MATCHED" and result["matched"] and not result["quarantined"]
+          and [(t["verdict"],t["assertions"]) for t in result["tasks"]]==[("OBSERVED",0),("PASS",2)],
+          "Dependent batch mismatch: " + str(result)[:1000])
+    # Deliberately mismatch a read-only verdict. The second ID must never reach the queue.
+    negative = cases(prefix+"-stop")
+    negative[0].update(expected="BLOCKED",code="CHUNK_NOT_LOADED")
+    result = await tool("mtb_run", batch=negative, waitSeconds=30)
+    attempt, skipped = result["tasks"]
+    check(result["status"]=="STOPPED" and result["reason"]=="UNEXPECTED_RESULT"
+          and result["quarantined"] and not result["matched"] and attempt["verdict"]=="OBSERVED"
+          and result["stoppedAt"]==attempt["taskId"] and skipped["state"]=="NOT_RUN"
+          and skipped["submitted"] is False and "verdict" not in skipped
+          and not (args.root/"requests"/(skipped["taskId"]+".json")).exists()
+          and not (args.root/"runs"/skipped["taskId"]).exists(), "Batch failed to stop")
 
 
 async def verify_image(session, root, task, step, audit):

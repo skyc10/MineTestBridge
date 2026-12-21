@@ -1,0 +1,63 @@
+{
+  "protocol": "1.0",
+  "worldSession": "qa-session-01",
+  "runId": "gt-smoke",
+  "requestId": "power-trip",
+  "actor": {
+    "id": "alice",
+    "kind": "server_actor"
+  },
+  "limits": {
+    "ticks": 1200,
+    "seconds": 120,
+    "maxBlocks": 640,
+    "maxChunks": 1
+  },
+  "requires": [
+    "assert.delta",
+    "assert.equal",
+    "assert.range",
+    "gt.powerCut",
+    "gt.powerRead",
+    "gt.powerRestore",
+    "gt.powerSetup",
+    "wait.ticks"
+  ],
+  "steps": [
+    {"id":"start","op":"gt.powerSetup","at":[104,116,104]},
+    {"id":"cut","op":"gt.powerCut","at":[104,116,104]},
+    {"id":"hadFeed","op":"assert.equal","field":"start.machine.input.count","expected":1},
+    {"id":"processing","op":"assert.equal","field":"cut.machine.active","expected":true},
+    {"id":"cycle","op":"assert.equal","field":"cut.machine.duration","expected":128},
+    {"id":"cost","op":"assert.equal","field":"cut.machine.euPerTick","expected":4},
+    {"id":"within","op":"assert.range","field":"cut.machine.progress","min":1,"max":5},
+    {"id":"started","op":"assert.equal","field":"cut.machine.input.count","expected":0},
+    {"id":"undelivered","op":"assert.equal","field":"cut.machine.output.count","expected":0},
+    {"id":"wasConnected","op":"assert.equal","field":"cut.switch.before.source.emitsWest","expected":true},
+    {"id":"turned","op":"assert.equal","field":"cut.source.facing","expected":"EAST"},
+    {"id":"disconnected","op":"assert.equal","field":"cut.source.emitsWest","expected":false},
+    {"id":"noInjection","op":"assert.delta","before":"cut.switch.before.totalEU","after":"cut.totalEU","expected":0},
+    {"id":"brownout","op":"wait.ticks","ticks":200},
+    {"id":"off","op":"gt.powerRead","at":[104,116,104]},
+    {"id":"noOutput","op":"assert.equal","field":"off.machine.output.count","expected":0},
+    {"id":"stalled","op":"assert.equal","field":"off.machine.stuttering","expected":true},
+    {"id":"drained","op":"assert.range","field":"off.machine.rawEU","min":0,"max":3},
+    {"id":"stillDisconnected","op":"assert.equal","field":"off.source.emitsWest","expected":false},
+    {"id":"hold","op":"wait.ticks","ticks":80},
+    {"id":"held","op":"gt.powerRead","at":[104,116,104]},
+    {"id":"notFinishing","op":"assert.equal","field":"held.machine.output.count","expected":0},
+    {"id":"stillStalled","op":"assert.equal","field":"held.machine.stuttering","expected":true},
+    {"id":"sourceIdle","op":"assert.delta","before":"off.source.totalEU","after":"held.source.totalEU","expected":0},
+    {"id":"restore","op":"gt.powerRestore","at":[104,116,104]},
+    {"id":"reconnected","op":"assert.equal","field":"restore.source.emitsWest","expected":true},
+    {"id":"turnedBack","op":"assert.equal","field":"restore.source.facing","expected":"WEST"},
+    {"id":"noRecharge","op":"assert.delta","before":"restore.switch.before.totalEU","after":"restore.totalEU","expected":0},
+    {"id":"finish","op":"wait.ticks","ticks":360},
+    {"id":"end","op":"gt.powerRead","at":[104,116,104]},
+    {"id":"yield","op":"assert.equal","field":"end.machine.output","expected":{"slot":6,"item":"minecraft:stone","meta":0,"tagged":false,"count":1}},
+    {"id":"noInput","op":"assert.equal","field":"end.machine.input.count","expected":0},
+    {"id":"idle","op":"assert.equal","field":"end.machine.active","expected":false},
+    {"id":"recovered","op":"assert.equal","field":"end.machine.stuttering","expected":false},
+    {"id":"spent","op":"assert.range","field":"end.totalEU","min":390000,"max":399488}
+  ]
+}

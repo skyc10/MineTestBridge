@@ -207,6 +207,12 @@ public final class Contract {
                     String field = string(step.get("field"));
                     if (!capabilities.contains(field)) missing.add(field);
                 }
+                if (spec.has("exclusiveTrue")) {
+                    int enabled = 0;
+                    for (JsonElement name : spec.getAsJsonArray("exclusiveTrue"))
+                        if (flag(step, name.getAsString())) enabled++;
+                    must(enabled <= 1, "Mutually exclusive options");
+                }
                 if (spec.has("sampling")) {
                     JsonObject bounds = spec.getAsJsonObject("sampling");
                     int limit = integer(step.get("ticks"));
