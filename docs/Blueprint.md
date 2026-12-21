@@ -164,6 +164,62 @@ Qz 投影前先捕获场地为 `before`，投影后对同一范围运行 `bluepr
 
 每个动作的 `timing` 给出耗时与切片工作时间的中位数、P95、最大值，以及采样到的 JVM 已用堆峰值。单次切片目标 3 毫秒，最多处理 8,192 个扫描格或放置 512 块。区块生成及单次游戏调用可能超过目标。切片工作时间不能替代整个服务器 tick、帧时或进程峰值内存。保留格比较覆盖方块身份、metadata 和方块实体存在性。内部 NBT、背包和机器状态需额外观察。多刻扫描期间世界可能继续变化，报告中的 `firstTick` 与 `lastTick` 给出观测窗口。
 
+## 同层通行与高度变化
+
+`world.reachable` 读取服务端实际方块，在四邻格中查找站立路径。`at`、`end` 与 `path` 均为脚所在格的世界 XYZ，支撑面在下一格。默认 `maxStep=0`、`maxDrop=0` 保留同层 `level_grid`。不同高度目标需显式开启上升或下降，否则报告 `UNSUPPORTED`。
+
+```json
+{"id":"walk","op":"world.reachable","at":[917,80,920],"end":[922,80,920],"maxStep":1,"maxDrop":3,"maxNodes":512}
+```
+
+| 参数 | 允许值与作用 |
+| --- | --- |
+| `maxStep` | 0 或 1。允许上升一格时，检查起跳上方、脚位及目标头顶净空。 |
+| `maxDrop` | 0 到 3。逐格检查落下经过的空间，遇到的第一块完整支撑决定落点。 |
+| `maxNodes` | 1 到 8,192，默认 1,024。含起点。位于同一 XZ、不同高度的两个站立位置分别计数。 |
+
+开启高度变化后模型记为 `step_grid`。搜索以水平移动次数为代价，找到路径后按顺序复查。成功返回 `reachable=true`、含两端的 `path`、步数 `length`、累计上升和下降格数 `ascent`、`descent`。没有可行路径时，`firstBlocked` 是首个被拒绝的位置，`firstDifference` 与 `xyz` 优先给出向目标靠近时首次发现的障碍，包含碰撞、净空或支撑类别、实际方块和原因。这个坐标帮助排查，移除单点后仍需复查。
+
+动作只读已加载区块，须提前通过 `world.load` 或建造、核验步骤申请所需区块。每次实际读取计入格数预算，触及不同区块也计费。每次调用最多处理 128 个工作单元，切片目标 2 毫秒，单个调用可能超时。进度含已发现节点 `visited`、已展开节点 `expanded` 与实际读取数量 `reads`。输出中的 `firstTick` 和 `lastTick` 限定观测窗口。跨刻重复读取同一位置发现状态变化时返回 `TERRAIN_CHANGED`。多刻观测不能保证同一瞬间全图静止。
+
+只分类白名单内的原版整块、空气和少数无碰撞植物、火把等。单层半砖、栅栏、液体、方块实体和未知模组形状会产生 `UNSUPPORTED_TERRAIN`。遇到未加载、越界或未分类的侧路时，可以返回经过复核的其他路线，同时给出 `unknownBranches` 和 `firstUnknown`，此时未知区域可能存在更短路线。若搜索结论依赖未知区域，返回具体错误码及坐标。节点额度或任务预算不足会返回 `SEARCH_LIMIT` 或 `BUDGET_EXCEEDED`。这些情况都不会据此判为不可达。
+
+路径是静态几何观察，不能证明实体实际行走、跳跃、坠落无伤，或联网玩家能通过门禁。动作不会移动玩家，也不处理斜向攀爬、梯子、流体、实体碰撞及动态机械。
+
+### 公开验收场景
+
+在新的隔离空场运行。最后两份为预期非零退出的负例，分别检查报告中的错误码。
+
+```powershell
+python -B -m mtb run scenarios/world/walk-and-power.json --fresh --wait 120
+python -B -m mtb run scenarios/blueprint/walk-heights.json --fresh --wait 120
+python -B -m mtb run scenarios/blueprint/walk-limit.json --fresh --wait 120
+python -B -m mtb run scenarios/blueprint/walk-unloaded.json --fresh --wait 120
+```
+
+- `walk-and-power` 回归原有同层通行、阻挡、恢复及红石观测。
+- `walk-heights` 放置六块石头，检查同层、连续上升及三格落差，把下降限制改为两格后要求在 (922,80,920) 发现支撑不足。再在 (918,82,920) 加入玻璃低顶棚，要求报告 `RISE_CLEARANCE`，拆除后验证回程。
+- `walk-limit` 建造三格直道，仅允许一个节点，应为 `BLOCKED / SEARCH_LIMIT`。
+- `walk-unloaded` 先断言 (1960,80,-1960) 区块未加载，再只读探路，应为 `BLOCKED / CHUNK_UNLOADED`。若前提断言失败，需另选确实未加载的区域。
+
+### 私有 T00 入口至上桥
+
+[walk_t00.py](../scenarios/blueprint/walk_t00.py) 用摘要锁定的模型生成完整原生建造与复查场景。默认原点 (1800,64,1800)，可通过 `--origin X Y Z` 修改。确认建筑范围及外圈一格为空，输出路径需为新文件。
+
+```powershell
+python -B scenarios/blueprint/walk_t00.py --out private/T00-walk.json
+python -B scenarios/blueprint/walk_t00.py --verify-only --out private/T00-walk-reload.json
+python -B -m mtb run private/T00-walk.json --fresh --wait 240
+```
+
+正常保存并重启同一隔离世界，再运行复查。
+
+```powershell
+python -B -m mtb run private/T00-walk-reload.json --fresh --wait 240
+```
+
+两份场景均先逐格核验 81,770 格，再观察入口 (1837,65,1836) 至上桥 (1832,68,1827) 的往返。每程期望 14 步，去程累计上升 3 格，回程累计下降 3 格。第二份只加载和核验，保留原建筑。离线测试另用 Python 独立遍历模型，与 Java 搜索结果和交接布局的 1,862 个可落脚位置交叉核对。实机结论只覆盖报告中读取的现场与往返步行路径。
+
 ## 离线复查
 
 ```powershell

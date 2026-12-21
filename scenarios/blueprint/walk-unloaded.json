@@ -1,0 +1,11 @@
+{
+  "protocol":"1.0", "runId":"terrain", "requestId":"walk-unloaded", "worldSession":"qa-session-01",
+  "actor":{"id":"alice","kind":"server_actor"},
+  "limits":{"ticks":600,"seconds":60,"maxBlocks":64,"maxChunks":1},
+  "requires":["world.chunk","world.reachable","assert.equal"],
+  "steps":[
+    {"id":"probe","op":"world.chunk","at":[1960,80,-1960]},
+    {"id":"precondition","op":"assert.equal","field":"probe.loaded","expected":false},
+    {"id":"unknown","op":"world.reachable","at":[1960,80,-1960],"end":[1961,80,-1960],"maxStep":1,"maxDrop":1}
+  ]
+}
