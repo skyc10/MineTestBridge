@@ -231,6 +231,38 @@ frame.save("world-still.png")  # 显式新文件，已存在则拒绝
 
 `image` 仅读取已归档的截图。它核对原场景摘要、客户端身份、已确认步骤事件、服务端会话、窗口与图片记录，再核对 PNG 字节数、SHA-256、尺寸、完整性和像素上限。只接受内置写入器的非交错 8 位 RGB PNG，最多 8,388,608 个像素和 40 MiB。文件位置固定为 `runs/<taskId>/visual/<stepId>.png`。MCP 不接收文件名或路径，不抓取当前屏幕。元数据保留来源编号、时刻、尺寸、摘要、相机和 GUI 状态，省略任意控件文本、聊天和本地路径。请继续保护整个交换目录，摘要校验无法防止拥有目录写权限的人改写全部证据。
 
+### 从已准备好的站位生成多机位场景
+
+[相机脚本](../scenarios/client/camera.py) 只生成可审阅的 JSON，不连接游戏。`--gt-stage` 复用 [GT 电炉站台](../scenarios/gt-client/stage.json) 的坐标，不会执行该夹具。第一条命令生成三处机位、每处两个视场角的计划。第二条演示用自定义脚部坐标直接输出 JSON。
+
+```powershell
+New-Item -ItemType Directory -Force -Path build | Out-Null
+python -B scenarios/client/camera.py --gt-stage --fov 40 70 --out build/furnace-views.json
+python -B scenarios/client/camera.py --target 100 120 100 --view north 100 120 97 --view corner 98 120 98 --fov 60
+```
+
+`--out` 只创建新的 `.json` 文件。默认使用占位会话 `offline-plan`、运行号 `camera`、请求号 `views` 和角色 `viewer`。可分别指定 `--session`、`--run-id`、`--request-id`、`--actor`。准备实机后再用 `mtb run build/furnace-views.json --fresh --strict-capabilities --wait 120` 发起一次独立实验。MCP 也可将绑定好当前会话的场景传给既有 `mtb_run`。
+
+```python
+from mtb import Bridge, camera_angles, camera_scenario
+
+target = [100, 120, 100]
+stations = {"north": [100, 120, 97], "west": [97, 120, 100], "corner": [98, 120, 98]}
+print(camera_angles(stations["corner"], target))  # (-45, 22)
+status = Bridge().status()  # 可省略握手，在离线规划时自行传入会话标识
+scene = camera_scenario(status["worldSession"], "inspection", "furnace", target, stations,
+                        fovs=[40, 70], settle_ticks=40, frames=20, status=status)
+print([step["id"] for step in scene["steps"] if step["op"] == "client.capture"])
+```
+
+`camera_scenario` 按字典插入顺序使用机位。输入为脚部所在的空气格，例如北面承托块在 `[100,119,97]`，脚部应填 `[100,120,97]`。X 向东，Y 向上，Z 向南。`camera_angles(feet, target)` 从站立眼位 `(x+0.5,y+1.62,z+0.5)` 对准目标方块中心。朝南偏航 0°，朝东 −90°，朝西 90°。低头俯仰为正，垂直方向使用偏航 0°。角度取整到协议支持的度数。FOV 是游戏视场角设置，数值越小视野越窄。实际投影也受移动、药水和其他模组影响。
+
+每处依次由 `client.view` 定位、`wait.ticks` 等待、`client.frames` 采样帧间隔，再用 `world.get` 记录目标、`client.pose` 记录姿态，最后逐个 FOV 调用第一人称 `client.capture`。帧间隔采样发生在临时调整 FOV 之前。`online` 和 `after` 记录首尾姿态。用 `Bridge().image(task_id, "shot-north-40")` 或 `mtb_image` 取图。全程无断言，完成时预期 `OBSERVED`，图片和帧时均需独立复核。
+
+- **权限与硬件**　仅在隔离服配对一个 `real_client`，允许该角色写入，客户端开启 `--allow-actions --allow-capture`。需可用的 Minecraft OpenGL 图形环境、支持硬链接的本机文件系统和充足的 PNG 存储。每张最多 8,388,608 像素。保留 `client.pose` 的设备信息，分开记录硬件与软件渲染。
+- **场地与视线**　服务端机位传送会加载机位区块，检查脚下实心承托及脚部和头部两格空气。脚部 Y 范围为 1–254。保持第一人称站立，关闭 GUI，勿手动移动。场景不放方块、不搭平台，结束时角色停在最后机位。`world.get` 不主动加载目标区块，未加载会中止。传入 `status` 可预检目标、脚位、承托、头部边界、角色、能力及预算。遮挡、视距、实体抖动、纹理加载和画面内容仍由实机确认。
+- **上限**　每次 1–8 个机位，名称为最多 40 字符的协议标识符，不区分大小写去重。每处 1–6 个不重复的整数 FOV（30–110，默认 70），总计至多 24 张。每处等待 1–200 刻（`--settle-ticks`，默认 40），采样 1–240 个帧间隔（`--frames`，默认 20）。每处计 4 个位置，区块按机位及目标去重。程序按等待、帧数和图片数估算 tick 与秒数上限，慢设备超时可缩小批次。
+
 ## Codex 接入
 
 在有权管理的 Codex 配置中注册 stdio 服务。只选一种方式即可。CLI 方式使用绝对路径，避免依赖启动时工作目录。
