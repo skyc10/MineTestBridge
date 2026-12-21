@@ -16,6 +16,8 @@ import time
 import uuid
 
 from instance import BASE, instance, safe, require, settings, sha
+from build import VERSION
+import launch_checks
 import memory_plan
 
 sys.path.insert(0, str(BASE / "sdk-python"))
@@ -35,9 +37,9 @@ def memory(jobs, server, record, done):
     while not done.is_set():
         try:
             pids = {k:p.pid for k,p in list(jobs.items()) if k != "server" and p.poll() is None}
-            jvm = read(server/"supervisor/process.json").get("pid")
-            if jvm:
-                pids["server"] = jvm
+            process = read(server/"supervisor/process.json")
+            if own_jvm(process, jobs["server"], record):
+                pids["server"] = process["pid"]
             for name,pid in pids.items():
                 for line in Path(f"/proc/{pid}/status").read_text().splitlines():
                     if line.startswith("VmRSS:"):
@@ -255,6 +257,14 @@ def reconnect(args, bridge, record, jobs, out, server_log, result, original):
     event["loginMs"] = int(time.time() * 1000)
 
 
+def own_jvm(receipt, owner, record):
+    """A launcher PID alone cannot identify a previous stop or an unrelated server."""
+    return (isinstance(receipt, dict) and receipt.get("instance") == record["instance"]
+            and receipt.get("launchId") == record["launchId"] and type(receipt.get("supervisorPid")) is int
+            and receipt["supervisorPid"] == owner.pid and type(receipt.get("pid")) is int
+            and receipt["pid"] > 0)
+
+
 def drain(server, jobs, record):
     control = server / "supervisor"
     owner = jobs.get("server")
@@ -265,7 +275,8 @@ def drain(server, jobs, record):
                 break
             try:
                 if ((control/"owner.lock").read_text() == str(owner.pid)
-                        and read(control/"process.json").get("instance") == record["instance"]):
+                        and own_jvm(read(control/"process.json"), owner, record)):
+                    record["serverStarted"] = True
                     (control/"stop").touch()
                     break
             except FileNotFoundError:
@@ -273,10 +284,21 @@ def drain(server, jobs, record):
             time.sleep(.1)
     try:
         if owner:
-            record["serverExit"] = owner.wait(timeout=330)
+            code = record["launcherExit"] = owner.wait(timeout=330)
             stopped = read(control / "last-stop.json")
-            record["clean"] = (record["serverExit"] == 0 and stopped.get("clean") is True
-                                and stopped.get("instance") == record["instance"])
+            if own_jvm(stopped, owner, record):
+                record["serverStarted"] = True
+                record["serverExit"] = stopped.get("exitCode")
+                record["clean"] = (code == 0 and type(record["serverExit"]) is int
+                                   and record["serverExit"] == 0 and stopped.get("clean") is True)
+            elif record["serverStarted"] or own_jvm(read(control/"process.json"), owner, record):
+                record.update(serverStarted=True, clean=False)
+            else:
+                # The port may have been claimed between the lab check and the child's bind.
+                cause = next((name for name, value in launch_checks.PORT_EXITS.items() if code == value), None)
+                record["blocked"] = cause or "LAUNCHER_FAILED"
+                if cause:
+                    record["portRecheck"] = {"status": "BLOCKED", "code": cause, "waitSeconds": 0}
     finally:
         for key in ("client","peer"):
             client = jobs.get(key)
@@ -311,6 +333,15 @@ def interactive(args, bridge, session, jobs, record, out):
     receipt["endedMs"] = int(time.time()*1000)
 
 
+def check_memory(args, record):
+    plan = record["memoryPlan"] = memory_plan.for_lab(args, record["profile"])
+    report(memoryPlan=plan)
+    if plan["enforced"] and plan["decision"] != "FITS":
+        record["blocked"] = "MEMORY_" + plan["decision"]
+        raise ValueError(record["blocked"] + ": check heap limits and available memory")
+    return plan
+
+
 def run(args):
     server, policy = instance(args.server)
     settings(server, policy)
@@ -341,9 +372,11 @@ def run(args):
               "planned": [{"taskId":args.run_id + "." + scene["requestId"], "expected":expected,
                            "code":code} for scene,expected,code in cases],
               "checks":{"suite":args.check_server, "mcp":args.check_mcp, "gt":args.gt_phase},
-              "artifacts": {}, "clientArtifacts": {}, "serverStarted": False}
+              "artifacts": {}, "clientArtifacts": {}, "launcherStarted": False, "serverStarted": False,
+              "launchId": str(uuid.uuid4())}
     jobs = {}
-    cmd = [sys.executable, "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java)]
+    cmd = [sys.executable, "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java),
+           "--port-wait", "0", "--launch-id", record["launchId"]]
     if args.writes:
         cmd.append("--writes")
     if args.gt_fixtures:
@@ -352,24 +385,34 @@ def run(args):
         cmd.append("--allow-disconnect")
     with contextlib.ExitStack() as stack:
         try:
-            plan = record["memoryPlan"] = memory_plan.for_lab(args, policy["profile"])
-            report(memoryPlan=plan)
-            if plan["enforced"] and plan["decision"] != "FITS":
-                record["blocked"] = "MEMORY_" + plan["decision"]
-                raise ValueError(record["blocked"] + ": check heap limits and available memory")
-            cmd.extend(["--server-heap-mib", str(plan["serverHeapMiB"])])
+            plan = check_memory(args, record)
             record["artifacts"] = artifacts(server)
             for actor, game in (("viewer", args.game), ("viewer2", args.peer_game)):
                 if game:
                     record["clientArtifacts"][actor] = artifacts(game)
             verify_pairing(record["artifacts"], record["clientArtifacts"])
+            if args.check_mcp:
+                record["mcpPreflight"] = launch_checks.mcp_check(BASE, args.installed, VERSION)
+                report(mcpPreflight=record["mcpPreflight"])
+            record["portCheck"] = launch_checks.port_check(
+                policy["port"], args.port_wait, lambda data: report(portCheck=data, serverStarted=False))
+            report(portCheck=record["portCheck"])
+            if args.check_mcp or record["portCheck"]["attempts"] > 1:
+                # A long wait can invalidate the initial memory reading under the scheduler lock.
+                record["memoryBeforeChecks"] = plan
+                plan = check_memory(args, record)
+            cmd.extend(["--server-heap-mib", str(plan["serverHeapMiB"])])
             for game in filter(None,[args.game,args.peer_game]):
                 lock = game / ".mtb-client.lock"
                 guard = lock.open("xb")
                 stack.callback(lock.unlink)
                 stack.callback(guard.close)
-            jobs["server"] = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
-            record["serverStarted"] = True
+            try:
+                jobs["server"] = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
+            except OSError:
+                record["blocked"] = "LAUNCHER_FAILED"
+                raise
+            record["launcherStarted"] = True
             if sys.platform.startswith("linux"):
                 done = threading.Event()
                 monitor = threading.Thread(target=memory,args=(jobs,server,record,done),daemon=True)
@@ -377,10 +420,13 @@ def run(args):
                 stack.callback(monitor.join,2)
                 stack.callback(done.set)
             status = until(args.timeout, jobs, lambda: ready(server, policy["instance"], prior), "fresh READY")
+            process = read(control / "process.json")
+            require(own_jvm(process, jobs["server"], record), "No matching JVM launch receipt")
+            record["serverStarted"] = True
             require(("fault.disconnect" in status["capabilities"]) == args.reconnect,
                     "Disconnect capability does not match operator consent")
             session = status["worldSession"]
-            require(read(control / "process.json").get("serverHeapMiB") == plan["serverHeapMiB"],
+            require(process.get("serverHeapMiB") == plan["serverHeapMiB"],
                     "Supervisor heap configuration differs from the memory plan")
             require([status.get("jarSha256")] == [value for name, value in record["artifacts"].items()
                                                    if name.startswith("MineTestBridge-")],
@@ -388,7 +434,7 @@ def run(args):
             bridge = Bridge(server / "mtb")
             record.update(worldSession=session, serverReadyMs=int(time.time()*1000), adapters=status["adapters"],
                           build=status["build"], jarSha256=status["jarSha256"])
-            server_log = control / read(control / "process.json")["log"]
+            server_log = control / process["log"]
             report(ready=session, profile=policy["profile"], adapters=status["adapters"])
             if args.check_server:
                 suite = [sys.executable,"-B",str(BASE/"tests/live/server_suite.py"),"--root",str(server/"mtb"),
@@ -458,6 +504,10 @@ def run(args):
                 interactive(args, bridge, session, jobs, record, out)
             record["matched"] = True
         except BaseException as exc:
+            if isinstance(exc, launch_checks.Blocked):
+                record[exc.check] = exc.receipt
+                record["blocked"] = exc.code
+                report(**{exc.check: exc.receipt}, blocked=exc.code, error=str(exc), serverStarted=False)
             record["error"] = str(exc)[:512]
             raise
         finally:
@@ -470,7 +520,8 @@ def run(args):
                                           and not record.get("clientForced"))
                 (out / "lab.json").write_text(json.dumps(record, indent=2, ensure_ascii=False)+"\n", encoding="utf-8")
                 report(runId=args.run_id, matched=record["matched"], clean=record.get("clean"),
-                       clientExit=record.get("clientExit"))
+                       launcherStarted=record["launcherStarted"], serverStarted=record["serverStarted"],
+                       blocked=record.get("blocked"), clientExit=record.get("clientExit"))
         require(record["matched"], "Abnormal process exit")
 
 
@@ -486,6 +537,7 @@ def arguments(argv=None):
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--case", action="append", default=[], metavar="FILE[,VERDICT[,CODE]]")
     parser.add_argument("--timeout", type=int, default=900, help="Each startup deadline in seconds")
+    launch_checks.port_option(parser)
     parser.add_argument("--session-seconds", type=int, default=0,
                         help="After checks, allow a separate local SDK or stdio MCP session for 10..3600 seconds")
     parser.add_argument("--writes", action="store_true")
@@ -527,7 +579,10 @@ def main():
         def terminate(*_):
             raise KeyboardInterrupt
         signal.signal(signal.SIGTERM, terminate)
-    run(args)
+    try:
+        run(args)
+    except launch_checks.Blocked as exc:
+        raise SystemExit(str(exc)) from None
 
 
 if __name__ == "__main__":
