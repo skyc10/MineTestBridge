@@ -11,6 +11,7 @@ python -B tools/deps.py --rfg D:/BioTech-Dev/build/rfg --gradle-home D:/BioTech-
 python -B adapters/gt/deps.py --fetch
 python -B adapters/qz/check_deps.py --fetch --historical --lwjgl3
 python -B tools/contract.py --check
+python -B tools/api_catalog.py --check
 python -B tools/build.py --with all
 python -B tools/check.py --reuse --out build/check-01.json
 ```
@@ -18,6 +19,8 @@ python -B tools/check.py --reuse --out build/check-01.json
 只构建精简主包时使用 `python -B tools/build.py`，可按需增加 `--with sample client` 等。`tools/Reobfuscate.java` 使用 ASM 9.10.1 识别继承链，依据 stable_12 将 MCP 名转为 SRG。输出到 `dist/`，之前的开发版请先另行归档。完整离线验证的私有样本、官方 MCP、未装游戏的核心检查及云端复测见 [总测试单](tests/Gemini-复测任务.md)。
 
 ## 候选交付
+
+0.2.0 为 `next-preview`。每次单独提交后在干净工作树中生成，保留 main 的 0.1.0 原包。修改契约片段后先运行 `tools/contract.py` 和 `tools/api_catalog.py` 刷新静态表。Java、SDK、Schema、MCP 和本版的完整场景由同一次检查覆盖。专服、客户端、wheel 和解压源代码不得混用不同构建。
 
 ```powershell
 git status --short --branch

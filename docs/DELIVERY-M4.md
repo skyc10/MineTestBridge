@@ -1,6 +1,6 @@
-# MineTestBridge 0.1.0 · M4 联调候选
+# MineTestBridge 0.2.0 · M4 安装流程与预览版交付
 
-**可用于隔离联调，合并后整包实机复验待执行。** [Gemini 复测单](tests/Gemini-复测任务.md) 给出空目录安装到停服的完整命令及交回格式。[BioTech 联调单](BioTech联调.md) 说明 B0–B5 的工作划分。正式验收要固定同一个候选 ZIP，不能将多个开发期版本的结果相加当作该包通过。
+**本开发预览可用于隔离联调，整包实机复验待执行。** main 的 M4 候选固定在 0.1.0，来源为 `e583e6e999ff`，请使用其包内文档。当前版本以 `MineTestBridge-0.2.0-next-<提交前12位>.zip` 单独分发。按 [增量复测单](tests/下一版-增量复测.md) 和 [全量命令](tests/Gemini-复测任务.md) 执行。[BioTech 联调单](BioTech联调.md) 说明 B0–B5 的工作划分。每一轮都要固定一份 ZIP，不能将多个开发期版本的结果相加当作该包通过。
 
 ## 成品与来源
 
@@ -8,12 +8,12 @@
 
 | 文件 | 专服 | 每个配套客户端 | 用途与前提 |
 | --- | --- | --- | --- |
-| `MineTestBridge-0.1.0.jar` | 必装 | 不装 | 通用测试、角色、原生蓝图。可单独使用 |
-| `mtb_sample-0.1.0.jar` | 可选 | 不装 | 独立熔炉观察字段示例 |
-| `mtb_client-0.1.0.jar` | 配对时 | 配对时 | 视角、容器、截图和独立双端 |
-| `mtb_gt-0.1.0.jar` | 可选 | 不装 | GT5U 5.09.54.279，只读查询。新建空载设备另需 `--gt-fixtures` |
-| `mtb_gtclient-0.1.0.jar` | 可选 | 同装 | 需双端 client、专服 gt、完整 GTNH 2.9.3，LV 电炉面板 |
-| `mtb_qz-0.1.0.jar` | 可选 | 同装 | 需双端 client、Qz 宿主 beta3 及 [上游依赖](Qz.md) |
+| `MineTestBridge-0.2.0.jar` | 必装 | 不装 | 通用测试、角色、原生蓝图。可单独使用 |
+| `mtb_sample-0.2.0.jar` | 可选 | 不装 | 独立熔炉观察字段示例 |
+| `mtb_client-0.2.0.jar` | 配对时 | 配对时 | 视角、容器、截图和独立双端 |
+| `mtb_gt-0.2.0.jar` | 可选 | 不装 | GT5U 5.09.54.279，只读查询。新建空载设备另需 `--gt-fixtures` |
+| `mtb_gtclient-0.2.0.jar` | 可选 | 同装 | 需双端 client、专服 gt、完整 GTNH 2.9.3，LV 电炉面板 |
+| `mtb_qz-0.2.0.jar` | 可选 | 同装 | 需双端 client、Qz 宿主 beta3 及 [上游依赖](Qz.md) |
 
 仅安装所需组合。操作者自行提供合法游戏资源和整合包，核对 [构建说明](Build.md) 中的版本及来源。发行包不附游戏、私有样本、账号、存档或传输配置。
 
@@ -24,7 +24,7 @@
 ```sh
 sha256sum -c SHA256SUMS
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --find-links wheels minetestbridge-mcp==0.1.0
+.venv/bin/python -m pip install --no-index --find-links wheels minetestbridge-mcp==0.2.0
 .venv/bin/mtb validate scenarios/acceptance.json
 ```
 
@@ -33,10 +33,10 @@ python3 -m venv .venv
 ```sh
 umask 077
 S="$W/forge"
-python3 -B tools/instance.py init "$S" --pack "$PACK" --profile forge --port 25801 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.1.0.jar --jar dist/mtb_sample-0.1.0.jar
+python3 -B tools/instance.py init "$S" --pack "$PACK" --profile forge --port 25801 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.2.0.jar --jar dist/mtb_sample-0.2.0.jar
 python3 -B tools/cloud.py --lock "$LOCK" --server "$S" --java "$JAVA8" --writes --run-id first --case scenarios/actors/box-reload.json --case scenarios/sample/furnace.json
 python3 -B tools/instance.py snapshot "$S" "$W/cold"
-python3 -B tools/instance.py init "$W/restored" --pack "$PACK" --profile forge --port 25802 --eula-accepted --allow-writes --restore "$W/cold" --jar dist/MineTestBridge-0.1.0.jar
+python3 -B tools/instance.py init "$W/restored" --pack "$PACK" --profile forge --port 25802 --eula-accepted --allow-writes --restore "$W/cold" --jar dist/MineTestBridge-0.2.0.jar
 python3 -B tools/cloud.py --lock "$LOCK" --server "$W/restored" --java "$JAVA8" --writes --run-id second --case scenarios/actors/box-readback.json
 ```
 
@@ -50,5 +50,7 @@ python3 -B tools/cloud.py --lock "$LOCK" --server "$W/restored" --java "$JAVA8" 
 - 外部只读字段可直接使用 [MachineFields](../platform/forge1710/src/main/java/mtb/forge/MachineFields.java)，示例见 [SampleMod](../adapters/sample/src/main/java/mtb/sample/SampleMod.java)。新增自定义动作还需同步受信任的协议目录和构建产物，详见 [API](API.md)。
 
 ## 证据和限制
+
+[本轮离线记录](tests/next-2026-12-21.md) 说明契约、原版离线容器、19 张私有样本和历史数据重审覆盖范围。实际使用时请同时核对发行 ZIP 外部的成品检查 JSON 与安装报告，并索取对应实机报告。
 
 [云端历史记录](tests/ct112-2026-12-21.md) 汇总 109 份报告。[Qz 记录](Qz.md) 包含 T07 初次中断和 A02 完工帧时尖峰。原生 19 张复验通过，Qz 正式施工历史审计 17 张通过，C01、A09 仍待测。GTNH 两次双端结果有差异，尚未确定原因。空载电炉和蓝图占位不证明 BioTech 成型、实际外部供电或订单。未覆盖官方在线账号、跨机客户端、第二平台。

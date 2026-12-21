@@ -338,6 +338,9 @@ def run(args):
     out.mkdir(mode=0o700)
     record = {"instance": policy["instance"], "profile": policy["profile"], "runId": args.run_id,
               "tasks": [], "startedMs": int(time.time()*1000), "matched": False,
+              "planned": [{"taskId":args.run_id + "." + scene["requestId"], "expected":expected,
+                           "code":code} for scene,expected,code in cases],
+              "checks":{"suite":args.check_server, "mcp":args.check_mcp, "gt":args.gt_phase},
               "artifacts": {}, "clientArtifacts": {}, "serverStarted": False}
     jobs = {}
     cmd = [sys.executable, "-B", str(BASE / "tools/instance.py"), "serve", str(server), "--java", str(args.java)]
@@ -379,11 +382,12 @@ def run(args):
             session = status["worldSession"]
             require(read(control / "process.json").get("serverHeapMiB") == plan["serverHeapMiB"],
                     "Supervisor heap configuration differs from the memory plan")
-            require(status.get("jarSha256") in [value for name, value in record["artifacts"].items()
-                                                if name.startswith("MineTestBridge-")],
+            require([status.get("jarSha256")] == [value for name, value in record["artifacts"].items()
+                                                   if name.startswith("MineTestBridge-")],
                     "Live server is using a different MTB JAR")
             bridge = Bridge(server / "mtb")
-            record.update(worldSession=session, serverReadyMs=int(time.time()*1000), adapters=status["adapters"])
+            record.update(worldSession=session, serverReadyMs=int(time.time()*1000), adapters=status["adapters"],
+                          build=status["build"], jarSha256=status["jarSha256"])
             server_log = control / read(control / "process.json")["log"]
             report(ready=session, profile=policy["profile"], adapters=status["adapters"])
             if args.check_server:

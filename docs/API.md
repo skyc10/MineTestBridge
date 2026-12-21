@@ -107,6 +107,10 @@ print(bridge.report(ticket["taskId"], "world-diff.json"))
 | `gtclient.inspect` | observe | `at` pos | `capture` id |
 | `gtclient.close` | interact | `at` pos | — |
 
+## 单人连接故障
+
+`fault.disconnect` 是专门的联网故障场景。默认不注册，单人私有启动器显式启用后仅限一个 `real_client`，不能传入额外角色、目标或消息。其后只能写断言。专服端核对回环、白名单、身份与客户端空闲授权，单次断开后还要读到原连接已关且名单清空。重连由启动器在新进程执行，不在任务内自动重放。见 [复测顺序](tests/下一版-增量复测.md)。
+
 ## 数值断言和逐刻观察
 
 [箱子守恒](../scenarios/world/conservation.json) 演示从七件物品中转入三件。前后库存均从游戏读取。引用形如 `after.counts.1`，仅指向本任务已经确认的步骤和下标，不能执行表达式。

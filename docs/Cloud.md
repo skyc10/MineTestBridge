@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 通用逻辑 | `--preset server`，无客户端 | 专服箱子、角色、负例、复现和 SDK。可叠加 `--check-mcp` |
 | GUI、外观、Qz | `--game` 开一端。箱子取证选 `--preset visual --allow-actions --allow-capture` | 原生回环连接，GTNH 先找空热键槽。图片只作取证 |
+| 单人同服重连 | 独立新世界，`--game A --writes --allow-actions --reconnect`，不混用其他预设或截图 | 保持专服、世界会话和隔离身份，确认原连接退出，再启动新客户端读取原箱 |
 | 两人同箱 | 初始化 `--clients 2` 并配对，`--preset duo --game A --peer-game B --allow-actions` | 同服两个独立 JVM，分别确认玩家、窗口、观察与库存，拒绝截图 |
 | 自选任务 | `--case FILE[,VERDICT[,CODE]]` 可重复，或限时 `--session-seconds 600` | 一个批次完成后保存并停止。任务超时不得更换 ID 重发 |
 

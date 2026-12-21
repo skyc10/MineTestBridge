@@ -26,6 +26,7 @@ class ReconnectChecks(unittest.TestCase):
         self.lab = copy.deepcopy(self.cases[0][-1])
         self.lab.update(endedMs=23000, tasks=[case[-1]["tasks"][0] for case in self.cases],
                         reconnect={"actor": "viewer", "clientExit": 0, "exitedMs": 15000, "startedMs": 16000,
+                                   "before": self.original, "after": self.joined,
                                    "login": {"ms": 19000, "attempt": 1}, "loginMs": 20000,
                                    "artifacts": {CLIENT: "b" * 64}})
         self.runs = [write_run(self.root, *case) for case in self.cases]
@@ -54,6 +55,20 @@ class ReconnectChecks(unittest.TestCase):
                 evidence.audit(runs, reconnect=self.path)
         with self.assertRaises(ValueError):
             evidence.audit(self.runs, restart=[self.path] * 2, reconnect=self.path)
+
+    def test_connection_labels_must_match_the_lab(self):
+        labels = self.lab["reconnect"]
+        for before, after in ((None, self.joined), (self.original, None), (self.original, self.original),
+                              (self.joined, self.original), (str(uuid4()), self.joined)):
+            with self.subTest(before=before, after=after):
+                for key, value in (("before", before), ("after", after)):
+                    if value is None:
+                        labels.pop(key, None)
+                    else:
+                        labels[key] = value
+                self.path.write_bytes(evidence.canonical(self.lab))
+                with self.assertRaisesRegex(ValueError, "connection labels"):
+                    evidence.audit(self.runs, reconnect=self.path)
 
     def test_missing_or_changed_client_receipts(self):
         reconnect = self.lab["reconnect"]

@@ -539,6 +539,8 @@ def verify_reconnect(rows, path):
     logout = verify_disconnect(dropped)
     old, new = (viewer_identity(task["results"]["online"]["server"]) for task in (chest, joined))
     require(old == logout["connectionId"] and old != new, "Expected the original viewer on a different connection")
+    require(reconnect.get("before") == old and reconnect.get("after") == new,
+            "Lab connection labels differ from the original viewer and rejoin receipts")
     result["reconnect"] = {"kind": "same_server_new_client", "actor": "viewer", "worldSession": lab["worldSession"],
                            "previousConnectionId": old, "connectionId": new, "offlineTick": logout["confirmedTick"],
                            "firstClientExitMs": reconnect["exitedMs"], "rejoinedMs": second["ms"],

@@ -81,7 +81,9 @@ def main():
             if "skipped=" in text:
                 row["skips"]=sum(map(int,re.findall(r"skipped=(\d+)",text)))
             details=[line for line in text.splitlines() if re.search(
-                r"Core assertions|contract vectors|Actor checks OK|transformed cells|checks passed|checks:|PASS|checks OK|^OK|^Ran |^Packaged contract OK",line)]
+                r"Core assertions|contract vectors|Actor checks OK|transformed cells|checks passed|checks:|PASS|checks OK|"
+                r"^OK|^Ran |^Packaged contract OK|^MTB [0-9.]+ contract:|^API catalog:|^GT offline contract and guards:|"
+                r"^MCP Python |^test_no_indirect_destination .*skipped 'symlinks unavailable'",line)]
             if details:
                 row["details"]=[line[:200] for line in details[-12:] if ":\\" not in line and "/home/" not in line]
             if result.returncode:
@@ -145,6 +147,9 @@ def main():
             audit["verdict"]="FAIL"
             raise
         finally:
+            audit["stageCount"] = len(audit["tests"])
+            audit["unittestCount"] = sum(row.get("unittestCount",0) for row in audit["tests"])
+            audit["skips"] = sum(row.get("skips",0) for row in audit["tests"])
             audit["endedMs"]=int(time.time()*1000)
             json.dump(audit,output,ensure_ascii=False,indent=2)
     print("Offline checks PASS")

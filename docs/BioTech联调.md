@@ -1,5 +1,7 @@
 # 给 BioTech 开发会话的 MTB 联调单
 
+本份文档对应 **0.2.0 开发预览**。确认收到的是 `next-preview`，不要在正在复测的 0.1.0 实例替换任何文件。若手里仍是 0.1.0，请先使用其随包联调单。以下增量均待 [同一包的实机复测](tests/下一版-增量复测.md)。
+
 请在你自己的受控测试副本里验证真实 BioTech 代码。先核对 MTB 候选 ZIP 的 `RELEASE.json` 和 `SHA256SUMS`，再查看 [复测记录](tests/ct112-2026-12-21.md) 与本轮 [Gemini 复测单](tests/Gemini-复测任务.md) 的实际回报。若 P0 尚未齐备，只做联调和问题定位。**当前没有 BioTech 成型、订单或真实供电的通过结论。**
 
 ## 固定一次可复现的组合
@@ -44,6 +46,16 @@ python -B adapters/blueprint/biotech_inputs.py --fixtures private/MTB-v1/fixture
 优先让独立测试 JAR 在 `FMLInitializationEvent` 注册 `MachineFields.register` 标量，参照 [示例](../adapters/sample/src/main/java/mtb/sample/SampleMod.java)。例如为候选版声明成型、订单进度、当前 EU 和待交付量。每个字段注明单位与不可读条件，缺失返回不支持或不可用，不能填零。已有 `discover fields`、`observe.machine` 和 `wait.machine` 可直接用。新动作须同步协议、服务端和 SDK，见 [API](API.md)。通用放块不支持复杂 GT 实体。不要放宽通用白名单或写入业务输出。插件读取外部角色表完成安装，由正式机器检查结构。只靠源码自己的结构构造器无法证明建模数据驱动了真机。
 
 ## 业务回归与证据
+
+### 0.2.0 可直接复用的检查
+
+1. 用 [T00 通路脚本](../scenarios/blueprint/walk_t00.py) 核对原版样台入口、上桥和回程。功能副本须重新按 K 和朝向计算位置。静态检查不能证明玩家能穿越动态门或特殊碰撞体。
+2. 记录 I、L、O、E 的真实世界坐标，对每一项按角色名提交 `gt.ports`，保留六面和读取刻。另写 [独立角色预期表](../tests/gt/ports-expected.json) 的业务版本，见 [字段与命令](GT.md)。示例文件针对空载四机，不能直接套到捕蝇草上。接口声明、缓存和当刻方向分开记。实际插入、排出和外部输电须另验。
+3. 正式字段插件可用 `wait.machine` 的 `compare` 和 `stable` 等到已声明的前提连续成立，再用 `observe.series` 在控制器上连续采集成型、订单进度、EU 和待交付量。每段 1–200 刻，同一实体上最多 8 个字段、1,024 个值。多个片段间可能有缺口，不能按样本序号推断连续生产。使用真实订单标识、服务端刻及正式累计计数。独立预期可用 `assert.delta`、`assert.range`、`assert.total`。参照 [机器观察](../scenarios/sample/series.json) 与 [守恒](../scenarios/world/conservation.json)。
+4. `mtb_explore` 用已完成的只读观察 taskId 规划下一步，不执行任务或授予权限。选中字段后核对类型、单位和不可用原因。外观检查可用 [相机生成器](../scenarios/client/camera.py) 对准控制器和已有站台。未接入业务界面适配时应明确标为不可用。GT 空炉 GUI 不能证明 BioTech 面板正确。
+5. 报告 `lab.json`、每端 JAR 清单和会话。分别记录服务端角色重连、专服持续运行下的单人真实重进，以及保存停服后的双端重启。双人先验证空箱拒绝与关窗清理，争抢时比较玩家点击前所见、预测、最后一次同步和专服终态。
+
+### 独立基准与用例
 
 旧 P1-rc1 提交 `a639e4539e58716c5438b5817b1f4df5e28f982d` 的参考值须先与本次源码核对。独立干净团队、无加成、供能足、输出畅通。4 粉无叶为 600 生产刻，先放 1 叶再放 4 粉为 480 刻，均 120 EU/t。两个初次里程碑各增加 1 EP，允许单份零产出。不要把本轮观测抄成预期。
 
