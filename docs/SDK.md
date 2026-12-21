@@ -184,7 +184,14 @@ if "tile:read:0" in plan["choices"]:
 | `selected,scenario` | 默认重读可复用的原步骤。`follow` 可指定不重复的键列表，CLI 可多次传 `--follow`。继续使用相同的 `at,offset,limit`。缺少受权角色或无可选读操作时 `scenario=null` |
 | `unavailable` | 列出缺失的操作、字段、描述和手动操作边界。`MANUAL_ONLY` 保留结构，未生成动作。`NOT_LOADED` 表示源坐标当时未加载 |
 
-支持自动重读 `discover`、带本地 `explore` 声明的分页注册表（如 GT 的 `machines,maps`）、`world.chunk/get/scan/clearance`、`observe.tile` 和已确认的 `observe.machine`。其他只读操作可查看结果结构。来源任务保留原有注册表筛选条件，禁止同时传入 `namespace`。位置、区块数与步骤数按所选操作重算，目标环境再做权限、预算、坐标和能力预检。来源与输出各限 32 步，输出含断言，最多读取 32,768 个位置，时间预算不超过 1,200 tick 与 90 秒。当前场景超限时缩小 `follow` 的选择。
+支持自动重读 `discover`、带本地 `explore` 声明的分页注册表（如 GT 的 `machines,maps`）、`world.chunk/get/scan/clearance`、`observe.tile` 和已确认的 `observe.machine`、`observe.series`。其他只读操作可查看结果结构。来源任务保留原有注册表筛选条件，禁止同时传入 `namespace`。位置、区块数与步骤数按所选操作重算，目标环境再做权限、预算、坐标和能力预检。来源与输出各限 32 步，输出含断言，最多读取 32,768 个位置，时间预算不超过 1,200 tick 与 90 秒。计划的规范化 JSON 上限为 192 KiB。超限时先缩短字段和注册表键样本，仍超限则报 `BUDGET_EXCEEDED`。可减小 `limit` 或拆分原始任务。
+
+### 逐刻观察和适配器
+
+当已核验坐标存在可读方块实体时，以下两个选项需要通过 `follow` 显式选择。使用计划中实际返回的键。未加载格、无实体的位置、无权访问的坐标或无可用服务端角色时不会提供这两类选项。
+
+- `series:read:0:sample:slots` 在该处用 `observe.series` 连续采样一个已注册字段 8 刻，消耗 8 个位置预算。已有的成功序列可用 `repeat:步骤号` 按原字段顺序和时长重读。生成前核对字段名、列类型、样本数量、连续刻、变化次数和位置。目标字段描述发生变化会标出 `DESCRIPTION_CHANGED`。每次序列接受 1–8 个字段、1–200 刻，总值数和位置用量等于字段数乘以刻数，最多 1,024，样本行合计至多 256 KiB。
+- `adapter:read:0:demo.inspect` 是可选适配器示例。仅当本地随包动作表声明 `"mode":"observe"`、`"explore":{"tile":true}` 和 `"required":{"at":"pos"}`，且目标实例提供该能力时才有候选。适配器应执行单位置只读检查。生成器只传入从原始请求和归档结果核对过的坐标，不复制游戏文本、模板或可选参数。实体能否提供该项数据仍需实机验证。
 
 ### 独立预期与证据边界
 

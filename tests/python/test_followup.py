@@ -3,6 +3,7 @@ import subprocess
 import sys
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 from mtb_test_support import OBSERVATION, REPO, QueueTest, cli, environment, observation_fixture, sample_status
 from mtb import canonical, loads, validate
@@ -75,8 +76,90 @@ class ObservationTest(QueueTest):
         self.assertIn(field, next_scene["requires"])
         self.assertEqual(3, next_scene["limits"]["maxBlocks"])
         self.assertEqual(1, next_scene["limits"]["maxChunks"])
+        self.assertNotIn("observe.series", plan["scenario"]["requires"])
+        key = "series:point:1:sample:slots"
+        short = self.plan(follow=[key])["scenario"]
+        self.assertEqual([{"op": "observe.series", "id": "series-1", "at": [16, 80, 8],
+                           "fields": [field], "ticks": 8}], short["steps"])
+        self.assertEqual(8, short["limits"]["maxBlocks"])
+        self.assertEqual(["observe.series", field], short["requires"])
         self.error("INVALID_REFERENCE", self.plan, follow=["machine:point:1:unsafe:missing"])
         self.error("INVALID_REFERENCE", self.plan, follow=["world.set"])
+        self.no_submission()
+
+    def test_series_reuse_and_precise_budget(self):
+        names = ["sample:slots", "sample:lit"]
+        columns = [{"type": kind, "version": "1", "unit": "", "side": "server"} for kind in ("number", "boolean")]
+        status = sample_status(machineFields=dict(zip(names, columns)))
+        status["capabilities"].extend(names)
+        step = {"id": "s", "op": "observe.series", "at": [8, 80, 8], "fields": names, "ticks": 3}
+        result = {"fields": names, "columns": columns, "count": 3, "requested": 3, "firstTick": 40,
+                  "lastTick": 42, "xyz": step["at"], "changes": [1, 1],
+                  "samples": [{"tick": 40 + i, "values": v}
+                              for i, v in enumerate([[1, False], [1.0, False], [2, True]])]}
+        observation_fixture(self.root, steps=[step], results={"s": result}, status=status)
+        self.status(**status)
+        self.assertEqual([step], self.plan()["scenario"]["steps"])
+        mixed = self.plan(follow=["repeat:s", "get:s:0"],
+                          expectations={"source": "spec", "checks": {"s.samples.2.values.1": True}})
+        self.assertEqual(7, mixed["scenario"]["limits"]["maxBlocks"])
+        self.assertTrue(set(names) <= set(mixed["scenario"]["requires"]))
+        for limit in ({"ticks": 4}, {"maxBlocks": 6}):
+            self.status(**{**status, "limits": {**MAX_LIMITS, **limit}})
+            self.error("BUDGET_EXCEEDED", self.plan, follow=["repeat:s", "get:s:0"])
+        self.status(**{**status, "capabilities": status["capabilities"][:-1]})
+        self.assertNotIn("repeat:s", self.plan()["choices"])
+        changed = deepcopy(status)
+        changed["machineFields"][names[0]]["version"] = "2"
+        self.status(**changed)
+        self.assertIn("DESCRIPTION_CHANGED", [e["code"] for e in self.plan()["unavailable"]])
+        for override in ({"fields": names[::-1]}, {"changes": [1, True]}, {"count": 2}, {"firstTick": 39},
+                         {"columns": columns[::-1]}, {"samples": result["samples"][:-1]},
+                         {"samples": [result["samples"][0]] * 3},
+                         {"samples": [*result["samples"][:2], {"tick": 42, "values": [2, 1]}]}):
+            observation_fixture(self.root, steps=[step], results={"s": {**result, **override}}, status=status)
+            self.error("INVALID_OBSERVATION", self.plan, archived=True)
+        self.no_submission()
+
+    def test_tile_adapter_uses_only_trusted_marker_and_verified_position(self):
+        spec = {"mode": "observe", "required": {"at": "pos"}, "optional": {"side": "str"},
+                "explore": {"tile": True}}
+        catalog = {"demo.inspect": spec, "demo.unavailable": spec, "demo.set": {**spec, "mode": "fixture"},
+                   "demo.extra": {**spec, "required": {"at": "pos", "side": "str"}},
+                   "demo.unmarked": {**spec, "explore": {}}, "demo.false": {**spec, "explore": {"tile": 1}}}
+        with patch.dict(_actions(), catalog):
+            status = sample_status(writes=False, adapters={"untrusted": {"op": "demo.unmarked", "at": [5, 6, 7]}})
+            status["capabilities"].extend([op for op in catalog if op != "demo.unavailable"])
+            self.status(**status)
+            key = "adapter:point:1:demo.inspect"
+            plan = self.plan()
+            self.assertEqual([key], [k for k in plan["choices"] if k.startswith("adapter:")])
+            self.assertNotIn("demo.inspect", plan["scenario"]["requires"])
+            self.assertEqual([{"id": "adapter-1", "op": "demo.inspect", "at": [16, 80, 8]}],
+                             self.plan(follow=[key])["scenario"]["steps"])
+            self.error("INVALID_REFERENCE", self.plan, at=[15, 80, 8], follow=[key])
+            result = self.bridge.report(OBSERVATION)["results"]
+            result["point"]["cells"][1]["tile"] = False
+            observation_fixture(self.root, results=result)
+            self.assertNotIn(key, self.plan()["choices"])
+            observation_fixture(self.root)
+            self.status(**{**status, "actors": []})
+            self.assertNotIn(key, self.plan()["choices"])
+        self.no_submission()
+
+    def test_plan_response_and_nesting_limits(self):
+        steps = [{"op": "player.state", "id": f"p{i}"} for i in range(32)]
+        data = {"x" * 90: {"y" * 84 + str(i): 1 for i in range(48)}}
+        observation_fixture(self.root, steps=steps, results={s["id"]: data for s in steps})
+        plan = self.plan()
+        self.assertLessEqual(len(canonical(plan)), 192 * 1024)
+        self.assertTrue(all(i["truncated"] for i in plan["observations"]))
+        self.status(adapters={"oversized": "x" * 200000})
+        self.error("BUDGET_EXCEEDED", self.plan)
+        nested = []
+        for _ in range(550):
+            nested = [nested]
+        self.error("INVALID_JSON", self.plan, expectations={"source": "spec", "checks": {"p0.field": nested}})
         self.no_submission()
 
     def test_unloaded_cell_never_becomes_air_or_implicitly_loads(self):
