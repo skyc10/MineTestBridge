@@ -11,7 +11,6 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import signal
-import socket
 import stat
 import statistics
 import subprocess
@@ -21,6 +20,7 @@ import uuid
 import zipfile
 
 from memory_plan import heap_mib
+import launch_checks
 
 WORLD = "MTB_Test"
 FORGE = "forge-1.7.10-10.13.4.1614-1.7.10-universal.jar"
@@ -81,7 +81,7 @@ def settings(root, policy):
     for key, expected in {"server-ip":"127.0.0.1", "level-name":WORLD, "server-port":str(policy["port"]),
                           "enable-rcon":"false","enable-query":"false","white-list":"true"}.items():
         require(props.get(key) == expected, f"Unsafe server property {key}")
-    require(1024 <= policy["port"] <= 65535, "Invalid port")
+    require(type(policy["port"]) is int and 1024 <= policy["port"] <= 65535, "Invalid port")
     if props.get("online-mode") == "false":
         roster = json.loads(safe(root/"whitelist.json").read_bytes())
         users = [a["id"] for a in policy["actors"] if "real_client" in a["kinds"]]
@@ -264,10 +264,16 @@ def serve(args):
     if gtnh:
         jvm.append("@java9args.txt")
     jvm += ["-jar", launcher,"nogui"]
+    launch_id = str(getattr(args, "launch_id", None) or uuid.uuid4())
     with lock(root):
-        with socket.socket() as test:
-            test.bind(("127.0.0.1",policy["port"]))
         control = root/"supervisor"
+        def notify(data):
+            print(json.dumps({"portCheck": data, "serverStarted": False}), flush=True)
+        # A lab job has already waited before launching us. Check again under the instance lock,
+        # without reserving or reusing the port. Never retry a JVM that may have touched the world.
+        wait = getattr(args, "port_wait", launch_checks.DEFAULT_PORT_WAIT)
+        check = launch_checks.port_check(policy["port"], wait, notify)
+        notify(check)
         stamp = str(time.time_ns())
         log = control/(stamp+".log")
         (control/"last-stop.json").unlink(missing_ok=True)
@@ -276,11 +282,12 @@ def serve(args):
             process = subprocess.Popen(jvm,cwd=root,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,
                                        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             meta = {"pid":process.pid,"log":log.name,"instance":policy["instance"],"startMs":int(time.time()*1000),
-                    "serverHeapMiB":maximum}
-            write(control/"process.json",meta)
-            print(json.dumps(meta),flush=True)
+                    "serverHeapMiB":maximum, "launchId":launch_id, "supervisorPid":os.getpid(), "portCheck":check}
             requested,deadline = False,None
             try:
+                # A failed receipt or broken output pipe must not orphan the JVM.
+                write(control/"process.json",meta)
+                print(json.dumps(meta),flush=True)
                 if args.probe:
                     idle_probe(root,policy,log,process,args.probe,args.probe_samples)
                     (control/"stop").touch()
@@ -389,6 +396,8 @@ def main():
     p.add_argument("--restore",type=Path)
     p = command("serve")
     p.add_argument("--java",required=True)
+    launch_checks.port_option(p)
+    p.add_argument("--launch-id", type=uuid.UUID, help=argparse.SUPPRESS)
     p.add_argument("--server-heap-mib",type=int,help="Server maximum heap in MiB")
     p.add_argument("--writes",action="store_true")
     p.add_argument("--disabled",action="store_true")
@@ -404,7 +413,12 @@ def main():
     if args.op == "deploy":
         deploy(args.instance,args.jar)
     else:
-        {"init":init,"serve":serve,"stop":stop,"snapshot":snapshot}[args.op](args)
+        try:
+            {"init":init,"serve":serve,"stop":stop,"snapshot":snapshot}[args.op](args)
+        except launch_checks.Blocked as exc:
+            print(json.dumps({exc.check: exc.receipt, "blocked": exc.code, "serverStarted": False,
+                              "error": str(exc)}), flush=True)
+            raise SystemExit(launch_checks.PORT_EXITS[exc.code]) from None
 
 
 if __name__ == "__main__":

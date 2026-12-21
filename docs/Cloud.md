@@ -41,6 +41,26 @@ python3 -B tools/memory_plan.py --profile gtnh --clients 2
 
 `--server-heap-mib` 与 `--client-heap-mib` 分别调整专服及每个客户端的最大堆，单位是整数 MiB。默认值如表。不能给纯专服任务指定客户端堆。更改堆上限后需单独验证启动、GC、帧时、峰值及退出。不要为通过预检盲目调小。配对任务还会逐端核对 `mtb_client`、`mtb_qz`、`mtb_gtclient` 的名称与 SHA-256。保留原始发行文件名，专服独有的主包、GT 和 sample 不放进客户端。`lab.json` 分别保存 `artifacts` 和 `clientArtifacts`。真实重登取证见 [客户端检查](Client.md)。
 
+### 端口与 MCP 预检
+
+`cloud.py`、`lab.py`、`instance.py serve` 接受 `--port-wait 0..120`，默认 75 秒，传 `0` 只检查一次。运行器仅尝试绑定实例已配置的 `127.0.0.1` 端口并立即释放。只有 `EADDRINUSE` 会等待，约每秒一次。此错误可能来自仍在使用的端口或连接关闭后的短时占用，不能据此断定 `TIME_WAIT`。不会监听、连接、启用地址复用、换端口或停止占用方。`--lock-wait` 单独限制调度排队时间。拿到调度锁后，等待端口或检查 MCP 的耗时也计入本次占用，运行器会在启动前复查内存。
+
+叠加 `--check-mcp` 时，即使同批次先执行专服套件，也会在等待端口、创建客户端锁和调用专服启动器之前检查两侧 Python 环境。每侧限时 15 秒，预检只核对导入、所用接口和版本，不安装依赖。真实握手、工具调用与实机断言另看 `mcp.json`。
+
+1. 外层运行 `cloud.py` 或 `lab.py` 的解释器需能导入官方 `mcp` 客户端。使用复测单的私有离线依赖时，确认 `$M` 指向准备好的测试根，每次新开终端重新执行 `export PYTHONPATH="$M/deps/mcp-validation"`。也可在已安装客户端的环境运行。`1.30.0` 为本轮验证版本，其他版本通过接口检查后保留 `MCP_SDK_NOT_REFERENCE` 提示并继续。
+2. `--installed "$VP"` 指定内层 MCP 服务端解释器。它用 `-IB` 隔离导入，必须已装同版 `minetestbridge` 与 `minetestbridge-mcp` 两个 wheel，外层 `PYTHONPATH` 不能替代安装。省略 `--installed` 时从项目源码加载。两种模式都核对 SDK 和服务端版本是否与 `tools/build.py` 一致。
+
+查看 `supervisor/lab-<运行号>/lab.json` 定位未启动原因。
+
+| 字段 | 含义 |
+| --- | --- |
+| `mcpPreflight` | `READY` 或 `BLOCKED`，保留客户端、MTB 运行时及包版本。缺少依赖或接口看 `MCP_CLIENT_UNAVAILABLE`、`MCP_SERVER_UNAVAILABLE`，超时看对应的 `TIMEOUT`，MTB 版本冲突为 `MCP_SERVER_VERSION` |
+| `portCheck` | 回环地址、端口、等待预算 `waitSeconds`、尝试次数 `attempts`、实际耗时 `waitMs`。超时为 `PORT_BUSY`，其他绑定失败为 `PORT_BIND_FAILED`，失败保留系统错误号 |
+| `launcherStarted` / `launcherExit` | 是否成功创建 Python 启动器及其退出码。启动器在实例独占锁内只再做一次零等待绑定检查，竞争失败记 `portRecheck`，其他启动器失败记 `LAUNCHER_FAILED` |
+| `serverStarted` / `serverExit` | 仅当实例、`launchId` 和启动器 PID 与本次 JVM 回执一致才确认启动。`serverExit` 来自该 JVM 的停服回执。启服就绪还要看新 `worldSession`。`clean` 需要本次正常停服证据 |
+
+预检拒绝会记录 `blocked` 和 `error`，`tasks` 为空、`matched=false`，不沿用旧停服结论。确认未启动后，先处理阻塞再用新批次号排队。若已启动、回执丢失或副作用未知，先对账进程、日志和任务终态。更换批次号不会清理场地，禁止自动重放可能已执行的操作。
+
 ## 交互调试
 
 在已初始化、停机且未占用的专服上启动下列受控窗口。另一个同机终端设置 `MTB_ROOT="$S/mtb"` 后使用安装版 SDK、CLI 或 [Codex MCP](SDK.md)。按 `interactive` 回执获取本次会话，先查状态。用完可提前创建该批次的 `supervisor/lab-debug01/finish` 空标记。到期时运行器请求取消当前任务并正常停服。不要在临近到期时提交长任务。
