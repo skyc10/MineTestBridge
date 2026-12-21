@@ -9,32 +9,47 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import Bridge, Placement, ROOT, fixture, validate, validate_plan
-from mtb.protocol import canonical, check_task_id
+from evidence import check, parsed, raw, regular
+from progress import inspect_build
+from mtb.protocol import canonical, check_task_id, loads, valid_id
 
 
 def inspection(folder, fixtures, session, run_id, *, actor="alice"):
     """Read only fixed evidence filenames. No JSON step from the failed task is executed."""
     check_task_id(folder.name)
-    recorded = (folder / "scenario.json").read_bytes()
-    old = json.loads(recorded)
-    summary = json.loads((folder / "summary.json").read_bytes())
+    check(regular(folder.parent, directory=True) and regular(folder, directory=True), "Missing task directory")
+    recorded = raw(folder / "scenario.json")
+    summary = parsed(folder / "summary.json", 64 * 1024**2)
+    check(recorded and summary, "Preserve and reconcile an unfinished task before reinspection")
+    old = loads(recorded)
     if (folder.name != summary["taskId"] or old["runId"] + "." + old["requestId"] != folder.name
-            or summary["worldSession"] != old["worldSession"] or summary["verdict"] == "PASS"
+            or summary["worldSession"] != old["worldSession"] or summary["worldSession"] == session
             or hashlib.sha256(recorded).hexdigest() != summary["sha256"]):
-        raise ValueError("Expected an unsuccessful task with intact original evidence")
+        raise ValueError("Expected intact original evidence in a different session")
     rows = {step["id"]: step for step in old["steps"]}
     if (rows["png"]["op"] != "qz.read" or rows["project"]["op"] != "qz.project"
             or rows["job"]["op"] != "qz.construct"):
         raise ValueError("Expected an original Qz build scenario")
     code = rows["png"]["card"]
+    check(valid_id(code) and old["requestId"] == code + "-build", "Expected an original build task")
     plan = fixture(fixtures, code)
     if plan["sourceSha256"] != rows["png"]["sha256"]:
         raise ValueError("Original PNG differs from current model")
     stats = validate_plan(plan)
+    if summary["verdict"] == "PASS":
+        snapshot, phases = inspect_build(folder, fixtures, model=plan)
+        check((snapshot["nextAction"] == "VERIFY_RETAINED_WORLD_ONLY" or snapshot.get("stoppedPhase") == "after")
+              and phases["build"].digest == summary["sha256"] and phases["build"].summary == summary,
+              "Only a missing or failed clearance scan allows reinspection of a completed build")
+    else:
+        check(summary["verdict"] in ("BLOCKED", "FAIL", "UNSUPPORTED"), "Expected interrupted construction")
     site = rows["project"]
     p = Placement(plan["size"], site["at"], rotation=site.get("rotation", 0), mirror=site.get("mirror", "none"),
                   anchor=site.get("anchor"))
     steps = [{"op": "blueprint.verify", "id": "scan", "load": True, **p.fields(), "plan": plan}]
+    if "before" not in rows and "marker" not in rows:
+        # A retained split site has no marker. Observe every cell including expected air.
+        steps[0]["clearance"] = True
     if "marker" in rows:
         at = rows["marker"]["at"]
         if len(at) != 3 or not all(a <= b <= c for a, b, c in zip(p.origin, at, p.end)):

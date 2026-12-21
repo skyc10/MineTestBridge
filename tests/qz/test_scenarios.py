@@ -120,6 +120,23 @@ class ScenarioTest(unittest.TestCase):
         self.assertLessEqual(job["limits"]["maxBlocks"], 4_194_304)
 
     @unittest.skipUnless((FIXTURES / "index.json").exists(), "private fixture pack absent")
+    def test_dense_exports_are_bounded(self):
+        for row, tasks in suite.schedule(FIXTURES, "offline", "matrix", cards=["C01", "A09"], samples=40):
+            expected = {"C01": (875037, 28, 152), "A09": (3477969, 145, 418)}
+            volume, batches, steps = expected[row["card"]]
+            head, build, tail = tasks
+            self.assertEqual((row["volume"], row["batches"], len(build["steps"])), (volume, batches, steps))
+            self.assertEqual(head["limits"]["maxBlocks"], volume)
+            self.assertEqual(tail["limits"]["maxBlocks"], volume)
+            self.assertEqual(head["steps"][0]["plan"], tail["steps"][0]["plan"])
+            plan = head["steps"][0]["plan"]
+            place = runner.Placement(plan["size"], row["at"])
+            for name, cost in runner.build_budget(build["steps"], place, runner.validate_plan(plan)).items():
+                self.assertLessEqual(cost, build["limits"][name])
+        with self.assertRaisesRegex(ValueError, "Too many steps"):
+            list(suite.schedule(FIXTURES, "offline", "matrix", cards=["A09"], batch_items=1024, samples=40))
+
+    @unittest.skipUnless((FIXTURES / "index.json").exists(), "private fixture pack absent")
     def test_private_export_matrix(self):
         counts = {key: 0 for key in ("read", "project", "build", "damage", "shortage", "reload")}
         for row in json.loads((FIXTURES / "index.json").read_bytes()):

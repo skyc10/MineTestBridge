@@ -17,6 +17,38 @@ from mtb.protocol import MAX_LIMITS, validate
 from mtb_blueprint import cells, fixture
 
 
+def split_required(stats):
+    """Reserve room for fixtures, two player views, optional return and supply batches."""
+    return 5 * stats["volume"] + stats["solid"] + 32 > MAX_LIMITS["maxBlocks"]
+
+
+def build_budget(steps, placement, stats):
+    """Additional Qz costs are not part of the platform-independent SDK's generic preflight."""
+    blocks = 0
+    chunks = set()
+    for step in steps:
+        op = step["op"]
+        if "at" in step:
+            x, _, z = step["at"]
+            chunks.add((x >> 4, z >> 4))
+        if op in ("blueprint.capture", "blueprint.verify", "qz.construct", "qz.inspect"):
+            blocks += stats["volume"]
+        if op in ("world.set", "world.get", "fault.remove"):
+            blocks += 1
+        if op == "client.view":
+            blocks += 3
+        if op == "qz.project":
+            w, _, d = placement.dimensions
+            chunks.add(((placement.origin[0] + w - 1) >> 4, (placement.origin[2] + d - 1) >> 4))
+    if any(s["op"] == "qz.provision" for s in steps):
+        blocks += stats["solid"] - sum(s.get("deficit", 0) for s in steps if s["op"] == "qz.provision")
+    halo = 2 if any(s["op"] in ("qz.construct", "qz.inspect") for s in steps) else 0
+    for x in range((placement.origin[0] >> 4) - halo, (placement.end[0] >> 4) + halo + 1):
+        for z in range((placement.origin[2] >> 4) - halo, (placement.end[2] >> 4) + halo + 1):
+            chunks.add((x, z))
+    return {"maxBlocks": blocks, "maxChunks": len(chunks)}
+
+
 def first_preserve(plan):
     occupied = {xyz for xyz, _ in cells(plan)}
     w, h, length = plan["size"]
@@ -44,11 +76,19 @@ def scenario(fixtures, code, session, *, mode="build", at=None, rotation=None, m
         raise ValueError("Unknown build view")
 
     def finish():
+        if len(steps) > 512:
+            raise ValueError("Too many steps for this site and batch size. Increase --batch-items")
+        blocks, chunks = max_blocks, max_chunks
+        if not is_read:
+            costs = build_budget(steps, p, stats)
+            blocks, chunks = max(blocks, costs["maxBlocks"]), max(chunks, costs["maxChunks"])
+            if blocks > MAX_LIMITS["maxBlocks"] or chunks > MAX_LIMITS["maxChunks"]:
+                raise ValueError("Single-task budget exceeded. Separate scanning requires suite.py")
         return {"protocol": "1.0", "worldSession": session, "runId": run_id,
                 "requestId": code + "-" + mode,
                 "actor": {"kind": "server_actor" if is_read else "real_client", "id": "alice" if is_read else actor},
                 "limits": {"ticks": 72000 if extended else 12000, "seconds": 3600 if extended else 720,
-                           "maxBlocks": max_blocks, "maxChunks": max_chunks},
+                           "maxBlocks": blocks, "maxChunks": chunks},
                 "requires": sorted({row["op"] for row in steps}), "steps": steps}
 
     def step(name, op, **fields):
@@ -118,7 +158,7 @@ def scenario(fixtures, code, session, *, mode="build", at=None, rotation=None, m
         reload = mode == "reload"
         standby = (not project_only and not reload
                    and (build_view == "standby" or (build_view == "auto" and stats["volume"] >= 400000)))
-        separate_scans = 5 * stats["volume"] + stats["solid"] + 16 > MAX_LIMITS["maxBlocks"]
+        separate_scans = split_required(stats)
         place_marker = not project_only and not _split and not (reload and separate_scans)
         marker = p.world(first_preserve(plan)) if stats["preserve"] and place_marker else None
         # A project-only experiment never stocks an instance. A09 exceeds the cost of two
