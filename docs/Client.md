@@ -183,14 +183,14 @@ foreach ($C in @($A,$B)) {
     Copy-Item -LiteralPath dist/mtb_client-0.2.0.jar -Destination "$C/mods/"
 }
 python -B tools/lab.py --server $S --game $A --peer-game $B --java $Java --run-id two01 --writes --allow-actions --case scenarios/client/parallel.json --case 'scenarios/client/reject-multiview.json,BLOCKED,CAPTURE_PRIVATE' --case scenarios/client/parallel-chest.json --case scenarios/client/parallel-race.json
-python -B tests/client/evidence.py "$S/mtb/runs/two01.parallel" "$S/mtb/runs/two01.reject-multiview" "$S/mtb/runs/two01.parallel-chest" "$S/mtb/runs/two01.parallel-race"
+python -B tests/client/evidence.py --require-frame-sync "$S/mtb/runs/two01.parallel" "$S/mtb/runs/two01.reject-multiview" "$S/mtb/runs/two01.parallel-chest" "$S/mtb/runs/two01.parallel-race"
 ```
 
 使用分进程启动时，先启动专服，再分别执行 `pair.py launch --actor viewer`、`pair.py launch --actor viewer2`，两次指定相同 `--server` 和不同 `--game`，其余参数同单端示例。只做帧采样可关闭动作授权。双端场景在顶层将主角色声明为 `viewer`，在 `actors` 声明 `viewer2`，二者的 kind 均为 `real_client`。新建单人实例无需更改已有命令。
 
 | 场景 | 检查方法与边界 |
 | --- | --- |
-| [parallel](../scenarios/client/parallel.json) | 在同一专服刻向两端下发各 120 个渲染帧间隔的采样。三条断言核对两个样本数和采样时间重叠。帧时、设备型号、服务端刻耗时不设通过阈值。 |
+| [parallel](../scenarios/client/parallel.json) | 双端分别完成预热后，专服在同一刻下发正式采样，各采 120 个渲染帧间隔。三条断言核对两个样本数和采样时间重叠。帧时、设备型号、服务端刻耗时不设通过阈值。 |
 | [reject-multiview](../scenarios/client/reject-multiview.json) | 先接收双端各 20 个帧间隔再请求截图。要求专服返回 CAPTURE_PRIVATE，任务不得生成视觉文件。 |
 | [parallel-chest](../scenarios/client/parallel-chest.json) | 在新区域 [344,96,344] 放单箱，Alice 通过原生容器交互放入一块石头。两人分别从 Z 轴正负两侧开箱。核对双方窗口、同一方块实体和第 0 槽，再关窗并读取实际库存。8 条断言。 |
 | [parallel-race](../scenarios/client/parallel-race.json) | 在新区域 [360,96,344] 重做上述准备。双方先读到同一块石头，再由专服同一刻下发两次 shift-click 指令，等待同步，核对唯一胜者、物品守恒、双端计数与关窗。12 条断言。物品保留在胜者背包。 |
@@ -198,6 +198,22 @@ python -B tests/client/evidence.py "$S/mtb/runs/two01.parallel" "$S/mtb/runs/two
 真实双端会有各自的网络与渲染延迟。同一专服刻下发只限定调度时间。原版点击包到达和实际结算可能发生在不同刻。若第二个客户端执行时已经收到槽位变空的同步，仍只对空槽执行一次原版点击，记录 `sourceAlreadyEmpty=true`。这次观察只能证明先后点击的同步结果。要验证两端都尝试取出同一件物品，应确认两次 `sourceAlreadyEmpty` 均为 false。点击回执除 `before` 与下一刻的 `predictedCounts` 外，还通过原版接口记录 `slotCanTake`（`Slot.canTakeStack`）、`clickReturnedStack`（`PlayerControllerMP.windowClick` 是否返回非空栈）及点击当刻的 `immediateCounts`，用于对照点击当刻、下一客户端刻和最终同步结果。这些字段无法单独证明具体模组归因或服务端处理包的时间。异常结束时会取消未完成指令，尝试关闭仍匹配目标的空光标容器，保留已经产生的库存变化。复测前检查现场并选新区域或恢复干净快照。
 
 双端结果的 `identities` 保存对应角色和 UUID，`stages.<阶段>.dispatchedTick` 与 `completedTick` 保存阶段起止，`stages.<阶段>.<角色>.client` 和 `server` 为双端各自回读。帧样本以同机系统时间 `startedMs`、`endedMs` 计算重叠时长，间隔本身用单调时钟。服务端从 `MinecraftServer.tickTimeArray` 读取请求至响应之间的已完成刻，`server.tickTimes` 含样本数、平均、P95 和最大耗时，单位为毫秒。双人同箱交互的 `server.before` 和 `after` 顺序为 [主玩家,第二玩家,箱子]，仅统计无 NBT 的原版石头。每个副本的玩家原始库存可能不同，按增量核验胜者。
+
+### 双端帧采样与无重叠诊断
+
+`client.parallel` 仅在同一台主机上比较系统毫秒时间。专服与两端安装同一版 `mtb_client`。双端帧采样全程只读，无需动作或截图授权。单端 `client.frames` 仍直接采样。用户脚本只指定 `peer` 和 `frames`，私有同步字段由专服生成。
+
+1. 每端登录后须处于玩家视角，帧缓冲区尺寸有效，世界渲染开启，已退出地形下载界面，且玩家所在区块已进入客户端缓存。1.7.10 的 `ChunkProviderClient.chunkExists` 总返回真，因此还会排除占位 `EmptyChunk` 并检查 `isChunkLoaded`。每端先采 8 个连续的 `RenderTickEvent.END` 间隔并回执。预热窗口允许错开。
+2. 专服收到两端有效回执后，在后续同一专服刻向两端各发送一次正式指令，最早采样时间 `releaseMs` 为下发时间加 500 毫秒。两端在达到该时间且渲染就绪的首个 END 建立各自基线，再各采脚本指定的 N 个连续间隔。迟到时照实记录。采样中失去渲染条件会中断。预热、等待和采样都消耗原任务预算，`server.tickTimes` 覆盖整个过程，`stages.frames` 仅包含正式采样。
+3. 交集按 `min(endedMs) - max(startedMs)` 计算，必须严格大于零。两窗口相接或分离时返回 `BLOCKED / NO_FRAME_OVERLAP`，不会自动重采。客户端卡顿、系统时钟跳变或短窗口仍可导致失败。重叠只能说明同机观测窗口有交集，无法证明 GPU 同步提交或游戏刻一致。
+
+在 `summary.json` 中，成功看 `results.sample.frameSync`，直接失败看 `firstDifference.frameSync`，任务超时或取消时看 `firstDifference.lastProgress.frameSync`（如已发布）。`ready` 和 `frames` 各记下发和完成刻、系统毫秒时间。每端仅在收到有效回执后由 `waiting` 变成 `complete`，此时可读 `frames`、`acceptedMs`、`startedMs`、`endedMs`、`clientTick`、`replyTick` 和 `replyMs`。等待中无法推断客户端已采几个间隔。尚未下发的阶段省略。正式样本另有 `frames.<角色>.startLagMs` 记录实际开始相对 `releaseMs` 的延迟。两端都完成后保留 `frames.signedOverlapMs`，例如 -240 表示窗口相隔 240 毫秒。
+
+审计新版用 `--require-frame-sync`。未指定时仍能读取没有同步字段的旧版成功记录，残缺的新版记录会被拒绝。默认审计拒绝无重叠的任务。若要检查一次失败的 `parallel`，以下命令要求完整的两个窗口、对应事件和零次断言，输出保留原始 `BLOCKED`。旧版无重叠归档若未记录窗口，会报 `Frame windows unavailable` 并以非零状态退出。命令不会重新运行场景。
+
+```powershell
+python -B tests/client/evidence.py --require-frame-sync --allow-no-overlap "$S/mtb/runs/two01.parallel"
+```
 
 ### 同箱争抢的只读时间线
 

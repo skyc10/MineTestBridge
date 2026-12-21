@@ -40,6 +40,11 @@ class ComponentChecks(unittest.TestCase):
     @unittest.skipUnless(JAR.exists(), "Build the optional JAR to inspect SRG classes")
     def test_installed_jar_side_boundaries(self):
         with zipfile.ZipFile(JAR) as z:
+            render = z.read("mtb/client/visual/RenderAction.class")
+            for entry in (b"func_72938_d", b"field_76636_d", b"field_71454_w",
+                          b"net/minecraft/world/chunk/EmptyChunk", b"net/minecraft/client/gui/GuiDownloadTerrain"):
+                self.assertIn(entry, render, "Mapped client terrain readiness checks")
+            self.assertIn(b"mtb/client/server/FrameBarrier", z.read("mtb/client/server/ParallelAction.class"))
             action = z.read("mtb/client/visual/GameAction.class")
             self.assertIn(b"func_82869_a", action, "Map Slot.canTakeStack")
             self.assertIn(b"func_78753_a", action, "Map PlayerControllerMP.windowClick")

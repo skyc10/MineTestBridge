@@ -17,6 +17,7 @@ import mtb.client.Wire;
 import mtb.client.api.ClientAction;
 import mtb.client.api.ClientExtensions;
 import mtb.client.api.ClientFailure;
+import mtb.client.server.FrameBarrierChecks;
 import mtb.client.server.ParallelChecks;
 import mtb.client.server.DisconnectPlan;
 
@@ -122,6 +123,51 @@ public final class ClientChecks {
         check(stats.get("meanFps").getAsDouble() == 400, "fps");
         check(stats.get("peakHeapBytes").getAsLong() == 130L, "heap");
         reject(() -> sample.mark(11000001, 130));
+    }
+
+    /** Feed synthetic END callbacks through the same gate as the live client. */
+    public static JsonObject render(JsonObject command, long accepted, long start, long end, long tick) {
+        FrameSeries sample = new FrameSeries(command, accepted);
+        check(sample.paired() && !sample.eligible(start, false), "needs a ready game world");
+        if (command.has("releaseMs")) {
+            long release = command.get("releaseMs").getAsLong();
+            check(!sample.eligible(release - 1, true) && sample.eligible(release, true), "release gate");
+        }
+        int frames = command.get("frames").getAsInt();
+        boolean exact = true;
+        for (int i = 0; i <= frames; i++) {
+            long now = start + (end - start) * i / frames;
+            exact &= sample.eligible(now, true) && sample.mark(now * 1000000, 100) == (i == frames);
+        }
+        check(exact, "baseline then exactly N eligible intervals");
+        JsonObject receipt = sample.result();
+        receipt.addProperty("startedMs", start);
+        receipt.addProperty("endedMs", end);
+        receipt.addProperty("clientTick", tick);
+        return receipt;
+    }
+
+    private static void frameGate() throws Exception {
+        JsonObject command = new JsonObject();
+        command.addProperty("frames", 1);
+        FrameSeries single = new FrameSeries(command, 10);
+        check(!single.paired() && single.eligible(10, false), "single-client sampling unchanged");
+        single.mark(1, 0);
+        single.mark(2, 0);
+        check(!single.result().has("framePhase") && !single.result().has("acceptedMs"), "legacy result");
+        command.addProperty("releaseMs", 100);
+        reject(() -> new FrameSeries(command, 10));
+        command.addProperty("framePhase", "ready");
+        reject(() -> new FrameSeries(command, 10));
+        command.addProperty("framePhase", "frames");
+        FrameSeries pair = new FrameSeries(command, 10);
+        pair.mark(100000000, 0);
+        refuse("CLIENT_RENDER", () -> pair.eligible(101, false));
+        refuse("CLIENT_RENDER", () -> pair.eligible(99, true));
+        command.remove("releaseMs");
+        reject(() -> new FrameSeries(command, 10));
+        command.addProperty("framePhase", "other");
+        reject(() -> new FrameSeries(command, 10));
     }
 
     private static final class TestSettings implements CaptureSession.Settings {
@@ -423,6 +469,8 @@ public final class ClientChecks {
         packets();
         extensions();
         frames();
+        frameGate();
+        FrameBarrierChecks.run();
         parallel();
         disconnect();
         timeline();

@@ -9,6 +9,7 @@ import sys
 import uuid
 
 import chest_timeline
+import frame_sync
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk-python"))
@@ -139,8 +140,11 @@ def verify_dual(step, result, *, strict=False, timeline=False):
         for sample in records:
             require(sample["frames"] == step["frames"] and sample["start"]["gl"] == sample["end"]["gl"]
                     and 0 < sample["medianMs"] <= sample["p95Ms"] <= sample["maxMs"], "Mixed renderer or frame count")
-        return {"tickTimes": timing, "overlapMs": common,
-                "clients": {a: {"gl": c["start"]["gl"], "p95Ms": c["p95Ms"]} for a, c in zip(who, records)}}
+        report = {"tickTimes": timing, "overlapMs": common,
+                  "clients": {a: {"gl": c["start"]["gl"], "p95Ms": c["p95Ms"]} for a, c in zip(who, records)}}
+        if "frameSync" in result or any({"framePhase", "acceptedMs", "releaseMs"}.intersection(c) for c in records):
+            report["frameSync"] = frame_sync.verify(step, result.get("frameSync"), result=result)
+        return report
     before, after = server["before"], server["after"]
     require(server["xyz"] == step["at"] and server["sameChest"] is True and server["closed"] is True
             and server["conserved"] is True and server["synchronized"] is True and len(before) == len(after) == 3
@@ -251,7 +255,7 @@ def history(events, scene, summary):
     return sorted(warnings)
 
 
-def inspect(path, *, strict=False, timeline=False, allow_desync=False):
+def inspect(path, *, strict=False, timeline=False, allow_desync=False, allow_no_overlap=False):
     directory = Path(path).resolve(strict=True)
     env = loads((directory / "environment.json").read_bytes())
     summary = loads((directory / "summary.json").read_bytes())
@@ -276,6 +280,17 @@ def inspect(path, *, strict=False, timeline=False, allow_desync=False):
     checks = [step for step in template["steps"] if step["op"] == "assert.equal"]
     results = summary["results"]
     require(summary["state"] == "FINISHED", "Unexpected terminal state")
+    if name == "parallel" and allow_no_overlap and summary["verdict"] == "BLOCKED":
+        diff = summary["firstDifference"]
+        if diff["code"] == "NO_FRAME_OVERLAP":
+            require(diff.get("frameSync") is not None, "Frame windows unavailable in this archive")
+        require(summary["assertions"] == summary["completed"] == 0 and not results
+                and diff["code"] == "NO_FRAME_OVERLAP" and diff["step"] == "sample" and diff["phase"] == "frames"
+                and [event["step"] for event in events if event["type"] == "ERROR"] == ["sample"]
+                and not (directory / "visual").exists(), "Expected an overlap refusal")
+        report["paired"] = {"code": diff["code"],
+                            "frameSync": frame_sync.verify(template["steps"][0], diff["frameSync"])}
+        return report, env, summary
     if name == "parallel-empty" or (name == "parallel-race" and allow_desync and summary["verdict"] == "BLOCKED"):
         empty = name == "parallel-empty"
         dual = next(step for step in template["steps"] if step["id"] == "dual")
@@ -547,10 +562,18 @@ def verify_reconnect(rows, path):
                            "serverClean": lab["clean"], "artifacts": reconnect["artifacts"]}
 
 
-def audit(paths, *, strict=False, timeline=False, allow_desync=False, restart=None, reconnect=None):
+def audit(paths, *, strict=False, timeline=False, allow_desync=False, restart=None, reconnect=None,
+          require_frame_sync=False, allow_no_overlap=False):
     require(restart is None or reconnect is None, "Select a single lifecycle check")
-    rows = [inspect(path, strict=strict, timeline=timeline, allow_desync=allow_desync) for path in paths]
+    rows = [inspect(path, strict=strict, timeline=timeline, allow_desync=allow_desync,
+                    allow_no_overlap=allow_no_overlap) for path in paths]
     for report, env, summary in rows:
+        sync = report.get("paired", {}).get("frameSync")
+        if require_frame_sync and summary["requestId"] in ("parallel", "parallel-cleanup", "reject-multiview"):
+            require(sync is not None, "Missing paired frame barrier")
+        if sync is not None:
+            require(summary["startedTick"] <= sync["ready"]["dispatchedTick"]
+                    < sync["frames"]["completedTick"] <= summary["endedTick"], "Frame sync outside task")
         trace = report.get("paired", {}).get("timeline")
         if trace is not None:
             require(summary["startedTick"] <= trace["firstServerTick"] < trace["lastServerTick"] <= summary["endedTick"],
@@ -577,6 +600,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-diagnostics", action="store_true", help="Require all three fields for every click")
     parser.add_argument("--require-timeline", action="store_true", help="Require complete paired chest timelines")
+    parser.add_argument("--require-frame-sync", action="store_true", help="Require paired frame barrier receipts")
+    parser.add_argument("--allow-no-overlap", action="store_true", help="Audit parallel overlap refusals as BLOCKED")
     parser.add_argument("--allow-desync", action="store_true", help="Audit blocked dual sync failures as BLOCKED")
     lifecycle = parser.add_mutually_exclusive_group()
     lifecycle.add_argument("--require-restart", nargs=2, type=Path, metavar=("BEFORE_LAB", "AFTER_LAB"),
@@ -587,6 +612,7 @@ if __name__ == "__main__":
     try:
         args = parser.parse_args()
         print(json.dumps(audit(args.runs, strict=args.require_diagnostics, timeline=args.require_timeline,
+                               require_frame_sync=args.require_frame_sync, allow_no_overlap=args.allow_no_overlap,
                                allow_desync=args.allow_desync, restart=args.require_restart,
                                reconnect=args.require_reconnect), indent=2))
     except (OSError, ValueError, TypeError, IndexError, KeyError, BridgeError) as error:

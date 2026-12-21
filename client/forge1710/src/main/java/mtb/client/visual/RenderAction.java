@@ -10,11 +10,15 @@ import mtb.client.Wire;
 import mtb.client.api.ClientAction;
 import mtb.client.api.ClientFailure;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.Container;
+import net.minecraft.util.MathHelper;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.EmptyChunk;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -43,7 +47,7 @@ final class RenderAction implements ClientAction {
         this.stepId = stepId;
         this.screens = screens;
         if ("client.frames".equals(Wire.string(step, "op"))) {
-            series = new FrameSeries((int) Wire.number(step.get("frames"), 1, 1800));
+            series = new FrameSeries(step, System.currentTimeMillis());
             capture = null;
         } else {
             series = null;
@@ -80,6 +84,7 @@ final class RenderAction implements ClientAction {
         if (result != null || image != null) return;
         if (series != null) {
             if (phase != TickEvent.Phase.END) return;
+            if (series.paired() && !series.eligible(System.currentTimeMillis(), worldReady(mc))) return;
             if (start == null) {
                 start = GameAction.pose(mc);
                 startedMs = System.currentTimeMillis();
@@ -121,6 +126,17 @@ final class RenderAction implements ClientAction {
         } finally {
             if (!pendingFrame) capture.close();
         }
+    }
+
+    private static boolean worldReady(Minecraft mc) {
+        EntityPlayer player = mc.thePlayer;
+        if (mc.renderViewEntity != player || mc.skipRenderWorld || mc.currentScreen instanceof GuiDownloadTerrain
+                || mc.displayWidth <= 0 || mc.displayHeight <= 0) return false;
+        // 1.7.10 ChunkProviderClient.chunkExists always returns true. Its cache returns an
+        // EmptyChunk placeholder until terrain arrives, without requesting a chunk load.
+        Chunk chunk = mc.theWorld.getChunkFromBlockCoords(MathHelper.floor_double(player.posX),
+                MathHelper.floor_double(player.posZ));
+        return chunk != null && !(chunk instanceof EmptyChunk) && chunk.isChunkLoaded;
     }
 
     private void checkTarget(Minecraft mc) {
