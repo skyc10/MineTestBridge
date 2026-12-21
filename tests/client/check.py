@@ -17,7 +17,8 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         sources = [SRC / "Wire.java", SRC / "HotbarPlan.java", *sorted((SRC / "api").glob("*.java")),
-                   SRC / "server/ParallelChecks.java", SRC / "server/DisconnectPlan.java", SRC / "TickHistory.java",
+                   SRC / "server/ParallelChecks.java", SRC / "server/FrameBarrier.java", TESTS / "FrameBarrierChecks.java",
+                   SRC / "server/DisconnectPlan.java", SRC / "TickHistory.java",
                    SRC / "visual/FrameSeries.java", SRC / "visual/PngWriter.java",
                    SRC / "visual/RendererProbe.java", SRC / "visual/CaptureSession.java", TESTS / "ClientChecks.java"]
         subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-proc:none",

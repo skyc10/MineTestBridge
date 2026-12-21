@@ -19,7 +19,7 @@ import static mtb.core.Json.obj;
 
 /** Dispatch each stage to two independent, authenticated game channels within one server tick. */
 final class ParallelAction {
-    private enum Phase { FRAMES, EMPTY, VIEW, OPEN, INSPECT, CLICK, SYNC, CLOSE, DONE }
+    private enum Phase { READY, FRAMES, EMPTY, VIEW, OPEN, INSPECT, CLICK, SYNC, CLOSE, DONE }
 
     private final String id;
     private final String[] names;
@@ -34,7 +34,7 @@ final class ParallelAction {
     private final ParallelChecks.Ticks ticks = new ParallelChecks.Ticks();
     private final long started;
     private final long startTick;
-    private final int frames;
+    private final FrameBarrier frameSync;
     private final int[] at;
     private final boolean race;
     private final int[] windows = new int[2];
@@ -52,8 +52,8 @@ final class ParallelAction {
         require(ParallelChecks.distinct(names[0], names[1]), "PERMISSION_DENIED", "Expected viewer and viewer2");
         relays = new ClientRelay[]{new ClientRelay(), new ClientRelay(names[1])};
         boolean visual = Wire.string(step, "op").equals("client.parallel");
-        phase = visual ? Phase.FRAMES : Phase.EMPTY;
-        frames = visual ? (int) Wire.number(step.get("frames"), 1, 1800) : 0;
+        phase = visual ? Phase.READY : Phase.EMPTY;
+        frameSync = visual ? new FrameBarrier(names, (int) Wire.number(step.get("frames"), 1, 1800)) : null;
         at = visual ? null : Json.pos(step, "at");
         race = Json.flag(step, "race");
         for (int i = 0; i < 2; i++) {
@@ -114,6 +114,7 @@ final class ParallelAction {
         if (initial != null) problem.details.add("before", Json.value(initial));
         if (expected != null) problem.details.add("serverCounts", Json.value(expected));
         if (timeline != null) problem.details.add("timeline", timeline.snapshot());
+        if (frameSync != null) problem.details.add("frameSync", frameSync.snapshot());
         // Keep only the bounded stages relevant to an inventory discrepancy.
         for (String key : new String[]{"open", "inspect", "click", "sync"}) {
             if (stages.has(key)) problem.details.add(key, stages.get(key));
@@ -137,11 +138,13 @@ final class ParallelAction {
         if (commands[0] == null) {
             dispatchTick = ctx.tick;
             prepare(ctx);
+            if (frameSync != null) frameSync.dispatch(dispatchTick, System.currentTimeMillis());
             for (int i = 0; i < 2; i++) {
                 commands[i] = command(i);
                 if (timeline != null) commands[i].addProperty("tracePhase", phase.name().toLowerCase(java.util.Locale.ROOT));
             }
         }
+        boolean changed = dispatchTick == ctx.tick;
         for (int i = 0; i < 2; i++) {
             if (replies[i] != null) continue;
             participant = i;
@@ -153,12 +156,22 @@ final class ParallelAction {
             } else {
                 response = adapters[i].execute(ctx, commands[i]);
             }
+            if (frameSync != null && response != null) {
+                frameSync.received(i, response.getAsJsonObject("client"), ctx.tick, System.currentTimeMillis());
+                changed = true;
+            }
             replies[i] = response;
             participant = -1;
         }
+        if (frameSync != null && changed) {
+            ctx.progress(obj("phase", phase.name().toLowerCase(java.util.Locale.ROOT), "tick", ctx.tick,
+                    "frameSync", frameSync.snapshot()));
+        }
         if (replies[0] == null || replies[1] == null) return null;
-        stages.add(phase.name().toLowerCase(java.util.Locale.ROOT), obj("dispatchedTick", dispatchTick,
-                "completedTick", ctx.tick, names[0], replies[0], names[1], replies[1]));
+        if (phase != Phase.READY) {
+            stages.add(phase.name().toLowerCase(java.util.Locale.ROOT), obj("dispatchedTick", dispatchTick,
+                    "completedTick", ctx.tick, names[0], replies[0], names[1], replies[1]));
+        }
         finishStage(ctx);
         Arrays.fill(commands, null);
         Arrays.fill(replies, null);
@@ -167,7 +180,9 @@ final class ParallelAction {
         server.addProperty("completedTick", ctx.tick);
         server.addProperty("elapsedMs", System.currentTimeMillis() - started);
         server.add("tickTimes", ticks.report());
-        return obj("source", "paired_network_clients", "identities", identities, "stages", stages, "server", server);
+        JsonObject result = obj("source", "paired_network_clients", "identities", identities, "stages", stages, "server", server);
+        if (frameSync != null) result.add("frameSync", frameSync.snapshot());
+        return result;
     }
 
     private boolean shared() {
@@ -205,7 +220,8 @@ final class ParallelAction {
 
     private JsonObject command(int index) {
         switch (phase) {
-            case FRAMES: return obj("id", id, "op", "client.frames", "frames", frames);
+            case READY:
+            case FRAMES: return frameSync.command(id);
             case EMPTY: return obj("id", id, "op", "client.emptyHand");
             case VIEW: return obj("id", id, "op", "client.view",
                     "at", new int[]{at[0], at[1], at[2] + (index == 0 ? 2 : -2)},
@@ -219,16 +235,11 @@ final class ParallelAction {
 
     private void finishStage(ForgeContext ctx) {
         switch (phase) {
+            case READY:
+                phase = Phase.FRAMES;
+                break;
             case FRAMES:
-                long[] begin = new long[2], end = new long[2];
-                for (int i = 0; i < 2; i++) {
-                    JsonObject data = replies[i].getAsJsonObject("client");
-                    require(Wire.number(data.get("frames"), 1, 1800) == frames, "CLIENT_PROTOCOL", "Frame count changed");
-                    begin[i] = Wire.number(data.get("startedMs"), 1, Long.MAX_VALUE);
-                    end[i] = Wire.number(data.get("endedMs"), 1, Long.MAX_VALUE);
-                }
-                server.addProperty("overlapMs", ParallelChecks.overlap(started, System.currentTimeMillis(),
-                        begin[0], end[0], begin[1], end[1]));
+                server.addProperty("overlapMs", frameSync.overlap());
                 server.addProperty("overlapConfirmed", true);
                 phase = Phase.DONE;
                 break;
