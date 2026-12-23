@@ -26,7 +26,7 @@ def packaged(path):
         require(not jar.testzip() and len(set(jar.namelist())) == len(jar.namelist()), "Broken JAR")
         metadata = loads(jar.read("mcmod.info"))[0]
         require((metadata["modid"], metadata["version"], metadata["mcversion"]) ==
-                ("mtb_biotech", "0.5.0", "1.7.10"), "Wrong identity")
+                ("mtb_biotech", "1.0.0", "1.7.10"), "Wrong identity")
         require(loads(jar.read("mtb/biotech/build.json"))["sourceSha256"] == digest.hexdigest(), "Stale build")
         for name in jar.namelist():
             if not name.endswith(".class"):

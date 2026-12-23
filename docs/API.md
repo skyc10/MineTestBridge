@@ -1,6 +1,6 @@
 # MTB 1.0 API
 
-0.5.0 支持[多场景调度](Batch.md)、[GT 故障链](GtFaults.md)与[设备手册](BioTechManual.md)。完整刻调度的 GTNH 组合仅按[实验步骤](TimeGT.md)启用。
+1.0.0 支持[多场景调度](Batch.md)、[GT 故障链](GtFaults.md)与[设备手册](BioTechManual.md)。完整刻调度的 GTNH 组合仅按[实验步骤](TimeGT.md)启用。
 
 [协议和队列](../protocol/README.md) · [SDK、CLI、MCP 九工具](SDK.md) · [JSON Schema](../protocol/scenario.schema.json) · [动作表](../protocol/actions.json)
 

@@ -1,6 +1,6 @@
 # 一次提交多份场景
 
-0.5.0 的 Python SDK 与 MCP 在同一个隔离专服会话里，按输入顺序逐个提交协议 1.0 场景。适用于有明确依赖的测试，例如安装真实设备、确认占位拒绝、继续读取设备。每份场景独立计费和归档。批次不启动游戏、不重置世界、不搬运角色或背包，也不会把前一步的观测值自动写成下一步的预期。需要跨重启测试时，在新会话另建批次。
+1.0.0 的 Python SDK 与 MCP 在同一个隔离专服会话里，按输入顺序逐个提交协议 1.0 场景。适用于有明确依赖的测试，例如安装真实设备、确认占位拒绝、继续读取设备。每份场景独立计费和归档。批次不启动游戏、不重置世界、不搬运角色或背包，也不会把前一步的观测值自动写成下一步的预期。需要跨重启测试时，在新会话另建批次。
 
 ## 先试只读查询
 
@@ -24,7 +24,7 @@ cases = [
     dict(expected="PASS", after=["read"], scenario=query("check", [
         dict(id="mtb", op="discover", kind="mods", namespace="minetestbridge", limit=1),
         dict(id="present", op="assert.equal", field="mtb.items.0.key", expected="minetestbridge"),
-        dict(id="version", op="assert.equal", field="mtb.items.0.version", expected="0.5.0")
+        dict(id="version", op="assert.equal", field="mtb.items.0.version", expected="1.0.0")
     ]))
 ]
 print(preflight_batch(bridge, cases))  # 只读检查，未预约编号

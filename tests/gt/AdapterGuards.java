@@ -56,7 +56,7 @@ public final class AdapterGuards {
             expected.remove("gt.powerCut");
             expected.remove("gt.powerRestore");
         }
-        if (!expected.equals(Adapters.FACTORIES.keySet()) || !"0.5.0".equals(Adapters.VERSIONS.get("gt"))) {
+        if (!expected.equals(Adapters.FACTORIES.keySet()) || !"1.0.0".equals(Adapters.VERSIONS.get("gt"))) {
             throw new AssertionError("GT advertised unexpected capabilities: " + Adapters.FACTORIES.keySet());
         }
         ForgeAdapter adapter = Adapters.FACTORIES.get("gt.read").get();

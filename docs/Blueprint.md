@@ -54,7 +54,7 @@ python -B adapters/blueprint/run_matrix.py --run-id native01 --all --verify --ex
 [audit_matrix.py](../adapters/blueprint/audit_matrix.py) 读取已结束的两个隔离实例、冷快照和候选主 JAR。它不依赖在线握手，不会启动游戏、发送任务或重写世界。下面的路径表示一组归档。使用 `tools/instance.py snapshot` 保存第一实例后，在新实例中以 `--restore` 恢复并执行矩阵的 `--verify`。原地重启读回可作功能观察，缺少独立的冷恢复链。
 
 ```powershell
-python -B adapters/blueprint/audit_matrix.py --build-root runtime/one/mtb --run-id native01 --verify-root runtime/two/mtb --verify-run-id restored --snapshot runtime/cold --jar dist/MineTestBridge-0.5.0.jar --out private/native-audit.json
+python -B adapters/blueprint/audit_matrix.py --build-root runtime/one/mtb --run-id native01 --verify-root runtime/two/mtb --verify-run-id restored --snapshot runtime/cold --jar dist/MineTestBridge-1.0.0.jar --out private/native-audit.json
 ```
 
 默认核查全部 19 张。加 `--cards T02` 可只核查一张，仍使用全量矩阵的固定槽位。`--verify-run-id` 省略时沿用 `--run-id`。若建造时改变了原点、角色或样本位置，应同时传入对应的 `--at X Y Z`、`--actor` 或 `--fixtures`。如保留了两次 `run_matrix.py --out` 的汇总文件，可加 `--build-report private/build.json --verify-report private/verify.json`，逐项比对选中的卡。独立归档可以位于不同磁盘。`--out` 只创建输入目录以外的新文件，省略则输出 JSON 到标准输出。
@@ -245,7 +245,7 @@ python -B -m mtb run private/T00-walk-reload.json --fresh --wait 240
 
 只在没有客户端的隔离专服显式使用 `--blueprint-throughput`。默认 3 ms、8,192 次访问、512 次放置。在连续五个有效负载样本均低于 25 ms 时放宽到 12 ms、32,768 次访问，放置上限仍为 512。样本达到 35 ms、有玩家在线、计时缺失或不连续时立即退回。不会加速游戏时间、跳过预检、减少验格或增加操作预算。单次区块加载仍可能超时。
 
-Forge 1.7.10 在 ServerTickEvent.END 前写入计时数组。这里取当前原版计时与上一刻原版计时加上一片 MTB 实际用时的较大值。其他模组的刻末工作未计入。`timing.priorServerTicks` 保留原版读数，`sliceLoad` 单列该估计值。逐阶段的 `phases` 含 `visits/segments/workUs`。`widerSlices`、`reductions` 和 `limitedByTime/Writes/Visits` 用于解释调度，同一片可触及多个限制。[对照步骤](tests/0.5.0-修订复测.md)要求同一包与冷恢复复核。
+Forge 1.7.10 在 ServerTickEvent.END 前写入计时数组。这里取当前原版计时与上一刻原版计时加上一片 MTB 实际用时的较大值。其他模组的刻末工作未计入。`timing.priorServerTicks` 保留原版读数，`sliceLoad` 单列该估计值。逐阶段的 `phases` 含 `visits/segments/workUs`。`widerSlices`、`reductions` 和 `limitedByTime/Writes/Visits` 用于解释调度，同一片可触及多个限制。[对照步骤](tests/1.0.0-修订复测.md)要求同一包与冷恢复复核。
 
 ## 离线复查
 

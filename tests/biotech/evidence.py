@@ -37,7 +37,7 @@ def check_run(bridge, run, name):
     require(env["side"] == "dedicated_server" and env["profile"] == "gtnh" and env["world"] == "MTB_Test"
             and report["mode"] == env["mode"] == "real_ticks" and env["worldSession"] == report["worldSession"]
             and env["mods"]["biotech"] == "0.2.0-preview.1" and env["mods"]["modularui2"] == "2.3.99-1.7.10"
-            and env["mods"]["minetestbridge"] == env["adapters"]["client"] == env["adapters"]["biotech"] == "0.5.0",
+            and env["mods"]["minetestbridge"] == env["adapters"]["client"] == env["adapters"]["biotech"] == "1.0.0",
             "Wrong environment or version")
     scene = loads((ROOT / "scenarios/biotech" / (name + ".json")).read_bytes())
     scene.update(runId=run, worldSession=env["worldSession"])

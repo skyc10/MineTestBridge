@@ -1,6 +1,6 @@
 # GTNH 工业故障链
 
-适用 Minecraft 1.7.10、GTNH 2.9.3、GT5U 5.09.54.279 和 MTB 0.5.0。沿用 [LV 电炉和电池箱](GtPower.md) 的建机限制。每项测试使用同一任务刚装好的两台设备。所有生产、充放电与原版漏斗搬运都靠游戏正常更新。这里验证的是服务器端模拟角色和设备行为，未覆盖联网玩家工具耐久、客户端点击或 GUI。
+适用 Minecraft 1.7.10、GTNH 2.9.3、GT5U 5.09.54.279 和 MTB 1.0.0。沿用 [LV 电炉和电池箱](GtPower.md) 的建机限制。每项测试使用同一任务刚装好的两台设备。所有生产、充放电与原版漏斗搬运都靠游戏正常更新。这里验证的是服务器端模拟角色和设备行为，未覆盖联网玩家工具耐久、客户端点击或 GUI。
 
 ## 断供和复电
 
@@ -30,7 +30,7 @@ umask 077
 S="$W/faults"
 python3 -B tools/instance.py init "$S" --profile gtnh --pack "$PACK" --port 25774 \
   --eula-accepted --allow-writes --industry-fixtures \
-  --jar dist/MineTestBridge-0.5.0.jar --jar dist/mtb_gt-0.5.0.jar
+  --jar dist/MineTestBridge-1.0.0.jar --jar dist/mtb_gt-1.0.0.jar
 python3 -B tools/cloud.py --lock "$LOCK" --server "$S" --java "$J21" --writes --gt-fixtures \
   --reserve-mib 1536 --run-id faults --timeout 1000 \
   --case scenarios/gt/power-trip.json --case scenarios/gt/power-logistics.json
@@ -54,4 +54,4 @@ python3 -B tools/cloud.py --lock "$LOCK" --server "$LONG" --java "$J21" --writes
 python3 -B tests/gt/fault_audit.py --root "$LONG/mtb" --run-id long --cases drain
 ```
 
-逐次核对停服记录的 clean、exitCode 与 [批次审计](../tools/audit_lab.py) 的来源、回执和任务完整性。专项核查只读已归档的场景、事件和结果，对照固定脚本、坐标、供电状态和物料。仅支持原速记录。若首项失败导致后续未执行，保留失败记录并取新实例逐项复测。只核查已执行项时显式传 `--cases trip` 或 `--cases logistics`。专项工具输出 CONSISTENT 表示指定任务的证据一致，无法替代未执行的用例。离线运行 `python -B tests/gt/check.py --jar dist/mtb_gt-0.5.0.jar` 检查权限、协议、字节码和合成回执。
+逐次核对停服记录的 clean、exitCode 与 [批次审计](../tools/audit_lab.py) 的来源、回执和任务完整性。专项核查只读已归档的场景、事件和结果，对照固定脚本、坐标、供电状态和物料。仅支持原速记录。若首项失败导致后续未执行，保留失败记录并取新实例逐项复测。只核查已执行项时显式传 `--cases trip` 或 `--cases logistics`。专项工具输出 CONSISTENT 表示指定任务的证据一致，无法替代未执行的用例。离线运行 `python -B tests/gt/check.py --jar dist/mtb_gt-1.0.0.jar` 检查权限、协议、字节码和合成回执。

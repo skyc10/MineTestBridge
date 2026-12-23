@@ -17,8 +17,8 @@
 set -eu
 umask 077
 python3 -B tools/instance.py init "$S" --profile gtnh --pack "$PACK" --port 25861 \
-  --eula-accepted --allow-writes --jar dist/MineTestBridge-0.5.0.jar \
-  --jar dist/mtb_gt-0.5.0.jar --jar dist/mtb_time-0.5.0.jar
+  --eula-accepted --allow-writes --jar dist/MineTestBridge-1.0.0.jar \
+  --jar dist/mtb_gt-1.0.0.jar --jar dist/mtb_time-1.0.0.jar
 python3 -B tools/cloud.py --lock "$LOCK" --server "$S" --java "$J21" \
   --writes --gt-fixtures --time-control --gt-time-experiment --reserve-mib 1536 \
   --run-id gtclock --case scenarios/gt/power.json --case scenarios/time/gtnh.json \

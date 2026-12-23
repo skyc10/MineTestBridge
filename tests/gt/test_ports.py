@@ -111,7 +111,7 @@ class ArchivedPortAudit(unittest.TestCase):
         # A synthetic archive for the SDK reader. These fixtures never assert that a game ran.
         identity = dict(protocol="1.0", runId="offline", requestId="ports", worldSession="example-session")
         self.env = dict(identity, side="dedicated_server", mode="real_ticks", mods={"gregtech": "5.09.54.279"},
-                        adapters={"gt": "0.5.0"})
+                        adapters={"gt": "1.0.0"})
         steps = [{"id": "probe_E", "op": "gt.ports", "at": [104, 120, 104]},
                  {"id": "in2", "op": "gt.ports", "at": [104, 120, 100]},
                  {"id": "port-3", "op": "gt.ports", "at": [100, 120, 104]}]
@@ -174,7 +174,7 @@ class ArchivedPortAudit(unittest.TestCase):
         self.env["adapters"]["gt"] = "0.2.0"
         self.assertFalse(gt_environment(self.env))
         self.assertEqual(self.cli(0)["gtAdapterVersion"], "0.2.0")
-        self.env["mods"]["minetestbridge"] = "0.5.0"
+        self.env["mods"]["minetestbridge"] = "1.0.0"
         self.assertEqual(self.cli(2)["error"]["code"], "INVALID_REPORT")
         self.env["adapters"]["gt"] = "0.1.0"
         self.env["mods"]["minetestbridge"] = "0.1.0"

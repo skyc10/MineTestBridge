@@ -10,7 +10,7 @@
 set -eu
 umask 077
 python3 -B tools/instance.py init "$S" --profile gtnh --pack "$PACK" --port 25874 \
-    --eula-accepted --allow-writes --jar dist/MineTestBridge-0.5.0.jar
+    --eula-accepted --allow-writes --jar dist/MineTestBridge-1.0.0.jar
 python3 -B tools/cloud.py --lock "$LOCK" --server "$S" --java "$J21" --writes \
     --reuse-check --run-id handoff --reserve-mib 1536 --timeout 1000
 python3 -B tools/reuse.py "$S" --audit "$S/supervisor/lab-handoff/reuse.json"

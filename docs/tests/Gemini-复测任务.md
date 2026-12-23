@@ -1,6 +1,6 @@
 # 给 Gemini 的 MineTestBridge 全量复测单
 
-请按这份任务单独立复测 **codex/mtb-050 预览包**，交回一份中文 Markdown 总结和机器可读结果。仅在用户指定这份 0.5.0 ZIP 后开始。0.1.0 已暂停，0.2.0 未启动。每个版本独立存档。先读 [修订短测](0.5.0-修订复测.md) 和 [增量核查与结果模板](下一版-增量复测.md)。本版 `0.5.0`，协议 `1.0`。候选 ZIP 的 `RELEASE.json` 锁定源码提交，`SHA256SUMS` 锁定文件。不要拿旧 `gemini` 分支、旧 `smoke11` 或目录里同名的开发版 JAR 代替。每轮保留失败记录。遇到阻塞先归档，继续不依赖该项的组。
+请按这份任务单独立复测 **MTB 1.0.0 正式包**，交回一份中文 Markdown 总结和机器可读结果。仅在用户指定这份 1.0.0 ZIP 后开始。0.1.0 已暂停，0.2.0 未启动。每个版本独立存档。先读 [修订短测](1.0.0-修订复测.md) 和 [增量核查与结果模板](下一版-增量复测.md)。本版 `1.0.0`，协议 `1.0`。候选 ZIP 的 `RELEASE.json` 锁定源码提交，`SHA256SUMS` 锁定文件。不要拿旧 `gemini` 分支、旧 `smoke11` 或目录里同名的开发版 JAR 代替。每轮保留失败记录。遇到阻塞先归档，继续不依赖该项的组。
 
 ## 验收顺序
 
@@ -26,7 +26,7 @@ P0 是首包移交验收，P1、P2 也请执行并分别给结论。所有结果
 
 ## P0-1 · Windows 离线复测
 
-在 `D:\MineTestBridge\build\dev050` 预览代码根目录打开 PowerShell 7。确认当前提交与候选包来源一致。下列 `--reuse` 检查当前成品，不覆盖它。要验证干净重建，在独立干净检出按 [构建说明](../Build.md) 操作。若发生来源漂移先核对候选包，不能把另一提交的构建记到本轮。
+在 独立的 1.0.0 源码根目录打开 PowerShell 7。确认当前提交与候选包来源一致。下列 `--reuse` 检查当前成品，不覆盖它。要验证干净重建，在独立干净检出按 [构建说明](../Build.md) 操作。若发生来源漂移先核对候选包，不能把另一提交的构建记到本轮。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -35,7 +35,7 @@ $env:PYTHONPATH = 'sdk-python;mcp-server'
 git status --short --branch
 git rev-parse HEAD
 $REV = (git rev-parse HEAD).Substring(0,12)
-$Archive = "dist/MineTestBridge-0.5.0-next-$REV.zip"
+$Archive = "dist/MineTestBridge-1.0.0-$REV.zip"
 Get-FileHash -Algorithm SHA256 -LiteralPath $Archive
 python -B tools/release.py --verify $Archive
 if ($LASTEXITCODE) { throw 'Unexpected release' }
@@ -57,7 +57,7 @@ git diff --check
 
 ### 1. 私有目录和 wheel
 
-把已核验的 `MineTestBridge-0.5.0-next-<提交前12位>.zip` 及同名 `.zip.sha256` 放在 `~/mtb/stage/next-<提交前12位>/`。若已暂存只需核验。请将 `REV` 设为本轮确切的 12 位提交号，禁止按“最新目录”猜测。复制以下命令到 CT 112 的授权 Bash 会话。包内为平铺目录。若本机没有 `unzip`，下文直接使用标准库。
+把已核验的 `MineTestBridge-1.0.0-<提交前12位>.zip` 及同名 `.zip.sha256` 放在 `~/mtb/stage/next-<提交前12位>/`。若已暂存只需核验。请将 `REV` 设为本轮确切的 12 位提交号，禁止按“最新目录”猜测。复制以下命令到 CT 112 的授权 Bash 会话。包内为平铺目录。若本机没有 `unzip`，下文直接使用标准库。
 
 ```bash
 set -euo pipefail
@@ -65,10 +65,10 @@ umask 077
 test "$(id -un)" = biotech
 cd "$HOME/mtb"
 M="$PWD"
-: "${REV:?先 export REV=预览提交前12位}"
+: "${REV:?先 export REV=发行提交前12位}"
 [[ "$REV" =~ ^[0-9a-f]{12}$ ]]
 STAGE="$M/stage/next-$REV"
-ARCHIVE="MineTestBridge-0.5.0-next-$REV.zip"
+ARCHIVE="MineTestBridge-1.0.0-$REV.zip"
 (cd "$STAGE" && sha256sum -c "$ARCHIVE.sha256")
 W="$(mktemp -d "$M/verify-$REV-XXXXXXXX")"
 printf '本次证据根 %s\n' "$W"
@@ -79,7 +79,7 @@ sha256sum --quiet -c SHA256SUMS
 python3 -B tools/release.py --verify "$STAGE/$ARCHIVE"
 COMMIT="$(python3 -c 'import json; print(json.load(open("RELEASE.json"))["sourceCommit"])')"
 [[ "$COMMIT" == "$REV"* ]]
-python3 -c 'import json; x=json.load(open("RELEASE.json")); assert (x["version"],x["stage"])==("0.5.0","next-preview")'
+python3 -c 'import json; x=json.load(open("RELEASE.json")); assert (x["version"],x["stage"])==("1.0.0","stable")'
 export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
 export XDG_RUNTIME_DIR="$M/run" XDG_CACHE_HOME="$M/cache"
 export PATH="$M/deps/x11/usr/bin:$PATH"
@@ -93,12 +93,12 @@ J8="$M/deps/jre8/bin/java"
 J21=/usr/lib/jvm/java-21-openjdk-amd64/bin/java
 VGL="$M/deps/vgl/opt/VirtualGL/bin/vglrun"
 R="$W/results"
-MAIN=dist/MineTestBridge-0.5.0.jar
-SAMPLE=dist/mtb_sample-0.5.0.jar
-CLIENT=dist/mtb_client-0.5.0.jar
-GT=dist/mtb_gt-0.5.0.jar
-GTUI=dist/mtb_gtclient-0.5.0.jar
-QA=dist/mtb_qz-0.5.0.jar
+MAIN=dist/MineTestBridge-1.0.0.jar
+SAMPLE=dist/mtb_sample-1.0.0.jar
+CLIENT=dist/mtb_client-1.0.0.jar
+GT=dist/mtb_gt-1.0.0.jar
+GTUI=dist/mtb_gtclient-1.0.0.jar
+QA=dist/mtb_qz-1.0.0.jar
 test -r "$LOCK"
 test -r "$FIX/index.json"
 free -m
@@ -112,7 +112,7 @@ done
 df -h "$W"
 python3 -m venv --without-pip "$W/venv"
 VP="$W/venv/bin/python"
-PYTHONPATH="$M/deps/pip-25.3-py3-none-any.whl" "$VP" -m pip --disable-pip-version-check install --no-cache-dir --no-index --no-user --find-links wheels minetestbridge-mcp==0.5.0
+PYTHONPATH="$M/deps/pip-25.3-py3-none-any.whl" "$VP" -m pip --disable-pip-version-check install --no-cache-dir --no-index --no-user --find-links wheels minetestbridge-mcp==1.0.0
 "$VP" -IB -m mtb validate scenarios/acceptance.json
 export PYTHONPATH="$M/deps/mcp-validation"
 python3 -B tests/python/check_mcp_sdk.py --installed-python "$VP"

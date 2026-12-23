@@ -10,7 +10,7 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
         dependencies = "after:minetestbridge;after:mtb_client;after:biotech;after:modularui2",
         acceptedMinecraftVersions = "[1.7.10]", acceptableRemoteVersions = "*")
 public final class BioTechMod {
-    public static final String VERSION = "0.5.0";
+    public static final String VERSION = "1.0.0";
     public static final String TARGET = "0.2.0-preview.1";
     public static final String OPEN = "biotech.open";
     public static final String INSPECT = "biotech.inspect";

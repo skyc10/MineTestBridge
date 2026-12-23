@@ -6,14 +6,14 @@
 
 | 目标 | 往全新的 mods 目录添加 |
 | --- | --- |
-| 专服 | `MineTestBridge-0.5.0.jar`、`mtb_client-0.5.0.jar`、`mtb_biotech-0.5.0.jar`、`biotech-0.2.0-preview.1.jar` |
-| 客户端 | 同一份 `mtb_client-0.5.0.jar`、`mtb_biotech-0.5.0.jar`、`biotech-0.2.0-preview.1.jar` |
+| 专服 | `MineTestBridge-1.0.0.jar`、`mtb_client-1.0.0.jar`、`mtb_biotech-1.0.0.jar`、`biotech-0.2.0-preview.1.jar` |
+| 客户端 | 同一份 `mtb_client-1.0.0.jar`、`mtb_biotech-1.0.0.jar`、`biotech-0.2.0-preview.1.jar` |
 
 生产 JAR SHA-256 为 `6665ab1d5ee7d9f8365c58de21a56fce446f262b1a8720c4bb32a7c3f28b220e`，公开 ZIP SHA-256 为 `0bbd0552c51ea20482b09c5fc92116429dcde0c20ebc743db3b2e9449476804f`。两端都要核对。MTB 不分发 BioTech、游戏及整合包。适配器编译使用主包、客户端接口、Forge 和 [ModularUI2 固定版本](GT.md) 的公共 API，不编译或嵌入 BioTech 代码。构建脚本复用 GT 开发依赖校验，需按[构建说明](Build.md)准备锁定的开发依赖。
 
 ```sh
 python3 -B tools/build.py --with biotech
-python3 -B tests/biotech/check.py --jar dist/mtb_biotech-0.5.0.jar
+python3 -B tests/biotech/check.py --jar dist/mtb_biotech-1.0.0.jar
 ```
 
 以下为授权的 Linux 私有双端层示例。先依[云端说明](Cloud.md)配置内存、共享调度锁、渲染环境与合法客户端缓存。仅限已接受 EULA 的操作者。S、C 是新独立目录，PACK、CLIENT_PACK 分别为原装专服和 MultiMC 客户端包，BIO 是已核验生产 JAR，MC 为已校验的本地游戏资源缓存，LOCK、J21、VGL 指向既有调度锁、Java 21 和 VirtualGL 包装器。保留专用身份 viewer 的隐藏聊天、单人连接和回环限制，勿在运行期间手动干预。
@@ -21,12 +21,12 @@ python3 -B tests/biotech/check.py --jar dist/mtb_biotech-0.5.0.jar
 ```bash
 set -eu
 umask 077
-VIEW=dist/mtb_client-0.5.0.jar
-BOOK=dist/mtb_biotech-0.5.0.jar
+VIEW=dist/mtb_client-1.0.0.jar
+BOOK=dist/mtb_biotech-1.0.0.jar
 HASH=6665ab1d5ee7d9f8365c58de21a56fce446f262b1a8720c4bb32a7c3f28b220e
 echo "$HASH  $BIO" | sha256sum -c
 python3 -B tools/instance.py init "$S" --profile gtnh --pack "$PACK" --port 25881 --allow-writes --eula-accepted \
-  --jar dist/MineTestBridge-0.5.0.jar --jar "$VIEW" --jar "$BOOK" --jar "$BIO"
+  --jar dist/MineTestBridge-1.0.0.jar --jar "$VIEW" --jar "$BOOK" --jar "$BIO"
 python3 -B tests/client/pair.py pair --server "$S" --offline-test-user
 python3 -B tests/client/pair.py prepare --platform linux --cache "$MC" --game "$C" --pack "$CLIENT_PACK"
 python3 -B tests/client/pair.py check --game "$C"

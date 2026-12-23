@@ -3,7 +3,7 @@
     "modid": "mtb_biotech",
     "name": "MineTestBridge BioTech manual",
     "description": "Optional paired equipment manual checks for BioTech 0.2.0-preview.1.",
-    "version": "0.5.0",
+    "version": "1.0.0",
     "mcversion": "1.7.10",
     "authorList": ["MineTestBridge"]
   }

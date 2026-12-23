@@ -8,7 +8,7 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.tileentity.TileEntityFurnace;
 
 /** A third party can publish new fields using only this optional JAR and an ordinary scene. */
-@Mod(modid = "mtb_sample", name = "MTB observer example", version = "0.5.0",
+@Mod(modid = "mtb_sample", name = "MTB observer example", version = "1.0.0",
      acceptableRemoteVersions = "*", dependencies = "after:minetestbridge")
 public final class SampleMod {
     @Mod.EventHandler public void init(FMLInitializationEvent event) {
@@ -17,11 +17,11 @@ public final class SampleMod {
 
     private static final class Fields {
         static void install() {
-            MachineFields.register("sample:slots","0.5.0","number","slots",te ->
+            MachineFields.register("sample:slots","1.0.0","number","slots",te ->
                     te instanceof IInventory ? new JsonPrimitive(((IInventory)te).getSizeInventory()) : null);
-            MachineFields.register("sample:burn_remaining","0.5.0","number","ticks",te ->
+            MachineFields.register("sample:burn_remaining","1.0.0","number","ticks",te ->
                     te instanceof TileEntityFurnace ? new JsonPrimitive(((TileEntityFurnace)te).furnaceBurnTime) : null);
-            MachineFields.register("sample:cooking","0.5.0","boolean","bool",te ->
+            MachineFields.register("sample:cooking","1.0.0","boolean","bool",te ->
                     te instanceof TileEntityFurnace ? new JsonPrimitive(((TileEntityFurnace)te).isBurning()) : null);
         }
     }

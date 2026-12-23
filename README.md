@@ -1,27 +1,29 @@
-# MineTestBridge · MTB 0.5.0
+# MineTestBridge · MTB 1.0.0
 
-本版为 `codex/mtb-050` 预览版，基于 `0.4.0 / b5f629865672`。BioTech 的 0.3.0 试用环境保持独立。
+[下载 1.0.0 正式版](https://github.com/skyc10/MineTestBridge/releases/tag/v1.0.0) · [安装指南](docs/DELIVERY-M4.md) · [验证范围](docs/tests/1.0.0-修订复测.md)
 
-## 0.5.0 批次回归
+面向隔离专服的首个正式版，沿用协议 1.0 和 89 个动作。请使用同一发行包中的模组、SDK 和 MCP。GTNH 倍速仍属实验功能，手册显示和多人同步的限制见下方记录。
+
+## 1.0.0 批次回归
 
 - [SDK 与 MCP 多场景提交](docs/Batch.md)可一次预检并顺序执行 1 至 32 项。[同服复用](docs/Reuse.md)只覆盖专用区域可逆操作。
 - [GT 断供、恢复和漏斗物流](docs/GtFaults.md)使用原速。[GTNH 整刻实验](docs/TimeGT.md)使用独立原装专服。
-- [BioTech 0.2.0-preview.1 手册测试](docs/BioTechManual.md)使用独立真实客户端。见[本版实机记录](docs/tests/0.5.0-实机记录.md)、[复测步骤](docs/tests/0.5.0-修订复测.md)。
+- [BioTech 0.2.0-preview.1 手册测试](docs/BioTechManual.md)使用独立真实客户端。见[0.5.0 历史实测](docs/tests/0.5.0-实机记录.md)、[复测步骤](docs/tests/1.0.0-修订复测.md)。
 
 
 
 在隔离的 Minecraft 专服中提交一个完整 JSON 场景，自动执行原生交互、等待条件、检查世界与库存并保存报告。Python SDK、CLI 和 MCP 共享协议 1.0。首发支持 Minecraft 1.7.10、Forge 10.13.4.1614 和 GTNH 2.9.3。
 
-**0.5.0 可供隔离联调。按同一提交和实际 JAR 查验收记录。** 第一版 `0.1.0 / e583e6e999ff` 已通过 P0，P1 部分通过，P2 暂停。`0.2.0 / 49123e5d75aa` 已留档，未启动实测。各个包使用独立目录、实例和证据。
+**1.0.0 仅用于隔离测试环境。按同一提交和实际 JAR 查验收记录。** 第一版 `0.1.0 / e583e6e999ff` 已通过 P0，P1 部分通过，P2 暂停。`0.2.0 / 49123e5d75aa` 已留档，未启动实测。各个包使用独立目录、实例和证据。
 
 | 要做的事 | 从这里开始 |
 | --- | --- |
-| 测 0.5.0 | [修订短测](docs/tests/0.5.0-修订复测.md) · [增量核查与四项增补](docs/tests/下一版-增量复测.md) · [本版全量复测单](docs/tests/Gemini-复测任务.md) |
+| 测 1.0.0 | [修订短测](docs/tests/1.0.0-修订复测.md) · [增量核查与四项增补](docs/tests/下一版-增量复测.md) · [本版全量复测单](docs/tests/Gemini-复测任务.md) |
 | BioTech 0.3.0 试用参考 | [BioTech 联调单](docs/BioTech联调.md) · [交付和已知限制](docs/DELIVERY-M4.md) |
 | 启动隔离实例 | [云端配置](docs/Cloud.md) · [安装与卸载](docs/DELIVERY-M4.md) |
 | 调用 SDK、CLI 或 Codex MCP | [接入方法](docs/SDK.md) · [API](docs/API.md) · [协议](protocol/README.md) · [一份完整场景](scenarios/acceptance.json) |
 | 构建与核对 | [构建、工具链与第三方许可](docs/Build.md) · [协作规范](AGENTS.md) |
-| 了解已测范围 | [本版验证边界](docs/tests/0.5.0-修订复测.md) · [0.2.0 离线检查](docs/tests/next-2026-12-21.md) · [历史实测](docs/tests/ct112-2026-12-21.md) · [开发记录](DEVLOG.md) · [路线](docs/ROADMAP.md) |
+| 了解已测范围 | [本版验证边界](docs/tests/1.0.0-修订复测.md) · [0.2.0 离线检查](docs/tests/next-2026-12-21.md) · [历史实测](docs/tests/ct112-2026-12-21.md) · [开发记录](DEVLOG.md) · [路线](docs/ROADMAP.md) |
 
 ## 0.4.0 工业回归（上一版）
 
@@ -48,7 +50,7 @@
 普通逻辑回归不需要客户端。先按交付单在授权机器创建可写的全新平坦测试副本。下面在与专服同机的终端执行，`MTB_ROOT` 指向该副本的 `mtb/` 交换目录。若用发布包，可将两个 wheel 安装到独立 Python 3.11+ 环境。
 
 ```sh
-python3 -m pip install --no-index --find-links wheels minetestbridge-mcp==0.5.0
+python3 -m pip install --no-index --find-links wheels minetestbridge-mcp==1.0.0
 python3 -m mtb status
 python3 -m mtb run scenarios/actors/box-reload.json --fresh --wait 90
 ```

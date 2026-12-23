@@ -17,7 +17,7 @@ from contract import generate
 ROOT = Path(__file__).resolve().parents[1]
 DEPS = ROOT / ".local/deps"
 DIST = ROOT / "dist"
-VERSION = "0.5.0"
+VERSION = "1.0.0"
 MODS = {
     "main": ("MineTestBridge", ("core", "platform/forge1710")),
     "time": ("mtb_time", ("adapters/time",)),

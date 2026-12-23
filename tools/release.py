@@ -138,17 +138,17 @@ def release():
         payload = {"dist/"+name:(DIST/name).read_bytes() for name in jars}
         payload.update({"wheels/"+name:(work/"wheels"/name).read_bytes() for name in WHEELS})
         require(all(digest(payload["dist/"+name])==row["sha256"] for name,row in jars.items()),"JAR changed")
-        meta = {"project":"MineTestBridge","version":VERSION,"protocol":"1.0","stage":"next-preview",
+        meta = {"project":"MineTestBridge","version":VERSION,"protocol":"1.0","stage":"stable",
                 "liveVerification":"PENDING","sourceCommit":commit,"license":"LGPL-3.0-only",
                 "target":{"minecraft":"1.7.10","forge":"10.13.4.1614","gtnh":"2.9.3"},
-                "instructions":"docs/tests/0.5.0-修订复测.md","fullSuite":"docs/tests/Gemini-复测任务.md","handoff":"docs/BioTech联调.md",
+                "instructions":"docs/tests/1.0.0-修订复测.md","fullSuite":"docs/tests/Gemini-复测任务.md","handoff":"docs/BioTech联调.md",
                 "sources":{k:digest(v) for k,v in files.items()},
                 "artifacts":{k:digest(v) for k,v in payload.items()}}
         require({meta["instructions"],meta["fullSuite"],meta["handoff"]}<=files.keys(),"Missing handoff")
         files.update(payload)
         files["RELEASE.json"]=(json.dumps(meta,sort_keys=True,indent=2,ensure_ascii=False)+"\n").encode()
         files["SHA256SUMS"]="".join(f"{digest(blob)}  {name}\n" for name,blob in sorted(files.items())).encode()
-        output=work/f"MineTestBridge-{VERSION}-next-{commit[:12]}.zip"
+        output=work/f"MineTestBridge-{VERSION}-{commit[:12]}.zip"
         with zipfile.ZipFile(output,"w") as archive:
             for name,body in sorted(files.items()):
                 add(archive,name,body)

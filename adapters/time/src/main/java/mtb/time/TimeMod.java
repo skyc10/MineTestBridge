@@ -10,10 +10,10 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import mtb.forge.Adapters;
 import mtb.time.hook.Gate;
 
-@Mod(modid="mtb_time",version="0.5.0",name="MineTestBridge bounded ticks",
-     dependencies="required-after:minetestbridge@[0.5.0]",acceptableRemoteVersions="*")
+@Mod(modid="mtb_time",version="1.0.0",name="MineTestBridge bounded ticks",
+     dependencies="required-after:minetestbridge@[1.0.0]",acceptableRemoteVersions="*")
 public final class TimeMod {
-    private static final String VERSION = "0.5.0";
+    private static final String VERSION = "1.0.0";
 
     private static boolean compatible(boolean experiment) {
         Map<String,String> versions = new HashMap<>();

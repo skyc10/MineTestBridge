@@ -2,7 +2,7 @@
   "modid": "mtb_client",
   "name": "MineTestBridge Client",
   "description": "Optional paired loopback client for isolated MineTestBridge tests",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "mcversion": "1.7.10",
   "authorList": ["MineTestBridge"]
 }]

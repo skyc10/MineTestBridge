@@ -20,15 +20,15 @@ GT 开发依赖现在还需通过 `--pack` 提供已锁定的专服 ZIP。只提
 
 只构建精简主包时使用 `python -B tools/build.py`，可按需增加 `--with sample client` 等。`tools/Reobfuscate.java` 使用 ASM 9.10.1 识别继承链，依据 stable_12 将 MCP 名转为 SRG。输出到 `dist/`，之前的开发版请先另行归档。完整离线验证的私有样本、官方 MCP、未装游戏的核心检查及云端复测见 [总测试单](tests/Gemini-复测任务.md)。
 
-## 候选交付
+## 正式版交付
 
-0.5.0 为 `next-preview`。每次单独提交后在干净工作树中生成，保留 main 的 0.1.0 原包。修改契约片段后先运行 `tools/contract.py` 和 `tools/api_catalog.py` 刷新静态表。Java、SDK、Schema、MCP 和本版的完整场景由同一次检查覆盖。专服、客户端、wheel 和解压源代码不得混用不同构建。
+1.0.0 为 `stable`。每次单独提交后在干净工作树中生成，保留 main 的 0.1.0 原包。修改契约片段后先运行 `tools/contract.py` 和 `tools/api_catalog.py` 刷新静态表。Java、SDK、Schema、MCP 和本版的完整场景由同一次检查覆盖。专服、客户端、wheel 和解压源代码不得混用不同构建。
 
 ```powershell
 git status --short --branch
 python -B tools/release.py
 $rev = (git rev-parse HEAD).Substring(0,12)
-$zip = "dist/MineTestBridge-0.5.0-next-$rev.zip"
+$zip = "dist/MineTestBridge-1.0.0-$rev.zip"
 python -B tools/release.py --verify $zip
 Get-FileHash -Algorithm SHA256 $zip
 ```

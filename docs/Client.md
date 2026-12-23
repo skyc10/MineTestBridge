@@ -1,6 +1,6 @@
 # 可选客户端与同机联调
 
-`mtb_client-0.5.0.jar` 在隔离专服和客户端各装一份。主模组 `MineTestBridge-0.5.0.jar` 仅放专服。专服不解析渲染类。无额外联网端口，客户端通过游戏连接中的 Forge 频道接收专服审核过的动作。客户端无脚本解释器，仅接受固定操作和已注册扩展。若只需原生建造、区块读取、模拟角色或库存验证，可省略本组件。
+`mtb_client-1.0.0.jar` 在隔离专服和客户端各装一份。主模组 `MineTestBridge-1.0.0.jar` 仅放专服。专服不解析渲染类。无额外联网端口，客户端通过游戏连接中的 Forge 频道接收专服审核过的动作。客户端无脚本解释器，仅接受固定操作和已注册扩展。若只需原生建造、区块读取、模拟角色或库存验证，可省略本组件。
 
 专服和每个客户端各用独立的新目录，使用回环地址 127.0.0.1、同机私有文件系统、相同世界会话及对应的白名单 UUID。默认使用一个 `real_client` 角色 `viewer`，双人实例另有 `viewer2`。客户端按登录连接、用户名、UUID、服务器端口、会话、单调序号和一次性请求号检查消息。每次专服重启都要重新启动配套客户端，旧请求不会重发。混用其他玩家、集成服、远程服或个人存档会被拒绝。操作取消后结束新动作，已发送的原生交互包可能已经生效，应查看服务端实际库存再判断。不要在处理中断后直接重复转移。
 
@@ -33,11 +33,11 @@ python -B tools/build.py --with client
 $S = 'runtime/viewer-server'
 $C = 'runtime/viewer-client'
 $Java = 'C:/MTB-JDK8/bin/java.exe'
-python -B tools/instance.py init $S --pack 'C:/packs/gtnh-server.zip' --profile forge --port 25742 --eula-accepted --allow-writes --jar dist/MineTestBridge-0.5.0.jar --jar dist/mtb_client-0.5.0.jar
+python -B tools/instance.py init $S --pack 'C:/packs/gtnh-server.zip' --profile forge --port 25742 --eula-accepted --allow-writes --jar dist/MineTestBridge-1.0.0.jar --jar dist/mtb_client-1.0.0.jar
 python -B tests/client/pair.py pair --server $S --offline-test-user
 python -B tests/client/pair.py prepare --game $C --cache 'C:/licensed-cache'
 python -B tests/client/pair.py check --game $C
-Copy-Item -LiteralPath dist/mtb_client-0.5.0.jar -Destination "$C/mods/"
+Copy-Item -LiteralPath dist/mtb_client-1.0.0.jar -Destination "$C/mods/"
 python -B tools/instance.py serve $S --java $Java --writes
 ```
 
@@ -175,12 +175,12 @@ $S = 'runtime/pair-server'
 $A = 'runtime/pair-viewer'
 $B = 'runtime/pair-viewer2'
 $Java = 'C:/MTB-JDK8/bin/java.exe'
-python -B tools/instance.py init $S --pack 'C:/packs/gtnh-server.zip' --profile forge --port 25743 --eula-accepted --allow-writes --clients 2 --jar dist/MineTestBridge-0.5.0.jar --jar dist/mtb_client-0.5.0.jar
+python -B tools/instance.py init $S --pack 'C:/packs/gtnh-server.zip' --profile forge --port 25743 --eula-accepted --allow-writes --clients 2 --jar dist/MineTestBridge-1.0.0.jar --jar dist/mtb_client-1.0.0.jar
 python -B tests/client/pair.py pair --server $S --offline-test-user
 foreach ($C in @($A,$B)) {
     python -B tests/client/pair.py prepare --game $C --cache 'C:/licensed-cache'
     python -B tests/client/pair.py check --game $C
-    Copy-Item -LiteralPath dist/mtb_client-0.5.0.jar -Destination "$C/mods/"
+    Copy-Item -LiteralPath dist/mtb_client-1.0.0.jar -Destination "$C/mods/"
 }
 python -B tools/lab.py --server $S --game $A --peer-game $B --java $Java --run-id two01 --writes --allow-actions --case scenarios/client/parallel.json --case 'scenarios/client/reject-multiview.json,BLOCKED,CAPTURE_PRIVATE' --case scenarios/client/parallel-chest.json --case scenarios/client/parallel-race.json
 python -B tests/client/evidence.py --require-frame-sync "$S/mtb/runs/two01.parallel" "$S/mtb/runs/two01.reject-multiview" "$S/mtb/runs/two01.parallel-chest" "$S/mtb/runs/two01.parallel-race"
@@ -267,7 +267,7 @@ export PYTHONPATH=sdk-python
 export MTB_ROOT="$PWD/runtime/viewer-server/mtb"
 python3 -B tests/client/pair.py prepare --platform linux --game runtime/viewer-linux --cache /srv/mtb-cache --fetch-linux-natives
 python3 -B tests/client/pair.py check --game runtime/viewer-linux
-cp dist/mtb_client-0.5.0.jar runtime/viewer-linux/mods/
+cp dist/mtb_client-1.0.0.jar runtime/viewer-linux/mods/
 python3 -B tests/client/pair.py display --require-gpu
 python3 -B tests/client/pair.py launch --game runtime/viewer-linux --server runtime/viewer-server --java /opt/jdk8/bin/java --allow-actions --allow-capture --require-gpu
 ```
